@@ -3,11 +3,11 @@
 -- An answer to a card comes back through the client and may be forged. The
 -- engine counts it only when it fits the card it sent: this is that card,
 -- with the step, round and version it was posted for.
-CREATE TABLE IF NOT EXISTS plg_omadia_agent_facilitator_cards (
+CREATE TABLE IF NOT EXISTS plg_idaria_agent_facilitator_cards (
   card_id          text PRIMARY KEY,
-  facilitation_id  uuid NOT NULL REFERENCES plg_omadia_agent_facilitator_facilitations (id) ON DELETE CASCADE,
+  facilitation_id  uuid NOT NULL REFERENCES plg_idaria_agent_facilitator_facilitations (id) ON DELETE CASCADE,
   -- The step the card belongs to; null for a questionnaire.
-  step_id          uuid REFERENCES plg_omadia_agent_facilitator_steps (id) ON DELETE CASCADE,
+  step_id          uuid REFERENCES plg_idaria_agent_facilitator_steps (id) ON DELETE CASCADE,
   round            integer NOT NULL DEFAULT 1,
   purpose          text NOT NULL CHECK (purpose IN ('vote', 'ideas', 'questionnaire')),
   proposal_id      text NOT NULL,
@@ -21,4 +21,4 @@ CREATE TABLE IF NOT EXISTS plg_omadia_agent_facilitator_cards (
   closed_at        timestamptz,
   UNIQUE (facilitation_id, proposal_id, proposal_version)
 );
-CREATE INDEX IF NOT EXISTS plg_omadia_agent_facilitator_cards_open ON plg_omadia_agent_facilitator_cards (facilitation_id) WHERE state = 'open';
+CREATE INDEX IF NOT EXISTS plg_idaria_agent_facilitator_cards_open ON plg_idaria_agent_facilitator_cards (facilitation_id) WHERE state = 'open';

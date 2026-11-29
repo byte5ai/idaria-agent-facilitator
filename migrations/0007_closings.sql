@@ -17,11 +17,11 @@
 -- limit of 30 days from the event. The result status (published, confirmed,
 -- not confirmed with its reason, aborted) and the delivery status
 -- (delivered, not delivered) are separate.
-CREATE TABLE IF NOT EXISTS plg_omadia_agent_facilitator_closings (
+CREATE TABLE IF NOT EXISTS plg_idaria_agent_facilitator_closings (
   id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  facilitation_id        uuid NOT NULL REFERENCES plg_omadia_agent_facilitator_facilitations (id) ON DELETE CASCADE,
+  facilitation_id        uuid NOT NULL REFERENCES plg_idaria_agent_facilitator_facilitations (id) ON DELETE CASCADE,
   kind                   text NOT NULL CHECK (kind IN ('result', 'abort', 'session')),
-  session_id             uuid REFERENCES plg_omadia_agent_facilitator_sessions (id) ON DELETE CASCADE,
+  session_id             uuid REFERENCES plg_idaria_agent_facilitator_sessions (id) ON DELETE CASCADE,
   -- The event id of the closing's `closing` scope at the kernel ('result',
   -- 'abort', 'session:<id>').
   event_id               text NOT NULL,
@@ -52,22 +52,22 @@ CREATE TABLE IF NOT EXISTS plg_omadia_agent_facilitator_closings (
   -- A reason exactly for "not confirmed".
   CHECK ((result_status IS NOT DISTINCT FROM 'not_confirmed') = (result_reason IS NOT NULL))
 );
-CREATE INDEX IF NOT EXISTS plg_omadia_agent_facilitator_closings_open ON plg_omadia_agent_facilitator_closings (facilitation_id) WHERE ended_at IS NULL;
+CREATE INDEX IF NOT EXISTS plg_idaria_agent_facilitator_closings_open ON plg_idaria_agent_facilitator_closings (facilitation_id) WHERE ended_at IS NULL;
 
 -- A closing document in the outbox carries its closing event and document
 -- version instead of a `state_version` (5.6): it is retried while its
 -- closing scope is valid, whatever the moderation's state is by then.
-ALTER TABLE plg_omadia_agent_facilitator_outbox ADD COLUMN IF NOT EXISTS closing_id uuid;
-ALTER TABLE plg_omadia_agent_facilitator_outbox ADD COLUMN IF NOT EXISTS document_version integer;
+ALTER TABLE plg_idaria_agent_facilitator_outbox ADD COLUMN IF NOT EXISTS closing_id uuid;
+ALTER TABLE plg_idaria_agent_facilitator_outbox ADD COLUMN IF NOT EXISTS document_version integer;
 
 -- When the facilitation reached `ended` (or `aborted`): retention counts
 -- from here, never from `closed` (5.8).
-ALTER TABLE plg_omadia_agent_facilitator_facilitations ADD COLUMN IF NOT EXISTS ended_at timestamptz;
+ALTER TABLE plg_idaria_agent_facilitator_facilitations ADD COLUMN IF NOT EXISTS ended_at timestamptz;
 -- Existing rows: an abort or a close without follow-up ended at the close; a
 -- follow-up that ran ended when its `followup_ended` event was written.
-UPDATE plg_omadia_agent_facilitator_facilitations f SET ended_at = CASE
+UPDATE plg_idaria_agent_facilitator_facilitations f SET ended_at = CASE
     WHEN f.phase = 'closed' AND f.followup_state = 'ended' THEN coalesce(
-      (SELECT max(e.occurred_at) FROM plg_omadia_agent_facilitator_events e WHERE e.facilitation_id = f.id AND e.kind = 'followup_ended'),
+      (SELECT max(e.occurred_at) FROM plg_idaria_agent_facilitator_events e WHERE e.facilitation_id = f.id AND e.kind = 'followup_ended'),
       greatest(f.closed_at, f.followup_ends_at))
     ELSE f.closed_at END
  WHERE f.ended_at IS NULL AND f.closed_at IS NOT NULL AND (f.phase = 'aborted' OR f.followup_state <> 'active');
@@ -75,7 +75,7 @@ UPDATE plg_omadia_agent_facilitator_facilitations f SET ended_at = CASE
 -- How much a stakeholder may know of what the protocol leaves out for them
 -- (5.8, AVE 5.11): `full` gets every part it may know, `existence` a note
 -- that something was left out, `none` neither content nor a hint.
-ALTER TABLE plg_omadia_agent_facilitator_stakeholders ADD COLUMN IF NOT EXISTS disclosure text NOT NULL DEFAULT 'existence';
-ALTER TABLE plg_omadia_agent_facilitator_stakeholders DROP CONSTRAINT IF EXISTS plg_omadia_agent_facilitator_stakeholders_disclosure_check;
-ALTER TABLE plg_omadia_agent_facilitator_stakeholders
-  ADD CONSTRAINT plg_omadia_agent_facilitator_stakeholders_disclosure_check CHECK (disclosure IN ('full', 'existence', 'none'));
+ALTER TABLE plg_idaria_agent_facilitator_stakeholders ADD COLUMN IF NOT EXISTS disclosure text NOT NULL DEFAULT 'existence';
+ALTER TABLE plg_idaria_agent_facilitator_stakeholders DROP CONSTRAINT IF EXISTS plg_idaria_agent_facilitator_stakeholders_disclosure_check;
+ALTER TABLE plg_idaria_agent_facilitator_stakeholders
+  ADD CONSTRAINT plg_idaria_agent_facilitator_stakeholders_disclosure_check CHECK (disclosure IN ('full', 'existence', 'none'));

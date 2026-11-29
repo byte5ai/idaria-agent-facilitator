@@ -16,14 +16,14 @@
 -- kernel, or created there by 0001 on a fresh installation) this file
 -- changes nothing.
 
-CREATE OR REPLACE FUNCTION plg_omadia_agent_facilitator_events_append_only() RETURNS trigger
+CREATE OR REPLACE FUNCTION plg_idaria_agent_facilitator_events_append_only() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'plg_omadia_agent_facilitator_events is append-only';
+  RAISE EXCEPTION 'plg_idaria_agent_facilitator_events is append-only';
 END;
 $$;
 
-DROP TRIGGER IF EXISTS plg_omadia_agent_facilitator_events_no_update ON plg_omadia_agent_facilitator_events;
-CREATE TRIGGER plg_omadia_agent_facilitator_events_no_update
-  BEFORE UPDATE ON plg_omadia_agent_facilitator_events
-  FOR EACH ROW EXECUTE FUNCTION plg_omadia_agent_facilitator_events_append_only();
+DROP TRIGGER IF EXISTS plg_idaria_agent_facilitator_events_no_update ON plg_idaria_agent_facilitator_events;
+CREATE TRIGGER plg_idaria_agent_facilitator_events_no_update
+  BEFORE UPDATE ON plg_idaria_agent_facilitator_events
+  FOR EACH ROW EXECUTE FUNCTION plg_idaria_agent_facilitator_events_append_only();

@@ -1,4 +1,4 @@
--- The known electorate (specification B 5.5, byte5ai/omadia#2061, criteria
+-- The known electorate (specification B 5.5, byte5ai/idaria#2061, criteria
 -- 35 and 44).
 --
 -- Automatic completeness and consent decisions need a complete, current list
@@ -18,7 +18,7 @@
 -- (somebody else named them and they confirmed), `posted` (they wrote in the
 -- conversation), `joined` (the channel's membership event).
 
-ALTER TABLE plg_omadia_agent_facilitator_facilitations
+ALTER TABLE plg_idaria_agent_facilitator_facilitations
   ADD COLUMN IF NOT EXISTS electorate_source text NOT NULL DEFAULT 'platform_roster'
     CHECK (electorate_source IN ('platform_roster', 'declared_list'));
 
@@ -26,12 +26,12 @@ ALTER TABLE plg_omadia_agent_facilitator_facilitations
 -- on whoever wrote; one whose initiator named the participants ran on that
 -- list (whether or not the channel could list everybody, which was not
 -- stored): both are declared lists.
-UPDATE plg_omadia_agent_facilitator_facilitations
+UPDATE plg_idaria_agent_facilitator_facilitations
    SET electorate_source = 'declared_list'
  WHERE (settings ->> 'openRoster' = 'true' OR settings ->> 'participantsNamed' = 'true')
    AND electorate_source <> 'declared_list';
 
-ALTER TABLE plg_omadia_agent_facilitator_participants DROP CONSTRAINT IF EXISTS plg_omadia_agent_facilitator_participants_source_check;
-ALTER TABLE plg_omadia_agent_facilitator_participants
-  ADD CONSTRAINT plg_omadia_agent_facilitator_participants_source_check
+ALTER TABLE plg_idaria_agent_facilitator_participants DROP CONSTRAINT IF EXISTS plg_idaria_agent_facilitator_participants_source_check;
+ALTER TABLE plg_idaria_agent_facilitator_participants
+  ADD CONSTRAINT plg_idaria_agent_facilitator_participants_source_check
   CHECK (source IN ('roster', 'declared', 'named', 'posted', 'joined'));

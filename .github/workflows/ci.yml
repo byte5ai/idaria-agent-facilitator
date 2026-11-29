@@ -40,13 +40,7 @@ jobs:
       - name: Checkout the kernel contract (byte5ai/idaria)
         uses: actions/checkout@v4
         with:
-          # The kernel repository is renamed to byte5ai/idaria after this
-          # change. Until then only the old name resolves; GitHub redirects
-          # old -> new afterwards, so it keeps working. Switch to
-          # byte5ai/idaria once the rename is done.
-          # rebrand-keep:start
-          repository: byte5ai/omadia
-          # rebrand-keep:end
+          repository: byte5ai/idaria
           ref: ${{ inputs.kernel_ref || 'main' }}
           path: odoo-bot
           sparse-checkout: |

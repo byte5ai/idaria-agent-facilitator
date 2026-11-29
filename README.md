@@ -37,8 +37,8 @@ the model turn. Everything a facilitation is made of lives in this plugin:
 | idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and `@idaria/plugin-api` >= 1.69.0. The manifest says so (`compat.core: >=1.69.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
 | Model of the facilitator | Sonnet-class or stronger (see "Which model") |
 | Postgres | required. The plugin declares `permissions.sql`; an operator grants it. The kernel then creates the schema `plg_idaria_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
-| Channel | one that gives each facilitator its own identity and delivers every message of a moderated conversation. Teams: `@idaria/channel-teams` >= 0.39.0 (it delivers what is addressed to a facilitator during a follow-up, and private messages of participants) |
-| Follow-up (optional) | an integration that provides `facilitation.followup`. Microsoft 365: `@idaria/m365-connector` >= 0.9.0; from the version that verifies kernel grants it asks the kernel before every mail and calendar operation |
+| Channel | one that gives each facilitator its own identity and delivers every message of a moderated conversation. Teams: `@idaria/channel-teams` >= 0.49.0, the first release under this id (it delivers what is addressed to a facilitator during a follow-up, and private messages of participants) |
+| Follow-up (optional) | an integration that provides `facilitation.followup`. Microsoft 365: `@idaria/m365-connector` >= 0.13.0, the first release under this id; from the version that verifies kernel grants it asks the kernel before every mail and calendar operation |
 
 ## Set-up
 
@@ -293,6 +293,17 @@ The budgets per scope are fixed in `src/engine/scopes.ts` (`SCOPE_BUDGETS`,
   back. The log says `taken over under execution scopes`.
 - In follow-up a plain "done 2" in the group is no longer heard. Reminders
   say how to answer: privately, by a reply, or with a mention.
+
+## Upgrading to 1.9.0 (rename to idaria)
+
+The plugin id is `@idaria/agent-facilitator`, and with it every database name: schema
+`plg_idaria_agent_facilitator`, tables `plg_idaria_agent_facilitator_*`, ledger
+`plg_idaria_agent_facilitator_migrations`. The migration files keep their names; only the
+object names inside changed. An instance that ran an earlier version runs the kernel's
+one-time instance migration (`scripts/rebrand/migrate-instance.mjs --plugin-package
+<this zip>`, runbook `docs/rebrand-instance-migration.md` in byte5ai/idaria) before the
+first boot of the idaria kernel: it renames the live objects and rewrites the ledger
+checksums from this package. See CHANGELOG 1.9.0.
 
 ## Upgrading to 1.3.0 (own database)
 

@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.9.0
+
+The product is renamed to idaria (byte5ai/idaria ADR-0362). Hard cut: this version runs
+only on an idaria kernel, and an existing instance needs the one-time instance migration
+before it boots one.
+
+### Changed
+
+<!-- rebrand-keep:start -->
+- **Plugin id `@omadia/agent-facilitator` is now `@idaria/agent-facilitator`.** The kernel
+  folds the id into the database names, so the schema `plg_omadia_agent_facilitator`, every
+  table, index, constraint, sequence, the trigger `…_events_no_update`, the function
+  `…_events_append_only()` and the ledger `plg_omadia_agent_facilitator_migrations` are now
+  named `plg_idaria_agent_facilitator…`.
+<!-- rebrand-keep:end -->
+- The migration files keep their names and numbers; only the object names inside them
+  changed. A fresh install creates the new names only.
+- Builds against `@idaria/plugin-api` (same contract, renamed package).
+
+### Upgrading an existing instance
+
+- Run the kernel's instance migration (`scripts/rebrand/migrate-instance.mjs`, runbook
+  `docs/rebrand-instance-migration.md` in byte5ai/idaria) with
+  `--plugin-package <this version's zip>` before the first boot of the idaria kernel. It
+  renames the schema, the roles and every object, recreates the trigger function and
+  rewrites the ledger checksums from this package, so the kernel sees no drift.
+- Rows of `facilitations.channel_type` are rewritten to the new channel ids by the same run.
+  The append-only event log and `sessions.capability_snapshot` keep their stored values; the
+  engine never reads an id back from either.
+
 ## 1.8.2
 
 Findings of the live runs on Slack, Discord and Telegram (2026-11-23). Runs on kernels from

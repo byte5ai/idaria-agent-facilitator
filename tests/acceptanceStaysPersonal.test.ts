@@ -32,7 +32,7 @@ const tool = (conv: string, name: string, args: Record<string, unknown> = {}): P
 async function promptOf(conv: string, number: number): Promise<string> {
   const f = await h.facilitation(conv);
   const item = (await store.listActionItems(h.db.pool, f.id)).find((a) => a.number === number);
-  const ack = await h.db.pool.query<{ prompt_message_id: string }>(`SELECT prompt_message_id FROM plg_omadia_agent_facilitator_acks WHERE ref_id = $1`, [item?.id]);
+  const ack = await h.db.pool.query<{ prompt_message_id: string }>(`SELECT prompt_message_id FROM plg_idaria_agent_facilitator_acks WHERE ref_id = $1`, [item?.id]);
   return ack.rows[0]?.prompt_message_id ?? '';
 }
 

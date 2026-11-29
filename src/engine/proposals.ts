@@ -9,7 +9,7 @@
 // What a proposal does when it is accepted is registered per kind: closing a
 // step, confirming clusters, a rule change.
 
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 import { HOUR_MS, MINUTE_MS } from '../clock.js';
 import { CONFIG_DEFAULTS } from '../config.js';
 import { insert } from '../db/sql.js';
@@ -92,7 +92,7 @@ export async function blockingProposal(w: Pick<Work, 'tx' | 'f'>): Promise<Propo
 async function giveWay(w: Work, open: Proposal, kind: string): Promise<boolean> {
   const definition = kindOf(open);
   if (!definition.yields || open.kind === kind) return false;
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_proposals SET status = 'withdrawn', decided_at = $2 WHERE id = $1`, [open.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_proposals SET status = 'withdrawn', decided_at = $2 WHERE id = $1`, [open.id, w.now]);
   await cancelJobs(w, ['proposal_window']);
   w.bump();
   await w.event('proposal_withdrawn', 'engine', { proposalId: open.id, kind: open.kind, summary: open.summary, for: kind });
@@ -114,7 +114,7 @@ export async function openProposal(w: Work, input: NewProposal): Promise<Proposa
   const t = texts(w.f.language);
   const wanted = new Date(w.now.getTime() + (await windowFor(w, input.windowMinutes)) * MINUTE_MS);
   const windowEndsAt = w.f.deadline && w.f.deadline < wanted ? w.f.deadline : wanted;
-  const proposal = await insert<Proposal>(w.tx, 'plg_omadia_agent_facilitator_proposals', {
+  const proposal = await insert<Proposal>(w.tx, 'plg_idaria_agent_facilitator_proposals', {
     facilitationId: w.f.id,
     kind: input.kind,
     summary: input.summary,
@@ -150,7 +150,7 @@ async function consentVoteOpen(w: Pick<Work, 'tx' | 'f'>): Promise<boolean> {
 
 const patchProposal = (w: Work, id: string, patch: Partial<Proposal>): Promise<unknown> =>
   w.tx.query(
-    `UPDATE plg_omadia_agent_facilitator_proposals SET
+    `UPDATE plg_idaria_agent_facilitator_proposals SET
        status = coalesce($2, status), consents = coalesce($3::jsonb, consents), objections = coalesce($4::jsonb, objections), decided_at = coalesce($5, decided_at)
      WHERE id = $1`,
     [id, patch.status ?? null, patch.consents ? JSON.stringify(patch.consents) : null, patch.objections ? JSON.stringify(patch.objections) : null, patch.decidedAt ?? null],
@@ -204,7 +204,7 @@ async function electorateAllows(w: Work, proposal: Proposal, atDeadline: boolean
   // One retry waits at a time: every message also looks again, and must not
   // start another hourly chain.
   const waiting = await w.tx.query(
-    `SELECT 1 FROM plg_omadia_agent_facilitator_jobs
+    `SELECT 1 FROM plg_idaria_agent_facilitator_jobs
       WHERE facilitation_id = $1 AND kind = 'proposal_window' AND status = 'pending' AND payload ->> 'proposalId' = $2 AND due_at > $3 LIMIT 1`,
     [w.f.id, proposal.id, w.now],
   );

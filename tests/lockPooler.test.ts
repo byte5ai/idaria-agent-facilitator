@@ -70,7 +70,7 @@ test('the lock is released for everybody, whichever server session a statement l
     // blocks everybody who lands on another one, until that session ends.
     const leaked = await db.admin.query<{ n: string }>(`SELECT count(*) AS n FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`);
     assert.equal(Number(leaked.rows[0]?.n ?? 0), 0, 'no session-level lock is left on a server session');
-    const rows = await db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_locks WHERE facilitation_id = 'facilitation-behind-a-pooler'`);
+    const rows = await db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = 'facilitation-behind-a-pooler'`);
     assert.equal(rows.rows.length, 0, 'and the lock is free');
   } finally {
     Object.assign(lockLimits, before);
@@ -97,7 +97,7 @@ test('a whole facilitation runs behind a pooler in transaction mode', { skip: PG
     await h.tick();
     assert.equal((await h.facilitation(conv)).phase, 'closed');
     assert.equal(h.kernel.groupPosts(conv).filter((p) => p.text.startsWith('Result for')).length, 1);
-    const left = await h.db.pool.query('SELECT 1 FROM plg_omadia_agent_facilitator_locks');
+    const left = await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_locks');
     assert.equal(left.rows.length, 0, 'no lock row is left');
   } finally {
     pooled.close();
@@ -112,7 +112,7 @@ test('a holder that died is not waited for forever: its lease runs out', { skip:
   try {
     // A process that took the lock and never came back.
     await db.pool.query(
-      `INSERT INTO plg_omadia_agent_facilitator_locks (facilitation_id, owner, lease_until, acquired_at) VALUES ($1, 'dead-process', now() + interval '400 milliseconds', now())`,
+      `INSERT INTO plg_idaria_agent_facilitator_locks (facilitation_id, owner, lease_until, acquired_at) VALUES ($1, 'dead-process', now() + interval '400 milliseconds', now())`,
       ['abandoned'],
     );
     lockLimits.acquireTimeoutMs = 100;
@@ -138,12 +138,12 @@ test('work that takes longer than a lease keeps its lock', { skip: PG_SKIP, time
       await new Promise((r) => setTimeout(r, 700));
       // Another process tries meanwhile: the lock is still held.
       const other = await db.pool.query(
-        `INSERT INTO plg_omadia_agent_facilitator_locks (facilitation_id, owner, lease_until, acquired_at) VALUES ('long-work', 'intruder', now() + interval '1 minute', now())
-         ON CONFLICT (facilitation_id) DO UPDATE SET owner = EXCLUDED.owner, lease_until = EXCLUDED.lease_until WHERE plg_omadia_agent_facilitator_locks.lease_until < now() RETURNING owner`,
+        `INSERT INTO plg_idaria_agent_facilitator_locks (facilitation_id, owner, lease_until, acquired_at) VALUES ('long-work', 'intruder', now() + interval '1 minute', now())
+         ON CONFLICT (facilitation_id) DO UPDATE SET owner = EXCLUDED.owner, lease_until = EXCLUDED.lease_until WHERE plg_idaria_agent_facilitator_locks.lease_until < now() RETURNING owner`,
       );
       assert.equal(other.rows.length, 0);
     });
-    const left = await db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_locks WHERE facilitation_id = 'long-work'`);
+    const left = await db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = 'long-work'`);
     assert.equal(left.rows.length, 0, 'released afterwards');
   } finally {
     Object.assign(lockLimits, before);

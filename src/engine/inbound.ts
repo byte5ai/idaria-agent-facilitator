@@ -8,7 +8,7 @@
 // Idempotent by event id (the inbound ledger); the cursor on the facilitation
 // lets a restart replay what it missed.
 
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 
 import * as store from '../db/store.js';
 import { principalKey } from '../kernel.js';
@@ -130,12 +130,12 @@ const ASKS = ['echo', 'clarification', 'nomination', 'action_item', 'which_confi
 async function isLatestAsk(w: Work, ack: Ack): Promise<boolean> {
   if (!ack.promptMessageId) return false;
   const later = await w.tx.query(
-    `SELECT 1 FROM plg_omadia_agent_facilitator_outbox later
+    `SELECT 1 FROM plg_idaria_agent_facilitator_outbox later
       WHERE later.facilitation_id = $1
         AND later.status IN ('pending', 'sending', 'sent')
         AND later.purpose = ANY($4::text[])
         AND later.payload->'mentions' @> $3::jsonb
-        AND later.seq > (SELECT max(asked.seq) FROM plg_omadia_agent_facilitator_outbox asked WHERE asked.facilitation_id = $1 AND asked.payload->'link'->>'id' = $2)
+        AND later.seq > (SELECT max(asked.seq) FROM plg_idaria_agent_facilitator_outbox asked WHERE asked.facilitation_id = $1 AND asked.payload->'link'->>'id' = $2)
       LIMIT 1`,
     [w.f.id, ack.id, JSON.stringify([{ user: ack.principal }]), `{${ASKS.join(',')}}`],
   );
@@ -187,7 +187,7 @@ const acknowledgements: InboundHandler = async ({ w, record, author, command }) 
   if (target !== undefined && !pending.some((a) => a.promptMessageId === target)) {
     // Only a question retired by a corrected transcript segment; other
     // cancelled questions keep their own answers (the freeze, 5.2).
-    const outdated = await w.tx.query(`SELECT 1 FROM plg_omadia_agent_facilitator_acks WHERE facilitation_id = $1 AND principal = $2 AND prompt_message_id = $3 AND status = 'cancelled' AND detail ? 'segmentId'`, [w.f.id, author.principalId, target]);
+    const outdated = await w.tx.query(`SELECT 1 FROM plg_idaria_agent_facilitator_acks WHERE facilitation_id = $1 AND principal = $2 AND prompt_message_id = $3 AND status = 'cancelled' AND detail ? 'segmentId'`, [w.f.id, author.principalId, target]);
     if (outdated.rows.length > 0) return { outcome: 'confirmation_outdated' };
   }
   const ack = await pickAck(w, pending, target);
@@ -289,7 +289,7 @@ async function resolveAuthor(w: Work, record: ConversationMessageRecord): Promis
     // In a step run inside this session, its participants contribute (5.5).
     const step = await store.openStepOf(w.tx, w.f.id);
     if (!step?.electorateSessionId) return undefined;
-    const own = await w.tx.query(`SELECT 1 FROM plg_omadia_agent_facilitator_sessions WHERE id = $1 AND conversation_id = $2`, [step.electorateSessionId, record.conversationId]);
+    const own = await w.tx.query(`SELECT 1 FROM plg_idaria_agent_facilitator_sessions WHERE id = $1 AND conversation_id = $2`, [step.electorateSessionId, record.conversationId]);
     if (own.rows.length === 0) return undefined;
     const member = await sessionMember(w.tx, step.electorateSessionId, key);
     return member ? asParticipant(member) : undefined;
@@ -407,7 +407,7 @@ export async function handleInbound(w: Work, record: ConversationMessageRecord, 
     // on once, here.
     const left =
       opts.fromHook === true
-        ? await w.tx.query(`SELECT 1 FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 AND event_id = $2 AND outcome = 'left_to_hook'`, [w.f.id, record.eventId])
+        ? await w.tx.query(`SELECT 1 FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 AND event_id = $2 AND outcome = 'left_to_hook'`, [w.f.id, record.eventId])
         : { rows: [] };
     if (left.rows.length === 0) {
       // Dealt with before. The cursor may still have to catch up to it (it
@@ -522,7 +522,7 @@ async function tellUnprocessed(engine: EngineCore, facilitationId: string, recor
       // A session conversation's record moves that session's cursor only.
       if (!(await advanceSessionCursor(w, record))) await store.advanceCursor(w.tx, w.f.id, record.eventId);
       if (w.f.settings.unprocessedNoticeSent === true || (w.f.phase !== 'active' && w.f.phase !== 'configuring')) return;
-      await w.tx.query(`UPDATE plg_omadia_agent_facilitator_facilitations SET settings = settings || '{"unprocessedNoticeSent": true}'::jsonb WHERE id = $1`, [w.f.id]);
+      await w.tx.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET settings = settings || '{"unprocessedNoticeSent": true}'::jsonb WHERE id = $1`, [w.f.id]);
       w.post({ purpose: 'unprocessed_notice', key: 'once', to: 'group', deliveryClass: 'essential', text: texts(w.f.language).messageUnprocessed() });
     });
   } catch (err) {

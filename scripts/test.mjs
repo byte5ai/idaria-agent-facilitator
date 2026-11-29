@@ -4,7 +4,7 @@
  *
  * Node's built-in test runner (`node:test`) + assert drive the tests; esbuild
  * (already a dev dependency) transpiles each `tests/*.test.ts` into
- * `.test-build/` first. `@omadia/plugin-api` and `pg` stay external and
+ * `.test-build/` first. `@idaria/plugin-api` and `pg` stay external and
  * resolve from node_modules.
  *
  * Postgres: most of the engine is SQL (advisory locks, leases, partial unique
@@ -55,7 +55,7 @@ await build({
   target: 'node20',
   sourcemap: 'inline',
   logLevel: 'error',
-  external: ['@omadia/plugin-api', 'pg'],
+  external: ['@idaria/plugin-api', 'pg'],
 });
 
 const built = readdirSync(outDir)

@@ -24,15 +24,15 @@ test('0005, the safety net: a trigger that came along with its table but still c
   // What a move that takes only the tables leaves: the trigger came along
   // with its table, the function it calls stayed in public.
   const fn = `fac_test_left_behind_${h.db.schema}`;
-  await h.db.admin.query(`CREATE FUNCTION public.${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'plg_omadia_agent_facilitator_events is append-only'; END; $$`);
-  await h.db.admin.query(`DROP TRIGGER plg_omadia_agent_facilitator_events_no_update ON ${h.db.schema}.plg_omadia_agent_facilitator_events`);
-  await h.db.admin.query(`CREATE TRIGGER plg_omadia_agent_facilitator_events_no_update BEFORE UPDATE ON ${h.db.schema}.plg_omadia_agent_facilitator_events FOR EACH ROW EXECUTE FUNCTION public.${fn}()`);
+  await h.db.admin.query(`CREATE FUNCTION public.${fn}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'plg_idaria_agent_facilitator_events is append-only'; END; $$`);
+  await h.db.admin.query(`DROP TRIGGER plg_idaria_agent_facilitator_events_no_update ON ${h.db.schema}.plg_idaria_agent_facilitator_events`);
+  await h.db.admin.query(`CREATE TRIGGER plg_idaria_agent_facilitator_events_no_update BEFORE UPDATE ON ${h.db.schema}.plg_idaria_agent_facilitator_events FOR EACH ROW EXECUTE FUNCTION public.${fn}()`);
   const functionSchema = async (): Promise<string | undefined> =>
     (
       await h.db.admin.query<{ nspname: string }>(
         `SELECT n.nspname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace cn ON cn.oid = c.relnamespace
            JOIN pg_proc p ON p.oid = t.tgfoid JOIN pg_namespace n ON n.oid = p.pronamespace
-          WHERE t.tgname = 'plg_omadia_agent_facilitator_events_no_update' AND cn.nspname = $1`,
+          WHERE t.tgname = 'plg_idaria_agent_facilitator_events_no_update' AND cn.nspname = $1`,
         [h.db.schema],
       )
     ).rows[0]?.nspname;
@@ -43,5 +43,5 @@ test('0005, the safety net: a trigger that came along with its table but still c
 
   const conv = h.kernel.conversation('od-append-only', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
-  await assert.rejects(h.db.pool.query('UPDATE plg_omadia_agent_facilitator_events SET kind = $1 WHERE facilitation_id = $2', ['edited', f.id]), /append-only/);
+  await assert.rejects(h.db.pool.query('UPDATE plg_idaria_agent_facilitator_events SET kind = $1 WHERE facilitation_id = $2', ['edited', f.id]), /append-only/);
 });

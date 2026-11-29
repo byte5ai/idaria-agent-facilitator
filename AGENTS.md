@@ -1,14 +1,14 @@
-# AGENTS.md — omadia-agent-facilitator
+# AGENTS.md — idaria-agent-facilitator
 
-Notes for agents and contributors working in this repository. Spec: byte5ai/omadia
+Notes for agents and contributors working in this repository. Spec: byte5ai/idaria
 `specs/2043-native-facilitators/spec.md` (spec B). Where an issue's "Changes after review"
 section and the older text differ, the review section holds. Decisions with an ADR live in
-byte5ai/omadia `docs/adr/`.
+byte5ai/idaria `docs/adr/`.
 
 ## Ground rules
 
 - Plugin-first: the facilitation engine (tables, lifecycle, scheduler, outbox, closing,
-  retention) lives here; the kernel only provides contracts (`@omadia/plugin-api`).
+  retention) lives here; the kernel only provides contracts (`@idaria/plugin-api`).
 - A facilitator-plugin PR does not bump the version; releases are cut separately.
 - Gates: `npm run typecheck`, `npm run build`, `npm test` (Node 22, a real Postgres via
   `initdb`/`pg_ctl` or `FACILITATOR_TEST_DATABASE_URL`; skipped is not passed), and
@@ -16,10 +16,10 @@ byte5ai/omadia `docs/adr/`.
 - Shared types (`src/model.ts`) and migration numbers land as small PRs first, because
   several streams change this repository in parallel.
 
-## Acceptance matrix and CI (spec B §9; #2068; ADR-0029 in byte5ai/omadia)
+## Acceptance matrix and CI (spec B §9; #2068; ADR-0029 in byte5ai/idaria)
 
 - `docs/acceptance-matrix.md` maps every criterion 1 to 64 of spec B §9 to the tests that
-  fail when it regresses: plugin tests here, the kernel's contract tests (`omadia:`) and
+  fail when it regresses: plugin tests here, the kernel's contract tests (`idaria:`) and
   the Teams channel's (`teams:`) where the criterion crosses that boundary.
 - A new acceptance test is named by its criterion (`test('21. ...')`) and listed in that
   row; `node scripts/check-acceptance-matrix.mjs` fails on a criterion without a row, a row
@@ -28,15 +28,15 @@ byte5ai/omadia `docs/adr/`.
 - Acceptance tests run end to end on the fake kernel (simulated channel per transport,
   `createHarness({ channel })`), the fake clock and a real Postgres; a restart is
   `h.restart()`. A test is only listed after it was seen red with the behaviour broken.
-- CI (`.github/workflows/ci.yml`) checks this repository out next to byte5ai/omadia
+- CI (`.github/workflows/ci.yml`) checks this repository out next to byte5ai/idaria
   (`../odoo-bot`, sparse: the plugin-api package and the zip extractor), builds
-  `@omadia/plugin-api` there, then runs typecheck, build, the matrix check and `npm test`
+  `@idaria/plugin-api` there, then runs typecheck, build, the matrix check and `npm test`
   with `FACILITATOR_TEST_REQUIRE_PG=1` (no Postgres fails the run instead of skipping).
   `workflow_dispatch` takes a kernel ref for testing against an unreleased contract.
 - Criterion 13 is the one criterion with a manual part: the §6.2 contract runs on the
-  simulated transport in omadia-channel-teams, the real-instance checklist is
+  simulated transport in idaria-channel-teams, the real-instance checklist is
   `docs/facilitator-live-verification.md` there, its recorded run belongs in
-  omadia-channel-teams#43.
+  idaria-channel-teams#43.
 - Behaviour the suite found missing and that is now fixed (#2068):
   - A reply to the group reminder of one action item completes that item (the reminder's
     outbox key carries the item); a bare "done" in a private chat with several open items
@@ -69,7 +69,7 @@ byte5ai/omadia `docs/adr/`.
 ## Result status and delivery status (spec 5.2, 5.11; ADR "Facilitation closing procedure")
 
 - Every closing event (the result of `concluding`, an abort, the close of one session) is one
-  row in `plg_omadia_agent_facilitator_closings` (migration 0007), with its frozen closing
+  row in `plg_idaria_agent_facilitator_closings` (migration 0007), with its frozen closing
   document, `document_version` and the scope event id (`result`, `abort`, `session:<id>`).
 - Result status (`ResultStatus`): `published`, `confirmed`, `not_confirmed` with a
   `NotConfirmedReason` (`objection`, `electorate_unverified`, `not_delivered`, `stopped`),
@@ -145,7 +145,7 @@ byte5ai/omadia `docs/adr/`.
   "participants could not be verified"). The closing procedure (#2064) calls
   it; it never tells the group itself.
 
-## Closing procedure (spec 5.2; ADR 0024 in byte5ai/omadia)
+## Closing procedure (spec 5.2; ADR 0024 in byte5ai/idaria)
 
 - `src/engine/closing.ts` drives every open closing after each delivery and on every tick
   (`advanceClosings`, registered as after-dispatch hook): `waiting` (the result waits for open
@@ -244,14 +244,14 @@ byte5ai/omadia `docs/adr/`.
   `followup_state`), not stored phases; `phase` keeps the moderation lifecycle that the
   "one live facilitation per conversation" index and the scopes depend on.
 
-## Working modes (spec 2043 §2.3; byte5ai/omadia#2060)
+## Working modes (spec 2043 §2.3; byte5ai/idaria#2060)
 
 - 2026-11-20: the manifest no longer omits `persona_skill`. A working mode adds a moderation
   method; the kernel refuses a mode that would replace the facilitator's identity and composes
-  every mode beneath the identity and the neutrality contract. ADR in byte5ai/omadia
+  every mode beneath the identity and the neutrality contract. ADR in byte5ai/idaria
   `docs/adr/` ("working modes for facilitators").
 
-## Per-facilitator defaults (spec 2043 §5.6, §7; byte5ai/omadia#2066)
+## Per-facilitator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066)
 
 - 2026-11-20: default methods, points per rank and reminder offsets are archetype agent
   settings: declared in `archetype.agent_settings`, stored per agent by the kernel, edited on
@@ -263,7 +263,7 @@ byte5ai/omadia `docs/adr/`.
   later change of the facilitator's defaults does not change a running facilitation, and a
   deadline change derives the reminders from the facilitator's offsets again.
 
-## Readiness per channel identity (byte5ai/omadia#2066, review change 2026-11-18)
+## Readiness per channel identity (byte5ai/idaria#2066, review change 2026-11-18)
 
 - A facilitator is ready in a conversation when it has its own identity on that
   conversation's channel; Teams installation and RSC are checked only for Teams.
@@ -272,7 +272,7 @@ byte5ai/omadia `docs/adr/`.
   and Telegram without Teams.
 
 
-## Sessions and linked session conversations (spec 5.2, 5.3, 6.3; ADR-0026 in byte5ai/omadia)
+## Sessions and linked session conversations (spec 5.2, 5.3, 6.3; ADR-0026 in byte5ai/idaria)
 
 - `src/engine/sessionLinks.ts`: link requests (`onLinkRequest`) name a running facilitation;
   only an active home participant, from inside the target chat, links it. The kernel's
@@ -294,7 +294,7 @@ byte5ai/omadia `docs/adr/`.
   revision. Shared: adoption by reply ("mine"), `payload.adoptedFromTranscript`.
 - Texts of these modules live in `src/texts/sessions.ts`.
 
-## Session electorate (spec 5.5, 6.3; ADR-0026 in byte5ai/omadia)
+## Session electorate (spec 5.5, 6.3; ADR-0026 in byte5ai/idaria)
 
 - `session_participants` lists every member of a linked session conversation: session-only
   participants (`home` false) and home participants who are in it (`home` true). Guest-only
@@ -309,7 +309,7 @@ byte5ai/omadia `docs/adr/`.
 - The media consent of a linked session uses the proposal hooks `electorate`,
   `verifyElectorate` and `answerer`: the session's members answer, guests included.
 
-## Execution scopes against the kernel (spec 0, 5.2, 5.6; #2090; ADR-0030 in byte5ai/omadia)
+## Execution scopes against the kernel (spec 0, 5.2, 5.6; #2090; ADR-0030 in byte5ai/idaria)
 
 - A `closing` scope is opened with `eventAt` = the closing's `started_at` (never before the
   facilitation's first scope); the kernel counts its 30 days from there, also after a restart.
@@ -328,7 +328,7 @@ byte5ai/omadia `docs/adr/`.
   "stop" only as such a reply, ending only that follow-up. Without a reference, one question
   with lettered choices (`1a`, `1b`, facilitations in start order).
 
-## Who a person is (omadia ADR 0032; live runs 2026-11-23)
+## Who a person is (idaria ADR 0032; live runs 2026-11-23)
 
 - Inside a facilitation a person is `user:<channel user id>`, lower-cased. Message authors,
   roster participants and the caller of a tool all use this form.

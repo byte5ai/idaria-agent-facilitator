@@ -111,7 +111,7 @@ test('criterion 28: "stop" in reply to one reminder ends only that facilitation\
 // GAP (#2090 criterion 28, private reminders): a reminder goes to its owner
 // privately (src/engine/actionItems.ts `action_reminder_direct`), but a
 // private message reaches the engine without any reference to the message it
-// answers (`PrivateMessageRequest` in @omadia/plugin-api has no reply id),
+// answers (`PrivateMessageRequest` in @idaria/plugin-api has no reply id),
 // and the private handler (src/engine/privateMessages.ts `answerDone`) only
 // takes "done [N]" with the item's number, which is #1 in both
 // facilitations, and never takes "stop". So a direct reply to one of two
@@ -243,7 +243,7 @@ test('criterion 36: a question to the facilitator outside a facilitation is answ
   assert.equal(h.kernel.reservations.length, reservationsBefore, 'no reservation');
   assert.equal(h.kernel.scopes.length, scopesBefore, 'no scope');
   assert.ok(!h.kernel.reservations.some((r) => r.conversationId === conv));
-  const facilitations = await h.db.pool.query('SELECT 1 FROM plg_omadia_agent_facilitator_facilitations WHERE conversation_id = $1', [conv]);
+  const facilitations = await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv]);
   assert.equal(facilitations.rows.length, 0, 'nothing was created');
 });
 

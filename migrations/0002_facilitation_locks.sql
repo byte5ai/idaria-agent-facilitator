@@ -5,7 +5,7 @@
 -- session: the lock was taken on one and "released" on another, and stayed
 -- held until the first session ended. A row is the same for every session.
 -- No foreign key: a lock id need not be a facilitation that still exists.
-CREATE TABLE IF NOT EXISTS plg_omadia_agent_facilitator_locks (
+CREATE TABLE IF NOT EXISTS plg_idaria_agent_facilitator_locks (
   facilitation_id text PRIMARY KEY,
   owner           text NOT NULL,
   lease_until     timestamptz NOT NULL,

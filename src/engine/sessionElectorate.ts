@@ -34,10 +34,10 @@ import { sessionTitleOf } from './sessionLinks.js';
 import { parseBallot } from '../methods/ballot.js';
 import { roundOptions } from './decide.js';
 
-const SESSIONS = 'plg_omadia_agent_facilitator_sessions';
+const SESSIONS = 'plg_idaria_agent_facilitator_sessions';
 /** How long the fresh member list of a session conversation may take. */
 const SESSION_ROSTER_TIMEOUT_MS = 5_000;
-const MEMBERS = 'plg_omadia_agent_facilitator_session_participants';
+const MEMBERS = 'plg_idaria_agent_facilitator_session_participants';
 
 export const activeMembers = (q: Queryable, sessionId: string): Promise<SessionParticipant[]> =>
   rows<SessionParticipant>(q, `SELECT * FROM ${MEMBERS} WHERE session_id = $1 AND status = 'active' ORDER BY joined_at, principal_id`, [sessionId]);
@@ -170,14 +170,14 @@ export async function declareStepElectorate(w: Work, scope: 'session' | 'home'):
   const counted = (await store.listContributions(w.tx, w.f.id, step.id)).some((c) => c.status === 'valid' || c.status === 'unconfirmed');
   if (counted) throw new Refusal('step_has_contributions', 'People have contributed to this step already; its electorate does not change now.');
   if (scope === 'home') {
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_steps SET electorate_session_id = NULL WHERE id = $1`, [step.id]);
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET electorate_session_id = NULL WHERE id = $1`, [step.id]);
     w.bump();
     await w.event('step_electorate', 'facilitator', { stepId: step.id, scope: 'home' });
     return { step: { ...step, electorateSessionId: null } };
   }
   const session = await liveLinkedSession(w.tx, w.f.id);
   if (!session) throw new Refusal('no_live_session', 'No session runs in a linked meeting chat right now; a step can declare the session participants only while one does.');
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_steps SET electorate_session_id = $2 WHERE id = $1`, [step.id, session.id]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET electorate_session_id = $2 WHERE id = $1`, [step.id, session.id]);
   w.bump();
   await w.event('step_electorate', 'facilitator', { stepId: step.id, scope: 'session', sessionId: session.id });
   const t = sessionTexts(w.f.language);
@@ -210,7 +210,7 @@ async function declaredAtOpen(w: Work, step: Step): Promise<void> {
   if (step.methodConfig['electorate'] !== 'session' || step.electorateSessionId) return;
   const session = await liveLinkedSession(w.tx, w.f.id);
   if (!session) return;
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_steps SET electorate_session_id = $2 WHERE id = $1`, [step.id, session.id]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET electorate_session_id = $2 WHERE id = $1`, [step.id, session.id]);
   await w.event('step_electorate', 'engine', { stepId: step.id, scope: 'session', sessionId: session.id });
 }
 

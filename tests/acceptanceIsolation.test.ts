@@ -1,4 +1,4 @@
-// Acceptance suite, spec B §9 (byte5ai/omadia#2068): the criteria about
+// Acceptance suite, spec B §9 (byte5ai/idaria#2068): the criteria about
 // preparation, private status, isolation between processes, stakeholders,
 // the end of a facilitator's service and one ballot per person and round
 // (36, 41, 53, 55, 58, 64). End to end on the fake kernel with its simulated
@@ -173,7 +173,7 @@ test('36. a question to the facilitator outside a facilitation is answered witho
   assert.equal(answeredBy, 'turn', 'the ordinary turn answers');
   assert.equal(h.kernel.reservations.length, reservations, 'no reservation');
   assert.equal(h.kernel.scopes.length, scopes, 'no scope');
-  const rows = await h.db.pool.query('SELECT 1 FROM plg_omadia_agent_facilitator_facilitations WHERE conversation_id = $1', [conv]);
+  const rows = await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv]);
   assert.equal(rows.rows.length, 0, 'no facilitation');
   assert.equal(await h.kernel.privateMessage('mira', 'gus', 'status'), undefined, 'and privately: the ordinary answer');
 });
@@ -218,7 +218,7 @@ test('41. a participant who is neither initiator nor owner asks privately in `co
 // ── 53. No reading across processes ────────────────────────────────────────
 
 const inboundOf = async (facilitationId: string): Promise<string[]> =>
-  (await h.db.pool.query<{ message_id: string }>('SELECT message_id FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [facilitationId])).rows.map((r) => r.message_id);
+  (await h.db.pool.query<{ message_id: string }>('SELECT message_id FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [facilitationId])).rows.map((r) => r.message_id);
 const readable = async (agent: string, conv: string, processId: string): Promise<string[]> =>
   ((await h.engine.core.deps.kernel.messages()?.listSince({ agentSlug: agent, channelType: 'teams', conversationId: conv, processId }))?.events ?? []).map((e) => e.messageId);
 const turnsOf = (processId: string): string[] => h.kernel.turns.filter((t) => t.processId === processId).map((t) => JSON.stringify(t));

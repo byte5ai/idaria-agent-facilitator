@@ -224,8 +224,8 @@ test('a facilitation from before execution scopes is taken over: its scopes are 
   await say(conv, 'anna', 'A');
   // As 1.3.0 left it: no scope, no process subscription, a subscription of the first major.
   await h.engine.stop();
-  await h.db.pool.query('DELETE FROM plg_omadia_agent_facilitator_scopes WHERE facilitation_id = $1', [f.id]);
-  await h.db.pool.query(`UPDATE plg_omadia_agent_facilitator_facilitations SET settings = settings - 'scoped' - 'readMode', inbound_cursor = 'evt-of-the-first-major' WHERE id = $1`, [f.id]);
+  await h.db.pool.query('DELETE FROM plg_idaria_agent_facilitator_scopes WHERE facilitation_id = $1', [f.id]);
+  await h.db.pool.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET settings = settings - 'scoped' - 'readMode', inbound_cursor = 'evt-of-the-first-major' WHERE id = $1`, [f.id]);
   h.kernel.forget(f.id, 'lena', conv);
   assert.equal(h.kernel.legacySubscriptions.has(`lena|teams|${conv}`), true);
 
@@ -257,8 +257,8 @@ for (const [kernel, arrange] of [
     await say(conv, 'anna', 'A');
     // As 1.3.0 left it; the kernel has ended the old subscription itself.
     await h.engine.stop();
-    await h.db.pool.query('DELETE FROM plg_omadia_agent_facilitator_scopes WHERE facilitation_id = $1', [f.id]);
-    await h.db.pool.query(`UPDATE plg_omadia_agent_facilitator_facilitations SET settings = settings - 'scoped' - 'readMode', inbound_cursor = 'evt-of-the-first-major' WHERE id = $1`, [f.id]);
+    await h.db.pool.query('DELETE FROM plg_idaria_agent_facilitator_scopes WHERE facilitation_id = $1', [f.id]);
+    await h.db.pool.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET settings = settings - 'scoped' - 'readMode', inbound_cursor = 'evt-of-the-first-major' WHERE id = $1`, [f.id]);
     h.kernel.forget(f.id, agent, conv);
     h.kernel.legacySubscriptions.clear();
     arrange(h.kernel);

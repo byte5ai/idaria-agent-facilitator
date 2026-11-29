@@ -35,7 +35,7 @@ const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p
 const inMinutes = (minutes: number): string => new Date(h.clock.now().getTime() + minutes * MINUTE_MS).toISOString();
 const start = (conv: string, extra: Record<string, unknown>): Promise<string> => h.tool('facilitation_start', { ...VOTE, ...extra }, { conversation: conv });
 const reminderJobs = async (conv: string): Promise<Job[]> =>
-  rows<Job>(h.db.pool, `SELECT * FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'reminder' AND status = 'pending' ORDER BY due_at`, [(await h.facilitation(conv)).id]);
+  rows<Job>(h.db.pool, `SELECT * FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'reminder' AND status = 'pending' ORDER BY due_at`, [(await h.facilitation(conv)).id]);
 const line = (conv: string): string => (posts(conv)[0] ?? '').split('\n').find((l) => l.startsWith('Reminders:')) ?? '';
 
 test('the handshake announces only reminders that will be sent', { skip: PG_SKIP }, async () => {

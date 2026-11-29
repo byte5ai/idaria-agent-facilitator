@@ -123,7 +123,7 @@ test('47. a follow-up meeting is agreed, its invitations not sent; stop and rest
   await all(conv, 'agreed');
   // An invitation of this meeting that already went out (by an earlier engine).
   await h.db.pool.query(
-    `INSERT INTO plg_omadia_agent_facilitator_jobs (facilitation_id, kind, dedupe_key, due_at, payload, status, created_at, finished_at)
+    `INSERT INTO plg_idaria_agent_facilitator_jobs (facilitation_id, kind, dedupe_key, due_at, payload, status, created_at, finished_at)
      VALUES ($1, 'followup_meeting', $2, $3, $4::jsonb, 'done', $3, $3)`,
     [f.id, `${f.id}:followup_meeting:earlier`, h.clock.now(), JSON.stringify({ result: { outcome: 'created', start: '2026-11-24T09:00:00Z' } })],
   );
@@ -152,7 +152,7 @@ test('52. a pending follow-up invitation survives a regular close but not a stop
     await h.restart();
     await h.tick();
     await h.tick();
-    const jobs = (await h.db.pool.query<{ status: string }>(`SELECT status FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'followup_meeting'`, [f.id])).rows;
+    const jobs = (await h.db.pool.query<{ status: string }>(`SELECT status FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'followup_meeting'`, [f.id])).rows;
     assert.equal(jobs.length, stop ? 0 : 1, `${id}: ${JSON.stringify(jobs)}`);
   }
 });

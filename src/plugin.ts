@@ -1,6 +1,6 @@
 /**
- * omadia Facilitator — the facilitation engine for native facilitators
- * (epic byte5ai/omadia#2043).
+ * idaria Facilitator — the facilitation engine for native facilitators
+ * (epic byte5ai/idaria#2043).
  *
  * The kernel owns the facilitator as a kind of agent: identity, neutrality
  * block, its own channel identity, the stored inbound messages and the model
@@ -11,8 +11,8 @@
  * until it is there.
  */
 
-import { CONVERSATION_MESSAGES_SERVICE_NAME, FACILITATION_ENGINE_CAPABILITY } from '@omadia/plugin-api';
-import type { PluginContext } from '@omadia/plugin-api';
+import { CONVERSATION_MESSAGES_SERVICE_NAME, FACILITATION_ENGINE_CAPABILITY } from '@idaria/plugin-api';
+import type { PluginContext } from '@idaria/plugin-api';
 
 import { systemClock } from './clock.js';
 import { CONFIG_KEYS, OBSOLETE_CONFIG_KEYS, isKernelKey, parseConfig } from './config.js';
@@ -26,8 +26,8 @@ import { OPERATOR_API_PREFIX, router as operatorRouter } from './http/operatorAp
 import { KERNEL_SERVICE_NAMES, createKernel, resolveService } from './kernel.js';
 import { buildTools } from './tools/index.js';
 
-export const PLUGIN_ID = '@omadia/agent-facilitator' as const;
-export const ENGINE_VERSION = '1.8.2' as const;
+export const PLUGIN_ID = '@idaria/agent-facilitator' as const;
+export const ENGINE_VERSION = '1.9.0' as const;
 /** `facilitationEngine@1` without the version suffix: the registry key. */
 export const ENGINE_SERVICE_NAME = FACILITATION_ENGINE_CAPABILITY.split('@')[0] ?? 'facilitationEngine';
 

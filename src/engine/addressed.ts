@@ -16,7 +16,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import type { AddressedMessageRequest, ProcessConversationMessageRecord } from '@omadia/plugin-api';
+import type { AddressedMessageRequest, ProcessConversationMessageRecord } from '@idaria/plugin-api';
 
 import * as store from '../db/store.js';
 import type { Facilitation } from '../model.js';

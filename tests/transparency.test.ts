@@ -79,7 +79,7 @@ test('the result goes to the group first, then to the initiator with the protoco
   const dmsBefore = h.kernel.dms.length;
   for (const who of ['anna', 'bert', 'cara', 'dave']) await say(conv, who, 'A');
   const f = await h.facilitation(conv);
-  const sent = (await rows<OutboxRow>(h.db.pool, `SELECT * FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND status = 'sent' ORDER BY sent_at, seq`, [f.id])).map((r) => r.purpose);
+  const sent = (await rows<OutboxRow>(h.db.pool, `SELECT * FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND status = 'sent' ORDER BY sent_at, seq`, [f.id])).map((r) => r.purpose);
   assert.ok(sent.indexOf('result') < sent.indexOf('initiator_report'), 'group first');
   const report = h.kernel.dms.slice(dmsBefore).filter((d) => d.text.includes('you started this facilitation'));
   assert.deepEqual(report.map((d) => [d.as, d.principal]), [['mira', 'user:anna']]);
@@ -144,12 +144,12 @@ test('a report that cannot arrive privately: the protocol stands in the group, o
 test('an initiator who could not be reached before is not written to again: the protocol goes to the group at once', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('tr-report-known', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
-  await h.db.pool.query(`UPDATE plg_omadia_agent_facilitator_facilitations SET settings = settings || '{"unreachable": ["user:anna"]}'::jsonb WHERE id = $1`, [f.id]);
+  await h.db.pool.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET settings = settings || '{"unreachable": ["user:anna"]}'::jsonb WHERE id = $1`, [f.id]);
   const dmsBefore = h.kernel.dms.length;
   for (const who of ['anna', 'bert']) await say(conv, who, 'A');
   assert.deepEqual(h.kernel.dms.slice(dmsBefore).map((d) => d.principal), ['user:bert']);
   assert.match(last(conv), /^I could not send the report with the protocol to everybody privately, so here it is:\n\nProtocol: Pick a venue\n/);
-  const failed = await rows<OutboxRow>(h.db.pool, `SELECT * FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND status = 'failed'`, [f.id]);
+  const failed = await rows<OutboxRow>(h.db.pool, `SELECT * FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND status = 'failed'`, [f.id]);
   assert.equal(failed.length, 0, 'nothing was sent that could not arrive');
 });
 
@@ -255,7 +255,7 @@ test('moving the deadline moves the reminders with it', { skip: PG_SKIP }, async
   await passWindow(h, conv);
   assert.match(last(conv), /^The deadline is now .*Reminders move with it\./);
   assert.equal((await h.facilitation(conv)).deadline?.toISOString(), next);
-  const pending = (await rows<Job>(h.db.pool, `SELECT * FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind <> 'lifetime' ORDER BY due_at`, [f.id])).map((j) => [j.kind, j.dueAt.toISOString()]);
+  const pending = (await rows<Job>(h.db.pool, `SELECT * FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind <> 'lifetime' ORDER BY due_at`, [f.id])).map((j) => [j.kind, j.dueAt.toISOString()]);
   const at = (hours: number): string => new Date(Date.parse(next) - hours * HOUR_MS).toISOString();
   assert.deepEqual(pending, [['reminder', at(24)], ['reminder', at(2)], ['deadline', next]]);
 });

@@ -24,7 +24,7 @@ async function say(conv: string, who: string, text: string): Promise<void> {
   await h.settle();
 }
 const outcomes = async (conv: string): Promise<string[]> =>
-  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
+  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
 
 test('in a vote, small talk gets no model turn; ballots and commands are handled as before', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('qv-vote', [ANNA, BERT, CARA]);

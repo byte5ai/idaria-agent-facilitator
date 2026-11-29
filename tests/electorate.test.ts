@@ -199,6 +199,6 @@ test('a held proposal keeps one retry waiting, however many messages look at it'
   h.clock.set(new Date(proposal.windowEndsAt.getTime() + MINUTE_MS));
   await h.tick();
   for (const text of ['hello', 'anyone?', 'still here', 'ok']) await say(conv, 'bert', text);
-  const pending = await h.db.pool.query(`SELECT count(*)::int AS n FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'proposal_window' AND status = 'pending'`, [f.id]);
+  const pending = await h.db.pool.query(`SELECT count(*)::int AS n FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'proposal_window' AND status = 'pending'`, [f.id]);
   assert.equal(pending.rows[0]?.n, 1);
 });

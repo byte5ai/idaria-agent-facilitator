@@ -2,7 +2,7 @@
 // structurally.
 //
 // The engine runs on kernels that do not have cards yet (compat.core starts
-// at plugin-api 1.55.0), so it does not import these from '@omadia/plugin-api'
+// at plugin-api 1.55.0), so it does not import these from '@idaria/plugin-api'
 // and feature-detects every member at run time. They mirror
 // `questionCard.ts` of the kernel; when a name changes there, it changes here.
 

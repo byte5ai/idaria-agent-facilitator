@@ -176,12 +176,12 @@ test('the one-time cleanup ends the sessions that facilitations before 1.1.1 lef
   // As 1.1.0 and older left it, in the names of that time: the cleanup
   // (0004) runs before the session states get the names of the
   // specification (0006).
-  await h.db.asMigrationRole('ALTER TABLE plg_omadia_agent_facilitator_sessions DROP CONSTRAINT plg_omadia_agent_facilitator_sessions_status_check');
-  await h.db.asMigrationRole(`UPDATE plg_omadia_agent_facilitator_sessions SET status = 'running' WHERE status = 'live'`);
-  await h.db.asMigrationRole(`UPDATE plg_omadia_agent_facilitator_sessions SET status = 'running', ended_at = NULL WHERE facilitation_id = '${f.id}'`);
-  await h.db.asMigrationRole(`INSERT INTO plg_omadia_agent_facilitator_sessions (facilitation_id, kind, modality, status, created_at) VALUES ('${f.id}', 'live', 'online', 'scheduled', now())`);
+  await h.db.asMigrationRole('ALTER TABLE plg_idaria_agent_facilitator_sessions DROP CONSTRAINT plg_idaria_agent_facilitator_sessions_status_check');
+  await h.db.asMigrationRole(`UPDATE plg_idaria_agent_facilitator_sessions SET status = 'running' WHERE status = 'live'`);
+  await h.db.asMigrationRole(`UPDATE plg_idaria_agent_facilitator_sessions SET status = 'running', ended_at = NULL WHERE facilitation_id = '${f.id}'`);
+  await h.db.asMigrationRole(`INSERT INTO plg_idaria_agent_facilitator_sessions (facilitation_id, kind, modality, status, created_at) VALUES ('${f.id}', 'live', 'online', 'scheduled', now())`);
   await h.db.asMigrationRole(readFileSync(join(MIGRATIONS_DIR, '0004_close_left_sessions.sql'), 'utf8'));
-  for (const statement of readFileSync(join(MIGRATIONS_DIR, '0006_execution_scopes.sql'), 'utf8').split(/;\s*\n/).filter((sql) => /plg_omadia_agent_facilitator_sessions/.test(sql) && !/CREATE/.test(sql))) {
+  for (const statement of readFileSync(join(MIGRATIONS_DIR, '0006_execution_scopes.sql'), 'utf8').split(/;\s*\n/).filter((sql) => /plg_idaria_agent_facilitator_sessions/.test(sql) && !/CREATE/.test(sql))) {
     await h.db.asMigrationRole(statement.replace(/^\s*--.*$/gm, ''));
   }
   const rows = await sessionsOf(ended);

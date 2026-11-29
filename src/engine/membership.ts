@@ -71,7 +71,7 @@ async function applyMembership(w: Work, event: ConversationMembershipEvent): Pro
   // home conversation is (no longer) a home participant there too (5.5).
   for (const raw of event.members) {
     if (isBot(raw)) continue;
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_session_participants SET home = $3 WHERE facilitation_id = $1 AND principal_id = $2`, [w.f.id, principalKey(raw), event.kind === 'members_added']);
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_session_participants SET home = $3 WHERE facilitation_id = $1 AND principal_id = $2`, [w.f.id, principalKey(raw), event.kind === 'members_added']);
   }
   w.bump();
   for (const hook of hooks) await hook(w);
@@ -90,7 +90,7 @@ export async function processMembership(engine: EngineCore, event: ConversationM
   // A linked session conversation (5.5): leaving it ends only the session
   // membership, never the home membership; joining it adds nobody at home.
   const sessions = await db.query<{ facilitation_id: string; id: string }>(
-    `SELECT facilitation_id, id FROM plg_omadia_agent_facilitator_sessions WHERE conversation_id = $1 AND status IN ('scheduled', 'live', 'confirming')`,
+    `SELECT facilitation_id, id FROM plg_idaria_agent_facilitator_sessions WHERE conversation_id = $1 AND status IN ('scheduled', 'live', 'confirming')`,
     [event.conversationId],
   );
   for (const row of sessions.rows) await engine.work(row.facilitation_id, (w) => applySessionMembership(w, row.id, event));
@@ -102,7 +102,7 @@ async function applySessionMembership(w: Work, sessionId: string, event: Convers
     const principal = principalKey(raw);
     if (event.kind === 'members_removed') {
       const left = await w.tx.query(
-        `UPDATE plg_omadia_agent_facilitator_session_participants SET status = 'left', left_at = $3 WHERE session_id = $1 AND principal_id = $2 AND status = 'active'`,
+        `UPDATE plg_idaria_agent_facilitator_session_participants SET status = 'left', left_at = $3 WHERE session_id = $1 AND principal_id = $2 AND status = 'active'`,
         [sessionId, principal, w.now],
       );
       if ((left.rowCount ?? 0) > 0) await w.event('session_participant_left', principal, { sessionId });
@@ -112,10 +112,10 @@ async function applySessionMembership(w: Work, sessionId: string, event: Convers
     // session too (5.5), and stays a home participant.
     const home = (await store.getParticipant(w.tx, w.f.id, principal))?.status === 'active';
     const added = await w.tx.query(
-      `INSERT INTO plg_omadia_agent_facilitator_session_participants (facilitation_id, session_id, principal_id, display_name, status, joined_at, home)
+      `INSERT INTO plg_idaria_agent_facilitator_session_participants (facilitation_id, session_id, principal_id, display_name, status, joined_at, home)
        VALUES ($1, $2, $3, $4, 'active', $5, $6)
        ON CONFLICT (session_id, principal_id) DO UPDATE SET status = 'active', left_at = NULL, home = EXCLUDED.home
-         WHERE plg_omadia_agent_facilitator_session_participants.status = 'left' OR plg_omadia_agent_facilitator_session_participants.home <> EXCLUDED.home`,
+         WHERE plg_idaria_agent_facilitator_session_participants.status = 'left' OR plg_idaria_agent_facilitator_session_participants.home <> EXCLUDED.home`,
       [w.f.id, sessionId, principal, raw.displayName ?? raw.id, w.now, home],
     );
     if ((added.rowCount ?? 0) > 0) await w.event('session_participant_joined', principal, { sessionId, by: 'membership_event' });

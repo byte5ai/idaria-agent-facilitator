@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { PluginContext } from '@omadia/plugin-api';
+import type { PluginContext } from '@idaria/plugin-api';
 
 import { ENGINE_SERVICE_NAME, NO_DATABASE_REASON, activate } from '../src/plugin.js';
 import type { FacilitationEngineInfo } from '../src/plugin.js';
@@ -15,7 +15,7 @@ function bareContext(overrides: Partial<Record<string, unknown>> = {}) {
   const ui: unknown[] = [];
   const nav: unknown[] = [];
   const ctx = {
-    agentId: '@omadia/agent-facilitator',
+    agentId: '@idaria/agent-facilitator',
     log: (...args: unknown[]) => logs.push(args.join(' ')),
     config: { get: () => undefined },
     routes: {
@@ -81,8 +81,8 @@ test('a failing migration makes the engine unavailable instead of failing activa
   const { ctx } = bareContext({
     // The database is there; the migration is what fails.
     sql: {
-      ledger: 'plg_omadia_agent_facilitator_migrations',
-      schema: 'plg_omadia_agent_facilitator',
+      ledger: 'plg_idaria_agent_facilitator_migrations',
+      schema: 'plg_idaria_agent_facilitator',
       query: async () => ({ rows: [], rowCount: 0 }),
       transaction: async () => undefined,
       runMigrations: async () => {

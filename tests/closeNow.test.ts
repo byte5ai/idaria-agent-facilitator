@@ -24,7 +24,7 @@ async function say(conv: string, who: string, text: string): Promise<void> {
   await h.settle();
 }
 const outcomes = async (conv: string): Promise<string[]> =>
-  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
+  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
 const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
 const atDeadline = (): Record<string, unknown> => ({ goal: 'Pick the name', method: 'ranked', options: ['Alpha', 'Bravo', 'Charlie'], open: true, closeRule: 'at_deadline', deadline: new Date(h.clock.now().getTime() + 48 * HOUR_MS).toISOString() });

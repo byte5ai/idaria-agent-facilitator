@@ -27,7 +27,7 @@ test('S7: "open until the deadline" together with "done when everybody has voted
     assert.match(answer, /^Refused \(close_rule_contradiction\)/);
     assert.match(answer, /all_contributed/);
   }
-  assert.equal((await h.db.pool.query('SELECT 1 FROM plg_omadia_agent_facilitator_facilitations WHERE conversation_id = $1', [conv])).rows.length, 0, 'nothing was created');
+  assert.equal((await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv])).rows.length, 0, 'nothing was created');
   // Each of the two alone is fine.
   assert.match(await h.tool('facilitation_start', { ...SETUP, definitionOfDone: 'Done when everybody has voted or the deadline is reached', deadline }, { conversation: conv }), /^Facilitation created/);
   const other = h.kernel.conversation('tr-rule-deadline', FOUR);

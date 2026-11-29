@@ -34,7 +34,7 @@ export function followupTools(engine: FacilitationEngine): ToolDefinition[] {
         const db = engine.core.db();
         const following = await rows<Facilitation>(
           db,
-          `SELECT * FROM plg_omadia_agent_facilitator_facilitations WHERE facilitator_agent = $1 AND channel_type = $2 AND conversation_id = $3 AND followup_state = 'active' ORDER BY closed_at`,
+          `SELECT * FROM plg_idaria_agent_facilitator_facilitations WHERE facilitator_agent = $1 AND channel_type = $2 AND conversation_id = $3 AND followup_state = 'active' ORDER BY closed_at`,
           [ctx.agentSlug, ctx.channelType, ctx.conversationId],
         );
         if (following.length === 0) throw new Refusal('no_followup', 'No action items are being followed up in this conversation.');

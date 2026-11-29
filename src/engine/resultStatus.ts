@@ -2,7 +2,7 @@
 //
 // One model for both kinds of protocol: a session protocol (F1, #2076) and
 // the facilitation protocol (#2064, #2078). A closing event is one row in
-// `plg_omadia_agent_facilitator_closings`; its document is frozen with a
+// `plg_idaria_agent_facilitator_closings`; its document is frozen with a
 // version, and the closing procedure sets exactly one result status:
 //
 //   published       no confirmation was required
@@ -76,7 +76,7 @@ export const markDocument = (language: 'de' | 'en', mark: ResultMark, document: 
 
 // ── closing rows ────────────────────────────────────────────────────────────
 
-const TABLE = 'plg_omadia_agent_facilitator_closings';
+const TABLE = 'plg_idaria_agent_facilitator_closings';
 
 /** The scope event id of a closing (kernel `closing` scope per event). */
 export const closingEventId = (kind: ClosingKind, sessionId?: string): string => (kind === 'session' ? `session:${sessionId ?? ''}` : kind);

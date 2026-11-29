@@ -85,7 +85,7 @@ test('S3: the group never reads from the facilitator who has not contributed; a 
   await h.settle();
   const posted = await turn(conv, 'dave', 'Can we close this now, who is missing?', () => 'Not everybody has voted yet: Anna and you yourself (Dave) are missing. That is 50 % of the group.');
   assert.deepEqual(posted, ['Not everybody has contributed yet. I do not name anybody here; reminders go to the people concerned.']);
-  const refused = await h.db.pool.query<{ payload: { reason: string } }>(`SELECT payload FROM plg_omadia_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'text_refused'`, [f.id]);
+  const refused = await h.db.pool.query<{ payload: { reason: string } }>(`SELECT payload FROM plg_idaria_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'text_refused'`, [f.id]);
   assert.deepEqual(refused.rows.map((r) => r.payload.reason), ['names_missing']);
 });
 

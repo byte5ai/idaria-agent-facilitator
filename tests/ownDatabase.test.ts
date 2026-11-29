@@ -38,10 +38,10 @@ test('the engine works as a role that owns nothing: no attribute, no membership,
   assert.equal(owned.rows.length, 0, 'it owns no table');
 
   // What the runtime role cannot do, the engine never needs.
-  await assert.rejects(h.db.pool.query('CREATE TABLE plg_omadia_agent_facilitator_x (id int)'), /permission denied/);
-  await assert.rejects(h.db.pool.query('ALTER TABLE plg_omadia_agent_facilitator_jobs ADD COLUMN x int'), /must be owner/);
-  await assert.rejects(h.db.pool.query('TRUNCATE plg_omadia_agent_facilitator_jobs'), /permission denied/);
-  await assert.rejects(h.db.pool.query(`INSERT INTO plg_omadia_agent_facilitator_migrations (filename) VALUES ('x.sql')`), /permission denied/);
+  await assert.rejects(h.db.pool.query('CREATE TABLE plg_idaria_agent_facilitator_x (id int)'), /permission denied/);
+  await assert.rejects(h.db.pool.query('ALTER TABLE plg_idaria_agent_facilitator_jobs ADD COLUMN x int'), /must be owner/);
+  await assert.rejects(h.db.pool.query('TRUNCATE plg_idaria_agent_facilitator_jobs'), /permission denied/);
+  await assert.rejects(h.db.pool.query(`INSERT INTO plg_idaria_agent_facilitator_migrations (filename) VALUES ('x.sql')`), /permission denied/);
   // A table outside its schema, as a kernel table would be.
   await h.db.admin.query(`CREATE TABLE IF NOT EXISTS public.fac_test_kernel_table (id int)`);
   await assert.rejects(h.db.pool.query('SELECT * FROM public.fac_test_kernel_table'), /permission denied/);
@@ -57,7 +57,7 @@ test('a whole facilitation runs as that role: start, votes, result, protocol, re
   assert.equal(closed.phase, 'closed');
   assert.ok(h.kernel.groupPosts(conv).some((p) => p.text.startsWith('Result for')));
   // Every table the engine wrote lives in the schema, none in public.
-  const elsewhere = await h.db.admin.query<{ schemaname: string }>(`SELECT schemaname FROM pg_tables WHERE tablename LIKE 'plg_omadia_agent_facilitator_%' AND schemaname <> $1 AND schemaname NOT LIKE 'fac_test_%'`, [h.db.schema]);
+  const elsewhere = await h.db.admin.query<{ schemaname: string }>(`SELECT schemaname FROM pg_tables WHERE tablename LIKE 'plg_idaria_agent_facilitator_%' AND schemaname <> $1 AND schemaname NOT LIKE 'fac_test_%'`, [h.db.schema]);
   assert.deepEqual(elsewhere.rows, []);
   assert.ok((await store.listEvents(h.db.pool, f.id)).length > 0);
   // Retention deletes as the runtime role.
@@ -104,12 +104,12 @@ test('a lock is held across a long channel send without any connection, and its 
       // As long as a slow channel call: several leases.
       await new Promise((r) => setTimeout(r, 900));
       idleWhileLocked = h.db.runtime.totalCount - h.db.runtime.idleCount;
-      const row = await h.db.pool.query<{ ahead: boolean }>(`SELECT lease_until > now() AS ahead FROM plg_omadia_agent_facilitator_locks WHERE facilitation_id = $1`, [f.id]);
+      const row = await h.db.pool.query<{ ahead: boolean }>(`SELECT lease_until > now() AS ahead FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = $1`, [f.id]);
       leaseAhead = row.rows[0]?.ahead === true;
     });
     assert.equal(idleWhileLocked, 0, 'no connection is checked out while the lock is only being held');
     assert.equal(leaseAhead, true, 'the lease was renewed while the work ran');
-    assert.equal((await h.db.pool.query('SELECT 1 FROM plg_omadia_agent_facilitator_locks WHERE facilitation_id = $1', [f.id])).rows.length, 0);
+    assert.equal((await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = $1', [f.id])).rows.length, 0);
   } finally {
     Object.assign(lockLimits, before);
   }

@@ -6,7 +6,7 @@
 // same database. Authorship is whatever `say()` was called with: the channel
 // states it, the engine can only read it.
 
-import { EXECUTION_GRANT_RULES, EXECUTION_SCOPE_PHASES, SESSION_CONVERSATION_TRANSITIONS } from '@omadia/plugin-api';
+import { EXECUTION_GRANT_RULES, EXECUTION_SCOPE_PHASES, SESSION_CONVERSATION_TRANSITIONS } from '@idaria/plugin-api';
 import type {
   LinkRequest,
   LinkRequestReply,
@@ -52,7 +52,7 @@ import type {
   SessionCapabilitiesService,
   SessionCapabilitySnapshot,
   SessionEventRecord,
-} from '@omadia/plugin-api';
+} from '@idaria/plugin-api';
 
 import type { CardAnswerValue, CardSupport, CardUpdate, QuestionCard } from '../src/cards/types.js';
 import type { Clock } from '../src/clock.js';

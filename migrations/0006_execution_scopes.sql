@@ -5,7 +5,7 @@
 -- (kernel #2090). The kernel is the authority; this table is what the engine
 -- remembers of the scopes it opened, so that it knows which one an action is
 -- drawn from without asking for the list every time, and across a restart.
-CREATE TABLE IF NOT EXISTS plg_omadia_agent_facilitator_scopes (
+CREATE TABLE IF NOT EXISTS plg_idaria_agent_facilitator_scopes (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   -- No foreign key: the `configuring` scope is opened, and recorded here,
   -- before the facilitation it is for is stored.
@@ -25,12 +25,12 @@ CREATE TABLE IF NOT EXISTS plg_omadia_agent_facilitator_scopes (
   end_reason      text,
   UNIQUE (facilitation_id, kind, event_id)
 );
-CREATE INDEX IF NOT EXISTS plg_omadia_agent_facilitator_scopes_open ON plg_omadia_agent_facilitator_scopes (facilitation_id) WHERE state = 'open';
+CREATE INDEX IF NOT EXISTS plg_idaria_agent_facilitator_scopes_open ON plg_idaria_agent_facilitator_scopes (facilitation_id) WHERE state = 'open';
 
 -- A session is `scheduled`, `live`, `closed` or `cancelled` (specification
 -- 5.2). Before 1.4.0 the engine wrote `running` and `ended`.
-ALTER TABLE plg_omadia_agent_facilitator_sessions DROP CONSTRAINT IF EXISTS plg_omadia_agent_facilitator_sessions_status_check;
-UPDATE plg_omadia_agent_facilitator_sessions SET status = 'live' WHERE status = 'running';
-UPDATE plg_omadia_agent_facilitator_sessions SET status = 'closed' WHERE status = 'ended';
-ALTER TABLE plg_omadia_agent_facilitator_sessions
-  ADD CONSTRAINT plg_omadia_agent_facilitator_sessions_status_check CHECK (status IN ('scheduled', 'live', 'confirming', 'closed', 'cancelled'));
+ALTER TABLE plg_idaria_agent_facilitator_sessions DROP CONSTRAINT IF EXISTS plg_idaria_agent_facilitator_sessions_status_check;
+UPDATE plg_idaria_agent_facilitator_sessions SET status = 'live' WHERE status = 'running';
+UPDATE plg_idaria_agent_facilitator_sessions SET status = 'closed' WHERE status = 'ended';
+ALTER TABLE plg_idaria_agent_facilitator_sessions
+  ADD CONSTRAINT plg_idaria_agent_facilitator_sessions_status_check CHECK (status IN ('scheduled', 'live', 'confirming', 'closed', 'cancelled'));

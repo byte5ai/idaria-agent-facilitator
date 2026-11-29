@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test';
 
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../src/clock.js';
 import { lifecycleOf } from '../src/model.js';
-import * as pluginApi from '@omadia/plugin-api';
+import * as pluginApi from '@idaria/plugin-api';
 
 import { SCOPE_MARGIN_MS, TURN_MODEL_CALLS, purposeFor } from '../src/engine/scopes.js';
 import { ANNA, BERT, CARA, FOUR, createHarness, startActive } from './harness.js';
@@ -15,7 +15,7 @@ import type { Harness } from './harness.js';
 import { PG_SKIP } from './pg.js';
 import { CLOSING_PURPOSES } from './fakeKernel.js';
 
-/** The kernel's list from plugin-api 1.85.0 (omadia#2157); against an older
+/** The kernel's list from plugin-api 1.85.0 (idaria#2157); against an older
  *  contract the fake kernel's mirror, which the test below holds equal to it. */
 const KERNEL_CLOSING_PURPOSES: readonly string[] | undefined = (pluginApi as { readonly CLOSING_SCOPE_PURPOSES?: readonly string[] }).CLOSING_SCOPE_PURPOSES;
 
@@ -38,7 +38,7 @@ async function say(conv: string, who: string, text: string) {
   return record;
 }
 const events = async (facilitationId: string, kind: string): Promise<Record<string, unknown>[]> =>
-  (await h.db.pool.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM plg_omadia_agent_facilitator_events WHERE facilitation_id = $1 AND kind = $2 ORDER BY occurred_at`, [facilitationId, kind])).rows.map((r) => r.payload);
+  (await h.db.pool.query<{ payload: Record<string, unknown> }>(`SELECT payload FROM plg_idaria_agent_facilitator_events WHERE facilitation_id = $1 AND kind = $2 ORDER BY occurred_at`, [facilitationId, kind])).rows.map((r) => r.payload);
 const people = (processId: string, kind: 'configuring' | 'active' | 'closing' | 'follow_up', eventId = ''): string[] =>
   (h.kernel.scopeOf(processId, kind, eventId)?.targets ?? []).flatMap((t) => (t.kind === 'person' ? [`${t.principalId}${t.restriction ? `:${t.restriction}` : ''}`] : [])).sort();
 const authorized = (processId: string) => h.kernel.authorizations.filter((a) => a.processId === processId);
@@ -81,7 +81,7 @@ test('the five scopes follow the lifecycle: configuring takes the reservation, t
   assert.equal(h.kernel.modeOf(f.id, conv), undefined);
   assert.deepEqual(h.kernel.openScopesOf(f.id), []);
   assert.deepEqual(h.kernel.scopes.filter((s) => s.processId === f.id).map((s) => `${s.kind}${s.eventId ? `/${s.eventId}` : ''}`), ['configuring', 'active', 'closing/result']);
-  const rows = await h.db.pool.query<{ kind: string; state: string }>(`SELECT kind, state FROM plg_omadia_agent_facilitator_scopes WHERE facilitation_id = $1 ORDER BY opened_at`, [f.id]);
+  const rows = await h.db.pool.query<{ kind: string; state: string }>(`SELECT kind, state FROM plg_idaria_agent_facilitator_scopes WHERE facilitation_id = $1 ORDER BY opened_at`, [f.id]);
   assert.deepEqual(rows.rows.map((r) => [r.kind, r.state]), [['configuring', 'ended'], ['active', 'ended'], ['closing', 'ended']], 'on record as the kernel has them');
 
   // A new facilitation can start in the conversation at once.
@@ -134,7 +134,7 @@ test('a kernel without execution scopes: nothing starts, and the facilitator is 
       for (const name of missing) h.kernel.absent.delete(name);
     }
   }
-  assert.equal((await h.db.pool.query('SELECT 1 FROM plg_omadia_agent_facilitator_facilitations WHERE conversation_id = $1', [conv])).rows.length, 0);
+  assert.equal((await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv])).rows.length, 0);
   assert.deepEqual(posts(conv), []);
   assert.equal(h.kernel.scopes.filter((s) => s.targets.some((t) => t.kind === 'conversation' && t.conversationId === conv)).length, 0);
 });
@@ -154,7 +154,7 @@ test('a conversation an agent discussion holds is not taken; a start that fails 
   const left = h.kernel.scopes.filter((s) => s.targets.some((t) => t.kind === 'conversation' && t.conversationId === unready));
   assert.deepEqual(left.map((s) => s.state), ['ended']);
   assert.ok(h.kernel.reservations.filter((r) => r.conversationId === unready).every((r) => r.releasedAt !== undefined));
-  assert.equal((await h.db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_scopes s WHERE NOT EXISTS (SELECT 1 FROM plg_omadia_agent_facilitator_facilitations f WHERE f.id = s.facilitation_id)`)).rows.length, 0, 'no scope on record without its facilitation');
+  assert.equal((await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_scopes s WHERE NOT EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_facilitations f WHERE f.id = s.facilitation_id)`)).rows.length, 0, 'no scope on record without its facilitation');
   // And it can start once the channel is ready.
   assert.match(await tool(unready, 'facilitation_start', { goal: 'Pick a venue', ...VOTE }), /^Facilitation created/);
 });
@@ -185,7 +185,7 @@ test("an operator's stop: no turn, no post, no scheduler action; it is on record
   await h.tick();
   assert.equal((await h.facilitation(conv)).phase, 'active', 'the deadline was not evaluated');
   assert.ok((await events(f.id, 'execution_refused')).some((e) => e['what'] === 'the scheduler'));
-  const job = await h.db.pool.query<{ status: string; attempts: number }>(`SELECT status, attempts FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'deadline'`, [f.id]);
+  const job = await h.db.pool.query<{ status: string; attempts: number }>(`SELECT status, attempts FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'deadline'`, [f.id]);
   assert.deepEqual(job.rows, [{ status: 'pending', attempts: 0 }], 'the job stays due; a stop is not a failed attempt');
 
   // Lifted: the deadline is evaluated and the group reads how it ended.

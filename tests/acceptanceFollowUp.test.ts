@@ -374,7 +374,7 @@ test('28. a reminder posted before its key carried the item: a bare "done" in re
     assert.ok(reminder, 'a group reminder');
     // The key of an older reminder names its job, not its item.
     const changed = await h.db.pool.query(
-      `UPDATE plg_omadia_agent_facilitator_outbox SET idempotency_key = split_part(idempotency_key, ':', 1) || ':action_reminder:' || gen_random_uuid()
+      `UPDATE plg_idaria_agent_facilitator_outbox SET idempotency_key = split_part(idempotency_key, ':', 1) || ':action_reminder:' || gen_random_uuid()
         WHERE facilitation_id = $1 AND purpose = 'action_reminder'`,
       [f.id],
     );

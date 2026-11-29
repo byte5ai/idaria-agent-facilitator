@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
-import type { PluginContext } from '@omadia/plugin-api';
+import type { PluginContext } from '@idaria/plugin-api';
 
 import { DAY_MS } from '../src/clock.js';
 import { ARCHETYPE_PROCESSES_SERVICE_NAME, endOfServiceReason } from '../src/engine/endOfService.js';
@@ -29,7 +29,7 @@ const lastPost = (conv: string): string => h.kernel.groupPosts(conv).at(-1)?.tex
 test('the plugin provides the process service of its archetype, also without a database', async () => {
   const provided = new Map<string, unknown>();
   const ctx = {
-    agentId: '@omadia/agent-facilitator',
+    agentId: '@idaria/agent-facilitator',
     log: () => undefined,
     config: { get: () => undefined },
     routes: { register: () => () => undefined },

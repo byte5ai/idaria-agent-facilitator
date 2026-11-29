@@ -6,7 +6,7 @@
 // else, so a facilitator never carries anything from one facilitation into
 // another.
 
-import type { ConversationMessageRecord, ScopedAgentTurnOutcome } from '@omadia/plugin-api';
+import type { ConversationMessageRecord, ScopedAgentTurnOutcome } from '@idaria/plugin-api';
 
 import type { Queryable } from '../db/pool.js';
 import * as store from '../db/store.js';

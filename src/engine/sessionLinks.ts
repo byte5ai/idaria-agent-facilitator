@@ -22,7 +22,7 @@
 // session participants only. They see what is posted in that conversation
 // and the session summary, never the home conversation's history.
 
-import type { ConversationMessageMode, ConversationMessageRecord, LinkRequest, LinkRequestReply, SessionConversationState } from '@omadia/plugin-api';
+import type { ConversationMessageMode, ConversationMessageRecord, LinkRequest, LinkRequestReply, SessionConversationState } from '@idaria/plugin-api';
 
 import { MINUTE_MS } from '../clock.js';
 import { insertIfAbsent, one, rows, update } from '../db/sql.js';
@@ -39,8 +39,8 @@ import { scheduleJob } from './jobs.js';
 import { ensureScope, scopeKeyFor } from './scopes.js';
 import { fixSessionElectorate } from './sessionElectorate.js';
 
-const SESSIONS = 'plg_omadia_agent_facilitator_sessions';
-const GUESTS = 'plg_omadia_agent_facilitator_session_participants';
+const SESSIONS = 'plg_idaria_agent_facilitator_sessions';
+const GUESTS = 'plg_idaria_agent_facilitator_session_participants';
 /** How soon a session that could not go live for missing readiness is tried again. */
 export const READINESS_RETRY_MS = 5 * MINUTE_MS;
 
@@ -449,7 +449,7 @@ export async function syncAllSessionConversations(engine: EngineCore): Promise<v
  */
 export async function linkedMeetingEvent(engine: EngineCore, agentSlug: string, event: { kind: string; conversationId: string; sessionRef: string; participants?: readonly unknown[] }): Promise<void> {
   const row = await engine.db().query<{ facilitation_id: string; id: string }>(
-    `SELECT s.facilitation_id, s.id FROM ${SESSIONS} s JOIN plg_omadia_agent_facilitator_facilitations f ON f.id = s.facilitation_id
+    `SELECT s.facilitation_id, s.id FROM ${SESSIONS} s JOIN plg_idaria_agent_facilitator_facilitations f ON f.id = s.facilitation_id
       WHERE s.conversation_id = $1 AND s.status IN ('scheduled', 'live') AND f.facilitator_agent = $2 AND f.phase IN ('configuring', 'active')
       ORDER BY s.created_at DESC LIMIT 1`,
     [event.conversationId, agentSlug],
@@ -482,7 +482,7 @@ export async function linkedMeetingEvent(engine: EngineCore, agentSlug: string, 
 export async function missedSession(w: Work, session: Session, missing: string | undefined): Promise<void> {
   if (session.status !== 'scheduled') return;
   await update(w.tx, SESSIONS, { id: session.id }, { status: 'cancelled', endedAt: w.now });
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'session_start' AND payload->>'sessionId' = $3`, [w.f.id, w.now, session.id]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'session_start' AND payload->>'sessionId' = $3`, [w.f.id, w.now, session.id]);
   w.bump();
   await w.event('session_cancelled', 'engine', { sessionId: session.id, reason: missing ?? 'not started' });
   w.post({ purpose: 'session_readiness', key: `${session.id}:missed`, to: 'group', deliveryClass: 'essential', versionBound: false, text: sessionTexts(w.f.language).sessionMissed(sessionTitleOf(session, w.f), missing) });

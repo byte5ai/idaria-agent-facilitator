@@ -5,7 +5,7 @@
 // argument, and without a context a tool refuses instead of guessing which
 // facilitation is meant.
 
-import type { NativeToolCallContext, NativeToolHandler, NativeToolSpec } from '@omadia/plugin-api';
+import type { NativeToolCallContext, NativeToolHandler, NativeToolSpec } from '@idaria/plugin-api';
 
 import * as store from '../db/store.js';
 import type { Facilitation } from '../model.js';
@@ -39,7 +39,7 @@ function statedName(ref: unknown): string | undefined {
 }
 
 /**
- * The caller keyed like a message author (`user:<channel user id>`, omadia
+ * The caller keyed like a message author (`user:<channel user id>`, idaria
  * ADR 0032). A kernel up to plugin-api 1.87 copied the channel's routing
  * principal into `callerPrincipalId` on Discord, Slack and Telegram
  * (`user:discord-user:<id>`, `user:<e-mail>`). The initiator then counted as

@@ -3,7 +3,7 @@
 // `user:telegram-chat:<id>`, `user:<e-mail>`) into `callerPrincipalId`, while a
 // stored message's author is `user:<id>`. The initiator was then a second
 // participant next to their own ballot, and "everyone voted" never came.
-// The plugin keys the caller like a message author (omadia ADR 0032).
+// The plugin keys the caller like a message author (idaria ADR 0032).
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

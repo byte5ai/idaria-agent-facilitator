@@ -1,5 +1,5 @@
 // Acceptance suite, session paths (spec 9, criteria 22, 29, 46, 54, 60;
-// byte5ai/omadia#2068).
+// byte5ai/idaria#2068).
 //
 // End to end on the fake kernel with its simulated channel, a fake clock and
 // a real Postgres. "In each of Teams, Slack, Discord and Telegram" runs the

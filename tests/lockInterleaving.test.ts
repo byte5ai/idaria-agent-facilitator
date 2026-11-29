@@ -20,9 +20,9 @@ after(async () => {
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
 const outcomes = async (conv: string): Promise<string[]> =>
-  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
+  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
 const lockRows = async (conv: string): Promise<number> =>
-  (await h.db.pool.query('SELECT 1 FROM plg_omadia_agent_facilitator_locks WHERE facilitation_id = $1', [(await h.facilitation(conv)).id])).rows.length;
+  (await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = $1', [(await h.facilitation(conv)).id])).rows.length;
 
 async function withReminderDue(id: string): Promise<string> {
   const conv = h.kernel.conversation(id, [ANNA, BERT]);

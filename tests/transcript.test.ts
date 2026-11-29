@@ -107,7 +107,7 @@ test('#2089: a segment revision that a later one replaced, read on replay, count
   // The kernel marks the older revision on every read; handed over again it is refused.
   await h.engine.receive('mira', { ...old, eventId: `${old.eventId}-again`, superseded: true, latestRevision: 1 });
   await h.settle();
-  const outcome = await h.db.pool.query<{ outcome: string }>(`SELECT outcome FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 AND event_id = $2`, [f.id, `${old.eventId}-again`]);
+  const outcome = await h.db.pool.query<{ outcome: string }>(`SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 AND event_id = $2`, [f.id, `${old.eventId}-again`]);
   assert.equal(outcome.rows[0]?.outcome, 'superseded_revision');
   assert.equal((await store.listContributions(h.db.pool, f.id)).filter((c) => c.status === 'unconfirmed').length, 1);
   // The same for a message: an edited ballot's first revision, handed over again, is refused.
@@ -116,6 +116,6 @@ test('#2089: a segment revision that a later one replaced, read on replay, count
   await h.settle();
   await h.engine.receive('mira', { ...first, eventId: `${first.eventId}-again`, superseded: true, latestRevision: 1 });
   await h.settle();
-  const refused = await h.db.pool.query<{ outcome: string }>(`SELECT outcome FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 AND event_id = $2`, [f.id, `${first.eventId}-again`]);
+  const refused = await h.db.pool.query<{ outcome: string }>(`SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 AND event_id = $2`, [f.id, `${first.eventId}-again`]);
   assert.equal(refused.rows[0]?.outcome, 'superseded_revision');
 });

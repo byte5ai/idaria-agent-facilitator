@@ -20,7 +20,7 @@
 // Nothing here is required of the kernel: without `capabilities` or without
 // the kind, no card is posted and the chat ballots work as before.
 
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 
 import type { CardAnswerValue, CardOption, CardQuestion, CardQuestionKind, ExpectedAnswer, CardSendMembers, CardSupport, QuestionCard, TypedCardAnswer } from '../cards/types.js';
 import { CARD_ID_PATTERN } from '../cards/types.js';
@@ -666,7 +666,7 @@ async function concludeWhenAllAnswered(w: Work, card: CardRow): Promise<void> {
   if (!fresh || !fresh.active.every((p) => fresh.latest.has(p.principalId))) return;
   await w.event('questionnaire_complete', 'engine', { cardId: card.cardId, answered: state.latest.size });
   await closeCards(w, [card], 'closed', state.lines);
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_steps SET status = 'closed', closed_at = $2 WHERE facilitation_id = $1 AND status <> 'closed'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET status = 'closed', closed_at = $2 WHERE facilitation_id = $1 AND status <> 'closed'`, [w.f.id, w.now]);
   w.bump();
   await conclude(w, { atDeadline: false });
 }

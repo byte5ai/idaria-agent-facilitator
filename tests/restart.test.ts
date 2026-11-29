@@ -27,7 +27,7 @@ test('the manifest asks for no shared pool: the database is the plugin\'s own ac
   const manifest = readFileSync(join(process.cwd(), 'manifest.yaml'), 'utf8');
   assert.ok(!/^\s*- "graphPool/m.test(manifest), 'graphPool is not required, not even optionally');
   assert.match(manifest, /^requires: \[\]$/m);
-  assert.match(manifest, /ledger: "plg_omadia_agent_facilitator_migrations"/);
+  assert.match(manifest, /ledger: "plg_idaria_agent_facilitator_migrations"/);
 });
 
 test('without the operator\'s grant the engine is down; the activation that follows the grant resumes the running facilitation', { skip: PG_SKIP }, async () => {
@@ -54,14 +54,14 @@ test('without the operator\'s grant the engine is down; the activation that foll
     assert.equal(handle.info.available, true);
     assert.ok(up.logs.some((l) => l.includes(`schema '${h.db.schema}'`)), 'the schema in use is in the log');
     const ballots = await h.db.pool.query<{ participant_principal: string }>(
-      `SELECT participant_principal FROM plg_omadia_agent_facilitator_contributions WHERE facilitation_id = $1 AND status = 'valid' ORDER BY participant_principal`,
+      `SELECT participant_principal FROM plg_idaria_agent_facilitator_contributions WHERE facilitation_id = $1 AND status = 'valid' ORDER BY participant_principal`,
       [f.id],
     );
     assert.deepEqual(ballots.rows.map((r) => r.participant_principal), ['user:anna', 'user:bert'], 'the ballot from the downtime was caught up');
     // And it goes on live.
     await h.kernel.say(conv, 'cara', 'A');
     await handle.engine.idle();
-    const after = await h.db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_contributions WHERE facilitation_id = $1 AND status = 'valid'`, [f.id]);
+    const after = await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_contributions WHERE facilitation_id = $1 AND status = 'valid'`, [f.id]);
     assert.equal(after.rows.length, 3);
     assert.equal(h.kernel.groupPosts(conv).filter((p) => p.text.includes('I am Mira')).length, 1, 'no second handshake');
   } finally {

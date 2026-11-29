@@ -20,7 +20,7 @@ import {
   EXECUTION_GRANTS_SERVICE_NAME,
   FACILITATION_FOLLOWUP_SERVICE_NAME,
   SESSION_CAPABILITIES_SERVICE_NAME,
-} from '@omadia/plugin-api';
+} from '@idaria/plugin-api';
 import type {
   ChannelReadinessService,
   ConversationMessagesService,
@@ -31,7 +31,7 @@ import type {
   ScopedAgentTurnService,
   ScopedConversationSendService,
   SessionCapabilitiesService,
-} from '@omadia/plugin-api';
+} from '@idaria/plugin-api';
 
 import { dbOf } from './db/pool.js';
 import type { Db, KernelSql } from './db/pool.js';

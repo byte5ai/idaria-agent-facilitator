@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
-import type { SessionCapabilitySnapshot } from '@omadia/plugin-api';
+import type { SessionCapabilitySnapshot } from '@idaria/plugin-api';
 
 import { HOUR_MS, MINUTE_MS } from '../src/clock.js';
 import * as store from '../src/db/store.js';
@@ -128,7 +128,7 @@ test('a vote goes out as a poll card where the session has polls; poll answers a
   assert.equal((await h.facilitation(conv)).phase, 'closed', 'the verified answer counted and concluded');
 });
 
-test('an approval vote goes out as a poll with several answers; its optionIds answer is one approval ballot (omadia#2155)', { skip: PG_SKIP }, async () => {
+test('an approval vote goes out as a poll with several answers; its optionIds answer is one approval ballot (idaria#2155)', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('se-poll-approval', [ANNA, BERT, CARA]);
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls', 'private_messages']);
   const f = await startActive(h, conv, { method: 'approval', options: ['Thai', 'Pizza', 'Sushi'] });

@@ -48,7 +48,7 @@ async function submit(conv: string, who: string, answers: CardAnswerValue[], for
   await h.settle();
 }
 const outcomes = async (conv: string): Promise<string[]> =>
-  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
+  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
 const ballots = async (conv: string): Promise<Record<string, unknown>> => {
   const f = await h.facilitation(conv);
   const valid = (await store.listContributions(h.db.pool, f.id)).filter((c) => c.status === 'valid');
@@ -385,7 +385,7 @@ test('somebody who does not take part cannot answer a card', { skip: PG_SKIP }, 
 
 const eventKinds = async (conv: string): Promise<string[]> => {
   const f = await h.facilitation(conv);
-  const result = await h.db.pool.query<{ kind: string }>('SELECT kind FROM plg_omadia_agent_facilitator_events WHERE facilitation_id = $1 ORDER BY id', [f.id]);
+  const result = await h.db.pool.query<{ kind: string }>('SELECT kind FROM plg_idaria_agent_facilitator_events WHERE facilitation_id = $1 ORDER BY id', [f.id]);
   return result.rows.map((r) => r.kind);
 };
 
@@ -425,7 +425,7 @@ test('D27: a card the channel refuses is recorded as refused, never as posted', 
   await tool(conv, 'facilitation_start', RANKED);
   assert.equal(h.kernel.cards(conv).length, 0);
   const f = await h.facilitation(conv);
-  const events = await h.db.pool.query<{ kind: string; payload: Record<string, unknown> }>('SELECT kind, payload FROM plg_omadia_agent_facilitator_events WHERE facilitation_id = $1 ORDER BY id', [f.id]);
+  const events = await h.db.pool.query<{ kind: string; payload: Record<string, unknown> }>('SELECT kind, payload FROM plg_idaria_agent_facilitator_events WHERE facilitation_id = $1 ORDER BY id', [f.id]);
   const kinds = events.rows.map((r) => r.kind);
   assert.ok(!kinds.includes('card_posted'), 'nothing was posted as a card');
   const refused = events.rows.find((r) => r.kind === 'card_refused');
@@ -567,7 +567,7 @@ test('D30: a card the channel refuses still brings the whole step into the chat'
 // the first refusal.
 const updateRows = async (conv: string) =>
   (await h.db.pool.query<{ status: string; attempts: number; delivery_class: string; last_error: string | null }>(
-    `SELECT status, attempts, delivery_class, last_error FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'card_update'`,
+    `SELECT status, attempts, delivery_class, last_error FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'card_update'`,
     [(await h.facilitation(conv)).id],
   )).rows;
 

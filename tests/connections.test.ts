@@ -48,9 +48,9 @@ test('review 5: a lock somebody else holds is waited for with a bound, not forev
     let release: () => void = () => undefined;
     const held = (async () => {
       // Another process (another replica) holds the facilitation's lock.
-      await h.db.pool.query(`INSERT INTO plg_omadia_agent_facilitator_locks (facilitation_id, owner, lease_until, acquired_at) VALUES ($1, 'other-replica', now() + interval '1 minute', now())`, [f.id]);
+      await h.db.pool.query(`INSERT INTO plg_idaria_agent_facilitator_locks (facilitation_id, owner, lease_until, acquired_at) VALUES ($1, 'other-replica', now() + interval '1 minute', now())`, [f.id]);
       await new Promise<void>((resolve) => (release = resolve));
-      await h.db.pool.query(`DELETE FROM plg_omadia_agent_facilitator_locks WHERE facilitation_id = $1 AND owner = 'other-replica'`, [f.id]);
+      await h.db.pool.query(`DELETE FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = $1 AND owner = 'other-replica'`, [f.id]);
     })();
     await new Promise((r) => setTimeout(r, 50));
     const started = Date.now();

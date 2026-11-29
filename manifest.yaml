@@ -1,8 +1,8 @@
 schema_version: "1"
 
 # ===========================================================================
-# omadia Facilitator: the archetype plugin for facilitators
-# (epic byte5ai/omadia#2043, archetype plugins byte5ai/omadia#2088).
+# idaria Facilitator: the archetype plugin for facilitators
+# (epic byte5ai/idaria#2043, archetype plugins byte5ai/idaria#2088).
 # ---------------------------------------------------------------------------
 # `kind: archetype`: this plugin delivers the agent archetype `facilitator`.
 # The `archetype:` block below is the descriptor the kernel enforces for every
@@ -17,7 +17,7 @@ schema_version: "1"
 # the facilitations view. An archetype plugin runs in the extension runtime,
 # which hands it `ctx.sql` and the granted pool.
 # The database is the plugin's own (kernel #2088, K3): its tables live in the
-# schema `plg_omadia_agent_facilitator`, reached through `ctx.sql.query` and
+# schema `plg_idaria_agent_facilitator`, reached through `ctx.sql.query` and
 # `ctx.sql.transaction` as the plugin's own database role. The shared pool
 # (`graphPool`) is not required and never asked for; that is also what makes
 # the kernel move tables of an earlier version out of `public` at the first
@@ -27,7 +27,7 @@ schema_version: "1"
 # ===========================================================================
 
 identity:
-  id: "@omadia/agent-facilitator"
+  id: "@idaria/agent-facilitator"
   kind: "archetype"
   domain: "facilitation"
   name: "Facilitator archetype"
@@ -37,15 +37,15 @@ identity:
     de: "Liefert den Archetyp Facilitator, einen unparteiischen Moderator von Gruppenprozessen, und führt seine Moderationen: führt eine Gruppe durch einen vereinbarten Prozess zu einem Ergebnis, das der Gruppe gehört. Erfasst jeden Beitrag aus authentifizierten Nachrichten, zählt deterministisch, hält die Zeit ab der Deadline und berichtet zuerst an die Gruppe."
   authors:
     - name: "byte5 GmbH"
-      email: "info@omadia.ai"
-      url: "https://omadia.ai"
+      email: "info@idaria.ai"
+      url: "https://idaria.ai"
   license: "MIT"
   categories:
     - "facilitation"
     - "collaboration"
 
 compat:
-  # Compared as a semver range against the host's @omadia/plugin-api version.
+  # Compared as a semver range against the host's @idaria/plugin-api version.
   # 1.69.0 is the first kernel with everything a facilitation is authorized
   # and bounded by: execution scopes and the kill switch (1.63), `agentTurn@2`
   # (1.64), `conversationMessages@2` (1.66), `conversationSend@2` (1.67),
@@ -515,7 +515,7 @@ permissions:
   # ran; `migrations` makes the kernel apply the directory before activate().
   sql:
     migrations: "migrations"
-    ledger: "plg_omadia_agent_facilitator_migrations"
+    ledger: "plg_idaria_agent_facilitator_migrations"
   memory:
     reads: []
     writes: []

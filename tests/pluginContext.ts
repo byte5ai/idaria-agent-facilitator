@@ -4,7 +4,7 @@
 // archetype plugin: the migration runner plus one statement and one
 // transaction as the plugin's runtime role. It is fixed for an activation.
 
-import type { PluginContext } from '@omadia/plugin-api';
+import type { PluginContext } from '@idaria/plugin-api';
 
 import { KERNEL_SERVICE_NAMES } from '../src/kernel.js';
 import type { Kernel } from '../src/kernel.js';
@@ -42,14 +42,14 @@ export function kernelContext(kernel: FakeKernel, db: TestDb, opts: KernelContex
   };
   const nothing = (): (() => void) => () => undefined;
   const ctx = {
-    agentId: '@omadia/agent-facilitator',
+    agentId: '@idaria/agent-facilitator',
     log: (...args: unknown[]) => logs.push(args.join(' ')),
     config: { get: (key: string) => (key === 'language' ? 'en' : undefined) },
     ...(opts.granted === false
       ? {}
       : {
           sql: {
-            ledger: 'plg_omadia_agent_facilitator_migrations',
+            ledger: 'plg_idaria_agent_facilitator_migrations',
             ...(opts.oldKernel ? {} : db.sql),
             runMigrations: async () => {
               if (opts.migrations?.failing) throw new Error('lock timeout');

@@ -7,7 +7,7 @@
 // Pure functions over a snapshot. More capabilities mean more active
 // moderation without any change to the facilitator.
 
-import type { SessionCapabilitySnapshot, SessionInputCapability, SessionOutputCapability } from '@omadia/plugin-api';
+import type { SessionCapabilitySnapshot, SessionInputCapability, SessionOutputCapability } from '@idaria/plugin-api';
 
 import type { Texts } from '../texts/index.js';
 

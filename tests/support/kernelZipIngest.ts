@@ -1,11 +1,11 @@
-// The kernel's plugin zip ingest, mirrored (byte5ai/omadia
+// The kernel's plugin zip ingest, mirrored (byte5ai/idaria
 // `middleware/src/plugins/zipExtractor.ts`, default plugin-package limits).
 //
 // A channel-teams package was refused at install on a live instance
 // (`422 zip.forbidden_extension`) for a file without an extension; nothing in
 // that repo had ever pushed the real zip through these rules. This module
 // holds them so a test here can. Same approach as
-// omadia-channel-teams `tests/support/kernelZipIngest.ts`.
+// idaria-channel-teams `tests/support/kernelZipIngest.ts`.
 //
 // A MIRROR CAN DRIFT. `kernelIngestRules` below reads the same sets from a
 // kernel checkout when one is next to this repo, and a test compares them.

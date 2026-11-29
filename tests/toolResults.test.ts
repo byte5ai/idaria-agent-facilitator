@@ -41,7 +41,7 @@ test('facilitation_start with open: true opens in the same call when the request
   assert.equal(posts.filter((p) => p.text.includes('I am Mira')).length, 1, 'the handshake was posted once');
   await h.kernel.say(conv, 'anna', 'A');
   await h.settle();
-  const recorded = await h.db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_contributions WHERE status = 'valid' AND facilitation_id = $1`, [(await h.facilitation(conv)).id]);
+  const recorded = await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_contributions WHERE status = 'valid' AND facilitation_id = $1`, [(await h.facilitation(conv)).id]);
   assert.equal(recorded.rows.length, 1, 'ballots are recorded from then on');
 });
 
@@ -68,7 +68,7 @@ async function decisionAgenda(conv: string): Promise<void> {
   await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', format: 'decision', agenda, open: true }, { conversation: conv });
 }
 const proposals = async (conv: string): Promise<number> =>
-  (await h.db.pool.query('SELECT 1 FROM plg_omadia_agent_facilitator_proposals WHERE facilitation_id = $1', [(await h.facilitation(conv)).id])).rows.length;
+  (await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_proposals WHERE facilitation_id = $1', [(await h.facilitation(conv)).id])).rows.length;
 
 test('a method change is refused for a step that is not decided by a vote, and points to facilitation_step', { skip: PG_SKIP }, async () => {
   await decisionAgenda('tr-change-step');

@@ -28,7 +28,7 @@
 // ends at once on stop or abort, its document sent again without a consent
 // request and marked "not confirmed (facilitation stopped)".
 
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 
 import { one, rows, update } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -51,7 +51,7 @@ import { onDeadlineWait, registerJobHandler } from './scheduler.js';
 import { verifySessionElectorate } from './sessionElectorate.js';
 import { onConfirmingAnswer, sessionTitleOf } from './sessionLinks.js';
 
-const SESSIONS = 'plg_omadia_agent_facilitator_sessions';
+const SESSIONS = 'plg_idaria_agent_facilitator_sessions';
 const OBJECTION = /^(?:objection|i object|einwand|veto|widerspruch|ich widerspreche)(?:\s*[:,-]\s*(.*))?$/is;
 /** Jobs of session closings outlive the conclusion of the facilitation. */
 export const SESSION_CLOSING_JOBS = ['session_confirmation'] as const;
@@ -84,7 +84,7 @@ async function summaryOf(w: Work, session: Session, eventId: string): Promise<st
 /** Only where the method or the definition of done requires it (5.2). */
 async function confirmationRequired(w: Work, session: Session): Promise<boolean> {
   const dod = await w.tx.query<{ criteria: unknown }>(
-    `SELECT criteria FROM plg_omadia_agent_facilitator_dod_versions WHERE facilitation_id = $1 AND consent_state IN ('initial', 'accepted') ORDER BY version DESC LIMIT 1`,
+    `SELECT criteria FROM plg_idaria_agent_facilitator_dod_versions WHERE facilitation_id = $1 AND consent_state IN ('initial', 'accepted') ORDER BY version DESC LIMIT 1`,
     [w.f.id],
   );
   const freeText = dod.rows.length > 0 && dod.rows[0]?.criteria === null;
@@ -176,7 +176,7 @@ async function finish(w: Work, closing: Closing, mark: ResultMark, opts: { resen
     // Stop or abort: the summary with its consent request never goes out
     // any more (spec 5.2); the document again, without it, marked.
     await w.tx.query(
-      `UPDATE plg_omadia_agent_facilitator_outbox SET status = 'dropped', drop_reason = 'the consent request can no longer be answered'
+      `UPDATE plg_idaria_agent_facilitator_outbox SET status = 'dropped', drop_reason = 'the consent request can no longer be answered'
         WHERE facilitation_id = $1 AND closing_id = $2 AND purpose = 'session_summary' AND status IN ('pending', 'sending')`,
       [w.f.id, closing.id],
     );
@@ -196,7 +196,7 @@ async function finish(w: Work, closing: Closing, mark: ResultMark, opts: { resen
  *  needs confirmation opens its window; one that needs none is done; one
  *  that could not be delivered gets its status. */
 export async function sessionSummariesDelivered(engine: EngineCore, client: Db, facilitationId: string): Promise<void> {
-  const open = await rows<Closing>(client, `SELECT * FROM plg_omadia_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'session' AND delivery_status = 'pending'`, [facilitationId]);
+  const open = await rows<Closing>(client, `SELECT * FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'session' AND delivery_status = 'pending'`, [facilitationId]);
   if (open.length === 0) return;
   for (const closing of open) {
     // A first look without the lock decides only whether to take it; what is
@@ -209,13 +209,13 @@ export async function sessionSummariesDelivered(engine: EngineCore, client: Db, 
     }
     if (!seen.delivered && !seen.gaveUp && !deliveryOverdue(engine.now(), closing)) continue;
     await engine.workOn(client, facilitationId, async (w) => {
-      const current = (await rows<Closing>(w.tx, 'SELECT * FROM plg_omadia_agent_facilitator_closings WHERE id = $1 FOR UPDATE', [closing.id]))[0];
+      const current = (await rows<Closing>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_closings WHERE id = $1 FOR UPDATE', [closing.id]))[0];
       if (!current || current.endedAt || current.deliveryStatus !== 'pending') return;
       const { delivered, gaveUp } = await summarySends(w.tx, current);
       if (!delivered && !gaveUp && !deliveryOverdue(w.now, current)) return;
       if (!delivered && !gaveUp) {
         const dropped = await w.tx.query(
-          `UPDATE plg_omadia_agent_facilitator_outbox SET status = 'dropped', drop_reason = 'the delivery limit of its closing passed'
+          `UPDATE plg_idaria_agent_facilitator_outbox SET status = 'dropped', drop_reason = 'the delivery limit of its closing passed'
             WHERE facilitation_id = $1 AND closing_id = $2 AND status IN ('pending', 'sending') RETURNING purpose`,
           [w.f.id, current.id],
         );
@@ -246,7 +246,7 @@ export async function sessionSummariesDelivered(engine: EngineCore, client: Db, 
 async function summarySends(q: Queryable, closing: Closing): Promise<{ delivered: OutboxRow | undefined; gaveUp: OutboxRow | undefined }> {
   const sent = await rows<OutboxRow>(
     q,
-    `SELECT * FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND closing_id = $2 AND purpose IN ('session_summary', 'session_summary_final') AND document_version = $3`,
+    `SELECT * FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND closing_id = $2 AND purpose IN ('session_summary', 'session_summary_final') AND document_version = $3`,
     [closing.facilitationId, closing.id, closing.documentVersion],
   );
   return { delivered: sent.find((r) => r.status === 'sent'), gaveUp: sent.find((r) => r.status === 'failed' || r.status === 'dropped') };
@@ -258,7 +258,7 @@ const deliveryOverdue = (now: Date, closing: Closing): boolean => now.getTime() 
 
 /** The delivery status of a session closing that has ended already. */
 async function recordDelivery(w: Work, closingId: string): Promise<void> {
-  const current = (await rows<Closing>(w.tx, 'SELECT * FROM plg_omadia_agent_facilitator_closings WHERE id = $1 FOR UPDATE', [closingId]))[0];
+  const current = (await rows<Closing>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_closings WHERE id = $1 FOR UPDATE', [closingId]))[0];
   if (!current || current.deliveryStatus !== 'pending') return;
   const { delivered, gaveUp } = await summarySends(w.tx, current);
   if (!delivered && !gaveUp) return;
@@ -273,7 +273,7 @@ async function recordDelivery(w: Work, closingId: string): Promise<void> {
 async function consentAnswer(w: Work, record: ConversationMessageRecord, bySession?: Session): Promise<InboundResult | undefined> {
   if (record.kind !== 'created' && record.kind !== 'reaction') return undefined;
   const target = record.kind === 'reaction' ? record.messageId : record.replyToMessageId;
-  const open = await rows<Closing>(w.tx, `SELECT * FROM plg_omadia_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'session' AND ended_at IS NULL AND requires_confirmation AND result_status IS NULL ORDER BY started_at`, [w.f.id]);
+  const open = await rows<Closing>(w.tx, `SELECT * FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'session' AND ended_at IS NULL AND requires_confirmation AND result_status IS NULL ORDER BY started_at`, [w.f.id]);
   const closing = open.find((c) => (target !== undefined && c.messageId === target) || (bySession !== undefined && c.sessionId === bySession.id));
   if (!closing) return undefined;
   // The window opens when the summary was delivered; before that nothing counts.
@@ -311,7 +311,7 @@ async function eligible(w: Work, closing: Closing, principal: string): Promise<s
   const home = await store.getParticipant(w.tx, w.f.id, principal);
   if (home?.status === 'active') return home.displayName;
   const guest = await w.tx.query<{ display_name: string }>(
-    `SELECT display_name FROM plg_omadia_agent_facilitator_session_participants WHERE session_id = $1 AND principal_id = $2 AND status = 'active'`,
+    `SELECT display_name FROM plg_idaria_agent_facilitator_session_participants WHERE session_id = $1 AND principal_id = $2 AND status = 'active'`,
     [closing.sessionId, principal],
   );
   return guest.rows[0]?.display_name;
@@ -328,7 +328,7 @@ async function setObjection(w: Work, closing: Closing, principal: string, object
 /** The consent window ended: a standing objection of an eligible person
  *  means `not confirmed`, otherwise `confirmed`. */
 async function windowEnded(w: Work, closingId: string): Promise<void> {
-  const closing = await one<Closing>(w.tx, `SELECT * FROM plg_omadia_agent_facilitator_closings WHERE id = $1`, [closingId]);
+  const closing = await one<Closing>(w.tx, `SELECT * FROM plg_idaria_agent_facilitator_closings WHERE id = $1`, [closingId]);
   if (!closing || closing.endedAt || closing.resultStatus !== null) return;
   const standing: typeof closing.objections = [];
   for (const o of closing.objections) if (await eligible(w, closing, o.principal)) standing.push(o);
@@ -422,7 +422,7 @@ export async function sessionsAtAbort(w: Work): Promise<void> {
       else await update(w.tx, SESSIONS, { id: session.id }, { status: 'closed' });
     }
   }
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'session_confirmation'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'session_confirmation'`, [w.f.id, w.now]);
 }
 
 /** The chat phase of a facilitation that closed regularly ends with it. */
@@ -444,7 +444,7 @@ const homeConsentAnswers: InboundHandler = async ({ w, record }) => {
 // ── the deadline waits for session closings (spec 5.6, criterion 59) ───────
 
 const openConfirmations = (w: Work): Promise<Closing[]> =>
-  rows<Closing>(w.tx, `SELECT * FROM plg_omadia_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'session' AND requires_confirmation AND ended_at IS NULL`, [w.f.id]);
+  rows<Closing>(w.tx, `SELECT * FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'session' AND requires_confirmation AND ended_at IS NULL`, [w.f.id]);
 
 /**
  * At the deadline: every live session is closed first; while session
@@ -483,7 +483,7 @@ async function deadlineWait(w: Work): Promise<boolean> {
   return true;
 }
 
-const listClosingsOf = (w: Work): Promise<Closing[]> => rows<Closing>(w.tx, `SELECT * FROM plg_omadia_agent_facilitator_closings WHERE facilitation_id = $1 ORDER BY started_at`, [w.f.id]);
+const listClosingsOf = (w: Work): Promise<Closing[]> => rows<Closing>(w.tx, `SELECT * FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 ORDER BY started_at`, [w.f.id]);
 
 /** During the deadline wait nothing else changes: only consent answers to
  *  the waiting summaries (read before this), status and stop. */

@@ -131,7 +131,7 @@ test('review 8: a message that keeps failing is given up after a bound, and the 
     for (let i = 0; i < 5; i += 1) await h.tick();
     const notices = h.kernel.groupPosts(conv).filter((p) => p.text.startsWith('One message here could not be processed'));
     assert.equal(notices.length, 1);
-    const ledger = await h.db.pool.query<{ outcome: string; attempts: number }>('SELECT outcome, attempts FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 AND message_id IN (SELECT message_id FROM plg_omadia_agent_facilitator_inbound WHERE outcome = $2)', [f.id, 'gave_up']);
+    const ledger = await h.db.pool.query<{ outcome: string; attempts: number }>('SELECT outcome, attempts FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 AND message_id IN (SELECT message_id FROM plg_idaria_agent_facilitator_inbound WHERE outcome = $2)', [f.id, 'gave_up']);
     assert.deepEqual(ledger.rows.map((r) => [r.outcome, r.attempts]), [['gave_up', 3]]);
     // Life goes on after it.
     await say(conv, 'anna', 'A');

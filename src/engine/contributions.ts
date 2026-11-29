@@ -5,7 +5,7 @@
 // can name who said something. A contribution read from free text counts only
 // after its author confirmed the echo.
 
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 
 import { insert, update } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -79,7 +79,7 @@ export interface RecordInput {
 async function cancelAcksFor(w: Work, contributionIds: readonly string[]): Promise<void> {
   if (contributionIds.length === 0) return;
   await w.tx.query(
-    `UPDATE plg_omadia_agent_facilitator_acks SET status = 'cancelled', resolved_at = $3
+    `UPDATE plg_idaria_agent_facilitator_acks SET status = 'cancelled', resolved_at = $3
       WHERE facilitation_id = $1 AND kind IN ('contribution', 'import') AND ref_id = ANY($2::uuid[]) AND status = 'pending'`,
     [w.f.id, contributionIds, w.now],
   );
@@ -143,7 +143,7 @@ async function askToConfirm(w: Work, input: Pick<RecordInput, 'author' | 'source
   const [first] = parts;
   if (!first) return;
   const summary = summaries.join('; ');
-  const ack = await insert<Ack>(w.tx, 'plg_omadia_agent_facilitator_acks', {
+  const ack = await insert<Ack>(w.tx, 'plg_idaria_agent_facilitator_acks', {
     facilitationId: w.f.id,
     principal: input.author.principalId,
     kind: 'contribution',
@@ -243,18 +243,18 @@ export async function recordParts(
 export async function cancelOpenRequests(w: Work, stepId: string, principal?: string): Promise<number> {
   const stale = await w.tx.query<{ ack_id: string; ref_id: string; detail: Record<string, unknown> }>(
     `SELECT a.id AS ack_id, a.ref_id, a.detail
-       FROM plg_omadia_agent_facilitator_acks a
-       JOIN plg_omadia_agent_facilitator_contributions c ON c.id = a.ref_id
+       FROM plg_idaria_agent_facilitator_acks a
+       JOIN plg_idaria_agent_facilitator_contributions c ON c.id = a.ref_id
       WHERE a.facilitation_id = $1 AND a.kind IN ('contribution', 'import') AND a.status = 'pending'
         AND c.step_id = $2 AND ($3::text IS NULL OR a.principal = $3)`,
     [w.f.id, stepId, principal ?? null],
   );
   for (const row of stale.rows) {
-    await update(w.tx, 'plg_omadia_agent_facilitator_acks', { id: row.ack_id }, { status: 'cancelled', resolvedAt: w.now });
+    await update(w.tx, 'plg_idaria_agent_facilitator_acks', { id: row.ack_id }, { status: 'cancelled', resolvedAt: w.now });
     // Every part the request stood for, and an import that waited for it.
     const ids = partsOf({ refId: row.ref_id, detail: row.detail });
     await w.tx.query(
-      `UPDATE plg_omadia_agent_facilitator_contributions SET status = 'superseded' WHERE id = ANY($1::uuid[]) AND status IN ('unconfirmed', 'pending_import')`,
+      `UPDATE plg_idaria_agent_facilitator_contributions SET status = 'superseded' WHERE id = ANY($1::uuid[]) AND status IN ('unconfirmed', 'pending_import')`,
       [ids],
     );
   }
@@ -271,7 +271,7 @@ const partsOf = (ack: Pick<Ack, 'refId' | 'detail'>): string[] => {
 /** The author confirmed the reading: it counts from now on. Quiet: the
  *  author's "yes" needs no answer. */
 export async function confirmContribution(w: Work, ack: Ack, author: Participant, messageId: string): Promise<Contribution | undefined> {
-  await update(w.tx, 'plg_omadia_agent_facilitator_acks', { id: ack.id }, { status: 'confirmed', resolvedAt: w.now, resolvedByMessageId: messageId });
+  await update(w.tx, 'plg_idaria_agent_facilitator_acks', { id: ack.id }, { status: 'confirmed', resolvedAt: w.now, resolvedByMessageId: messageId });
   let first: Contribution | undefined;
   for (const id of partsOf(ack)) {
     const contribution = await store.getContribution(w.tx, id);
@@ -286,7 +286,7 @@ export async function confirmContribution(w: Work, ack: Ack, author: Participant
 
 /** The author said the reading was wrong: nothing is recorded. */
 export async function declineContribution(w: Work, ack: Ack, author: Participant, messageId: string): Promise<void> {
-  await update(w.tx, 'plg_omadia_agent_facilitator_acks', { id: ack.id }, { status: 'declined', resolvedAt: w.now, resolvedByMessageId: messageId });
+  await update(w.tx, 'plg_idaria_agent_facilitator_acks', { id: ack.id }, { status: 'declined', resolvedAt: w.now, resolvedByMessageId: messageId });
   for (const id of partsOf(ack)) {
     const contribution = await store.getContribution(w.tx, id);
     if (!contribution || contribution.status !== 'unconfirmed') continue;

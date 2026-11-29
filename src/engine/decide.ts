@@ -5,7 +5,7 @@
 // the tables, asks it, and acts: decision, runoff, objection, conclusion.
 
 import { namesOf, withoutMention } from './addressing.js';
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 
 import { HOUR_MS } from '../clock.js';
 import { insert, update } from '../db/sql.js';
@@ -190,7 +190,7 @@ async function promptNominees(w: Work, input: BallotInput, contribution: Contrib
   const own = [...input.ballot.nominations.filter((n) => n.nominee === input.author.principalId).map((n) => n.item), ...input.ballot.declines];
   for (const ack of await store.pendingAcks(w.tx, w.f.id, input.author.principalId)) {
     if (ack.kind === 'nomination' && own.includes(String(ack.detail['item']))) {
-      await update(w.tx, 'plg_omadia_agent_facilitator_acks', { id: ack.id }, { status: 'cancelled', resolvedAt: w.now });
+      await update(w.tx, 'plg_idaria_agent_facilitator_acks', { id: ack.id }, { status: 'cancelled', resolvedAt: w.now });
     }
   }
   for (const nomination of input.ballot.nominations) {
@@ -198,7 +198,7 @@ async function promptNominees(w: Work, input: BallotInput, contribution: Contrib
     const nominee = participants.find((p) => p.principalId === nomination.nominee);
     if (!nominee) continue;
     const item = optionLabel(options, nomination.item);
-    const ack = await insert<Ack>(w.tx, 'plg_omadia_agent_facilitator_acks', {
+    const ack = await insert<Ack>(w.tx, 'plg_idaria_agent_facilitator_acks', {
       facilitationId: w.f.id,
       principal: nominee.principalId,
       kind: 'nomination',
@@ -265,7 +265,7 @@ async function countBallot(w: Work, input: BallotInput, contribution: Contributi
 export type Trigger = 'contribution' | 'deadline' | 'group';
 
 async function decide(w: Work, step: Step, statement: string, result: Record<string, unknown>): Promise<Decision> {
-  const decision = await insert<Decision>(w.tx, 'plg_omadia_agent_facilitator_decisions', {
+  const decision = await insert<Decision>(w.tx, 'plg_idaria_agent_facilitator_decisions', {
     facilitationId: w.f.id,
     stepId: step.id,
     statement,
@@ -278,9 +278,9 @@ async function decide(w: Work, step: Step, statement: string, result: Record<str
   // An import nobody confirmed before the step closed no longer can be.
   await w.tx.query(
     `WITH stale AS (
-       UPDATE plg_omadia_agent_facilitator_contributions SET status = 'superseded'
+       UPDATE plg_idaria_agent_facilitator_contributions SET status = 'superseded'
         WHERE facilitation_id = $1 AND step_id = $2 AND status = 'pending_import' RETURNING id)
-     UPDATE plg_omadia_agent_facilitator_acks SET status = 'cancelled', resolved_at = $3
+     UPDATE plg_idaria_agent_facilitator_acks SET status = 'cancelled', resolved_at = $3
       WHERE facilitation_id = $1 AND kind = 'import' AND status = 'pending' AND ref_id IN (SELECT id FROM stale)`,
     [w.f.id, step.id, w.now],
   );
@@ -350,11 +350,11 @@ export async function conclude(w: Work, ctx: ConcludeContext): Promise<void> {
   // not keep the facilitation open forever.
   // A session summary that waits for its confirmation keeps its window: it
   // continues its closing after the conclusion (criterion 51).
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind NOT IN ('lifetime', 'session_confirmation')`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind NOT IN ('lifetime', 'session_confirmation')`, [w.f.id, w.now]);
   for (const hook of atConclusion) await hook(w);
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_acks SET status = 'cancelled', resolved_at = $2 WHERE facilitation_id = $1 AND status = 'pending'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_acks SET status = 'cancelled', resolved_at = $2 WHERE facilitation_id = $1 AND status = 'pending'`, [w.f.id, w.now]);
   // What was still put to the group cannot be answered any more.
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_proposals SET status = 'withdrawn', decided_at = $2 WHERE facilitation_id = $1 AND status = 'open'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_proposals SET status = 'withdrawn', decided_at = $2 WHERE facilitation_id = $1 AND status = 'open'`, [w.f.id, w.now]);
   await w.event('concluded', 'engine', { atDeadline: ctx.atDeadline, requiresConfirmation });
   await openResultClosing(w, { document: text, requiresConfirmation });
 }
@@ -663,7 +663,7 @@ export function installDecisionMethods(): void {
     const waiting = await store.getContribution(w.tx, ack.refId);
     const waitingStep = waiting ? await store.getStep(w.tx, waiting.stepId) : undefined;
     if (waiting && waitingStep && ballotOf(waiting) !== undefined && (waitingStep.status !== 'open' || waiting.round !== waitingStep.round)) {
-      await update(w.tx, 'plg_omadia_agent_facilitator_acks', { id: ack.id }, { status: 'cancelled', resolvedAt: w.now, resolvedByMessageId: record.messageId });
+      await update(w.tx, 'plg_idaria_agent_facilitator_acks', { id: ack.id }, { status: 'cancelled', resolvedAt: w.now, resolvedByMessageId: record.messageId });
       await store.patchContribution(w.tx, waiting.id, { status: 'superseded' });
       w.bump();
       return;
@@ -691,7 +691,7 @@ export function installDecisionMethods(): void {
     const t = texts(w.f.language);
     const item = String(ack.detail['item']);
     const step = await store.openStepOf(w.tx, w.f.id);
-    await update(w.tx, 'plg_omadia_agent_facilitator_acks', { id: ack.id }, { status: confirmed ? 'confirmed' : 'declined', resolvedAt: w.now, resolvedByMessageId: record.messageId });
+    await update(w.tx, 'plg_idaria_agent_facilitator_acks', { id: ack.id }, { status: confirmed ? 'confirmed' : 'declined', resolvedAt: w.now, resolvedByMessageId: record.messageId });
     if (!step || step.method !== 'assignment') return;
     const label = optionLabel(roundOptions(step), item);
     await recordContribution(w, {

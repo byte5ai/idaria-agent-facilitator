@@ -14,7 +14,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import type { ChannelReadinessReport } from '@omadia/plugin-api';
+import type { ChannelReadinessReport } from '@idaria/plugin-api';
 
 import { DAY_MS, MINUTE_MS } from '../clock.js';
 import { facilitatorConfig, isValidTimezone, profileSettings } from '../config.js';
@@ -383,7 +383,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
       // first call; nothing was recorded for anybody yet.
       const settings = { ...existing.settings };
       if (roll) {
-        await w.tx.query('DELETE FROM plg_omadia_agent_facilitator_participants WHERE facilitation_id = $1', [existing.id]);
+        await w.tx.query('DELETE FROM plg_idaria_agent_facilitator_participants WHERE facilitation_id = $1', [existing.id]);
         await storeRoll(w.tx, existing.id, roll, input.language ?? existing.language, now);
         delete settings.openRoster;
         delete settings.expected;
@@ -428,7 +428,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
   if (missing.length > 0 || !messages || !execution || !sends) {
     throw new Refusal(
       'instance_too_old',
-      `A facilitation cannot run on this instance: it does not offer what a facilitation is authorized and bounded by (missing: ${missing.join(', ')}). Nothing was started. An operator has to update omadia, or finish its setup (a database is needed).`,
+      `A facilitation cannot run on this instance: it does not offer what a facilitation is authorized and bounded by (missing: ${missing.join(', ')}). Nothing was started. An operator has to update idaria, or finish its setup (a database is needed).`,
     );
   }
 
@@ -480,7 +480,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
     try {
       await endScope(engine, scope.scope, reason);
       await execution.releaseConversation({ processId: facilitationId, channelType: input.channelType, conversationId: input.conversationId, reason });
-      await db.query('DELETE FROM plg_omadia_agent_facilitator_scopes WHERE facilitation_id = $1', [facilitationId]);
+      await db.query('DELETE FROM plg_idaria_agent_facilitator_scopes WHERE facilitation_id = $1', [facilitationId]);
     } catch (err) {
       engine.log(`facilitation ${facilitationId}: giving back its scope failed: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -576,7 +576,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
       // No facilitation stays open forever.
       await insertIfAbsent(
         tx,
-        'plg_omadia_agent_facilitator_jobs',
+        'plg_idaria_agent_facilitator_jobs',
         {
           facilitationId: facilitation.id,
           kind: 'lifetime',
@@ -592,7 +592,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
       // the note is still drawn from a scope that is open).
       await insertIfAbsent(
         tx,
-        'plg_omadia_agent_facilitator_jobs',
+        'plg_idaria_agent_facilitator_jobs',
         { facilitationId: facilitation.id, kind: 'configuring_end', dedupeKey: `${facilitation.id}:configuring_end`, dueAt: new Date(scope.scope.deadline.getTime() - MINUTE_MS), payload: {}, createdAt: now },
         '(dedupe_key)',
       );
@@ -690,7 +690,7 @@ export async function openFacilitation(engine: EngineCore, facilitationId: strin
     if (!single && first?.kind === 'open') await store.patchStep(w.tx, first.id, { status: 'closed', openedAt: w.now, closedAt: w.now });
     const f = await w.patch({ phase: 'active', activatedAt: w.now });
     // Set up in time: the bound of the set-up no longer applies.
-    await w.tx.query(`DELETE FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'configuring_end'`, [w.f.id]);
+    await w.tx.query(`DELETE FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'configuring_end'`, [w.f.id]);
     w.post({ purpose: 'handshake', key: 'opening', to: 'group', deliveryClass: 'essential', text: await handshake(w, single ? opened : undefined) });
     await w.event('opened', 'facilitator', { participants: participants.length });
     for (const hook of onOpen) await hook(w);
@@ -707,9 +707,9 @@ export async function openFacilitation(engine: EngineCore, facilitationId: strin
 export async function releaseOnEnd(w: Work): Promise<void> {
   // A session summary that awaits confirmation keeps its window past the
   // close (spec 5.2); a stop or abort ends it in its own hook (sessionClose.ts).
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind <> 'session_confirmation'`, [w.f.id, w.now]);
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_acks SET status = 'cancelled', resolved_at = $2 WHERE facilitation_id = $1 AND status = 'pending'`, [w.f.id, w.now]);
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_proposals SET status = 'withdrawn', decided_at = $2 WHERE facilitation_id = $1 AND status = 'open'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind <> 'session_confirmation'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_acks SET status = 'cancelled', resolved_at = $2 WHERE facilitation_id = $1 AND status = 'pending'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_proposals SET status = 'withdrawn', decided_at = $2 WHERE facilitation_id = $1 AND status = 'open'`, [w.f.id, w.now]);
 }
 
 /** The facilitation reached `ended` (or `aborted`): retention counts from
@@ -773,7 +773,7 @@ export async function abortInWork(w: Work, input: AbortInput): Promise<void> {
  *  stay, and the abort report lists them (criterion 47). */
 async function invitationsSent(w: Work): Promise<string[]> {
   const done = await w.tx.query<{ payload: Record<string, unknown> }>(
-    `SELECT payload FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'followup_meeting' AND status = 'done'`,
+    `SELECT payload FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'followup_meeting' AND status = 'done'`,
     [w.f.id],
   );
   const subject = w.f.followupPolicy.meeting?.subject ?? '';

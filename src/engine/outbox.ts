@@ -9,7 +9,7 @@
 //   essential (handshake, result, abort report): at-least-once. Retried until
 //     the channel confirmed, accepting a rare duplicate.
 
-import type { SendAuthorization } from '@omadia/plugin-api';
+import type { SendAuthorization } from '@idaria/plugin-api';
 
 import type { Db, Queryable } from '../db/pool.js';
 import { rows, update } from '../db/sql.js';
@@ -161,17 +161,17 @@ async function stampLink(q: Queryable, facilitationId: string, payload: StoredPa
     return;
   }
   if (messageId === undefined) return;
-  if (payload.link.kind === 'ack') await update(q, 'plg_omadia_agent_facilitator_acks', { id: payload.link.id }, { promptMessageId: messageId });
-  else if (payload.link.kind === 'closing') await update(q, 'plg_omadia_agent_facilitator_closings', { id: payload.link.id }, { messageId });
+  if (payload.link.kind === 'ack') await update(q, 'plg_idaria_agent_facilitator_acks', { id: payload.link.id }, { promptMessageId: messageId });
+  else if (payload.link.kind === 'closing') await update(q, 'plg_idaria_agent_facilitator_closings', { id: payload.link.id }, { messageId });
   else if (payload.link.kind === 'transcript') {
     // `<revision>:<segment id>`: a reply to this post adopts exactly that revision.
     const at = payload.link.id.indexOf(':');
     await q.query(
-      `UPDATE plg_omadia_agent_facilitator_transcript_segments SET post_message_id = $4 WHERE facilitation_id = $1 AND segment_id = $2 AND revision = $3`,
+      `UPDATE plg_idaria_agent_facilitator_transcript_segments SET post_message_id = $4 WHERE facilitation_id = $1 AND segment_id = $2 AND revision = $3`,
       [facilitationId, payload.link.id.slice(at + 1), Number(payload.link.id.slice(0, at)), messageId],
     );
   }
-  else await update(q, 'plg_omadia_agent_facilitator_proposals', { id: payload.link.id }, { announceMessageId: messageId });
+  else await update(q, 'plg_idaria_agent_facilitator_proposals', { id: payload.link.id }, { announceMessageId: messageId });
 }
 
 /** An essential message is retried with a growing pause, at most this often. */
@@ -202,17 +202,17 @@ export const retryDelayMs = (attempts: number): number => Math.min(RETRY_BASE_MS
  */
 async function recover(engine: EngineCore, client: Db, facilitationId: string): Promise<void> {
   await client.query(
-    `UPDATE plg_omadia_agent_facilitator_outbox SET status = 'dropped', drop_reason = 'outcome of an earlier attempt is unknown; droppable messages are not retried'
+    `UPDATE plg_idaria_agent_facilitator_outbox SET status = 'dropped', drop_reason = 'outcome of an earlier attempt is unknown; droppable messages are not retried'
       WHERE facilitation_id = $1 AND status = 'sending' AND delivery_class = 'droppable'`,
     [facilitationId],
   );
   await client.query(
-    `UPDATE plg_omadia_agent_facilitator_outbox SET status = 'pending', last_error = 'outcome of an earlier attempt is unknown; retrying'
+    `UPDATE plg_idaria_agent_facilitator_outbox SET status = 'pending', last_error = 'outcome of an earlier attempt is unknown; retrying'
       WHERE facilitation_id = $1 AND status = 'sending' AND delivery_class = 'essential'`,
     [facilitationId],
   );
   await client.query(
-    `UPDATE plg_omadia_agent_facilitator_outbox SET status = 'dropped', drop_reason = 'queued by an engine process that ended before sending it'
+    `UPDATE plg_idaria_agent_facilitator_outbox SET status = 'dropped', drop_reason = 'queued by an engine process that ended before sending it'
       WHERE facilitation_id = $1 AND status = 'pending' AND delivery_class = 'droppable' AND owner <> $2`,
     [facilitationId, engine.instanceId],
   );
@@ -223,7 +223,7 @@ export async function dispatchOutbox(engine: EngineCore, client: Db, facilitatio
   await recover(engine, client, facilitationId);
   const pending = await rows<OutboxRow>(
     client,
-    `SELECT * FROM plg_omadia_agent_facilitator_outbox
+    `SELECT * FROM plg_idaria_agent_facilitator_outbox
       WHERE facilitation_id = $1 AND status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= $2)
       ORDER BY seq`,
     [facilitationId, engine.now()],
@@ -236,7 +236,7 @@ export async function dispatchOutbox(engine: EngineCore, client: Db, facilitatio
 }
 
 const drop = (q: Queryable, row: OutboxRow, reason: string): Promise<unknown> =>
-  update(q, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'dropped', dropReason: reason });
+  update(q, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'dropped', dropReason: reason });
 
 /** Messages of a closing that go out before its dispatch part. */
 const CLOSING_DOCUMENTS: ReadonlySet<string> = new Set(['result', 'abort', 'closing_status']);
@@ -287,7 +287,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   if (row.deliveryClass === 'droppable' && messageQuotaReached(f, maxMessages)) {
     await drop(client, row, 'message quota of the facilitation reached');
     if (!f.quotaNoticeSent) {
-      await client.query('UPDATE plg_omadia_agent_facilitator_facilitations SET quota_notice_sent = true WHERE id = $1', [f.id]);
+      await client.query('UPDATE plg_idaria_agent_facilitator_facilitations SET quota_notice_sent = true WHERE id = $1', [f.id]);
       await store.appendEvent(client, { facilitationId: f.id, kind: 'quota_reached', actor: 'engine', occurredAt: engine.now(), payload: { quota: 'messages', max: maxMessages } });
       await engine.workOn(client, f.id, async (w) => {
         w.post({ purpose: 'system_notice', key: 'message_quota', to: 'group', deliveryClass: 'essential', text: texts(f.language).system.messageQuota(maxMessages) });
@@ -297,7 +297,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   }
 
   // Recorded before the call, in its own committed statement.
-  await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'sending', attempts: row.attempts + 1, owner: engine.instanceId });
+  await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'sending', attempts: row.attempts + 1, owner: engine.instanceId });
   await engine.deps.hooks?.beforeChannelCall?.(row);
 
   let result: SendResult;
@@ -309,9 +309,9 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   await engine.deps.hooks?.afterChannelCall?.(row);
 
   if (result.ok) {
-    await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'sent', sentAt: engine.now(), channelMessageId: result.messageId ?? null });
+    await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'sent', sentAt: engine.now(), channelMessageId: result.messageId ?? null });
     // An update of a card, or a reaction, is no new message in the conversation.
-    if (!(row.payload as StoredPayload).cardUpdate && !(row.payload as StoredPayload).reaction) await client.query('UPDATE plg_omadia_agent_facilitator_facilitations SET messages_sent = messages_sent + 1 WHERE id = $1', [f.id]);
+    if (!(row.payload as StoredPayload).cardUpdate && !(row.payload as StoredPayload).reaction) await client.query('UPDATE plg_idaria_agent_facilitator_facilitations SET messages_sent = messages_sent + 1 WHERE id = $1', [f.id]);
     await stampLink(client, f.id, row.payload as StoredPayload, result.messageId, result.cardMessageId);
     await store.appendEvent(client, {
       facilitationId: f.id,
@@ -331,7 +331,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   if (refusedBy !== undefined) {
     await recordRefusal(engine, f.id, { code: refusedBy, message: result.message, what: row.targetKind === 'group' ? `posting '${row.purpose}'` : `a private message ('${row.purpose}')` }, client);
     if (row.deliveryClass === 'droppable') {
-      await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'dropped', lastError: error, dropReason: 'not authorized; droppable messages are not retried' });
+      await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'dropped', lastError: error, dropReason: 'not authorized; droppable messages are not retried' });
       // What the person is owed is said in the group, where that is allowed.
       if (row.targetKind === 'direct' && refusedBy === 'target_not_allowed') await fallbackToGroup(engine, client, f, row);
       return;
@@ -339,29 +339,29 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
     // An operator's stop is not a failed attempt: the message is held and
     // goes out soon after the stop is lifted, however long it lasted.
     if (refusedBy === 'kill_switch') {
-      await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'pending', attempts: row.attempts, lastError: error, nextAttemptAt: new Date(engine.now().getTime() + STOPPED_RECHECK_MS) });
+      await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'pending', attempts: row.attempts, lastError: error, nextAttemptAt: new Date(engine.now().getTime() + STOPPED_RECHECK_MS) });
       if (row.lastError !== error) engine.log(`facilitation ${f.id}: essential ${row.purpose} is held back by an operator's stop (${error}); it goes out when the stop is lifted`);
       return;
     }
     // A refusal that does not pass on its own is not tried twenty times.
     if (isFinalRefusal(refusedBy) || (attempts >= MAX_ESSENTIAL_ATTEMPTS && row.closingId === null)) {
-      await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'failed', lastError: error });
+      await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'failed', lastError: error });
       await store.appendEvent(client, { facilitationId: f.id, kind: 'delivery_failed', actor: 'engine', occurredAt: engine.now(), payload: { purpose: row.purpose, to: row.targetKind === 'group' ? 'group' : row.targetPrincipal, error, attempts } });
       engine.log(`facilitation ${f.id}: essential ${row.purpose} is given up, it is not authorized (${error})`);
       if (row.targetKind === 'direct') await fallbackToGroup(engine, client, f, row);
       return;
     }
-    await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'pending', lastError: error, nextAttemptAt: new Date(engine.now().getTime() + retryDelayMs(attempts)) });
+    await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'pending', lastError: error, nextAttemptAt: new Date(engine.now().getTime() + retryDelayMs(attempts)) });
     engine.log(`facilitation ${f.id}: essential ${row.purpose} is not authorized right now (${error}); will retry`);
     return;
   }
   if (result.code === CARD_NOT_POSTED) {
     // Trying again changes nothing: there is no card in the channel.
-    await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'dropped', lastError: error, dropReason: 'the card was never posted' });
+    await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'dropped', lastError: error, dropReason: 'the card was never posted' });
     return;
   }
   if (row.deliveryClass === 'droppable') {
-    await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'dropped', lastError: error, dropReason: 'send failed; droppable messages are not retried' });
+    await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'dropped', lastError: error, dropReason: 'send failed; droppable messages are not retried' });
     engine.log(`facilitation ${f.id}: ${row.purpose} not delivered (${error}); not retried`);
     if (row.targetKind === 'direct') {
       await noteUnreachable(engine, client, f, row, result.code);
@@ -373,7 +373,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   // A closing document is bounded by its closing's own limits (7 days of
   // delivery, spec 5.2), not by the retry count.
   if (permanent || (attempts >= MAX_ESSENTIAL_ATTEMPTS && row.closingId === null)) {
-    await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'failed', lastError: error });
+    await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'failed', lastError: error });
     await store.appendEvent(client, {
       facilitationId: f.id,
       kind: 'delivery_failed',
@@ -389,7 +389,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
     }
     return;
   }
-  await update(client, 'plg_omadia_agent_facilitator_outbox', { id: row.id }, { status: 'pending', lastError: error, nextAttemptAt: new Date(engine.now().getTime() + retryDelayMs(attempts)) });
+  await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'pending', lastError: error, nextAttemptAt: new Date(engine.now().getTime() + retryDelayMs(attempts)) });
   engine.log(`facilitation ${f.id}: essential ${row.purpose} not delivered (${error}); will retry`);
 }
 
@@ -414,14 +414,14 @@ async function noteUnreachable(engine: EngineCore, client: Db, f: Facilitation, 
   });
   if (row.targetPrincipal && !(f.settings.unreachable ?? []).includes(row.targetPrincipal)) {
     await client.query(
-      `UPDATE plg_omadia_agent_facilitator_facilitations SET settings = jsonb_set(settings, '{unreachable}', coalesce(settings->'unreachable', '[]'::jsonb) || to_jsonb($2::text)) WHERE id = $1`,
+      `UPDATE plg_idaria_agent_facilitator_facilitations SET settings = jsonb_set(settings, '{unreachable}', coalesce(settings->'unreachable', '[]'::jsonb) || to_jsonb($2::text)) WHERE id = $1`,
       [f.id, row.targetPrincipal],
     );
   }
   if (f.settings.directNoticeSent === true || (f.phase !== 'active' && f.phase !== 'configuring')) return;
   await engine.workOn(client, f.id, async (w) => {
     // Not a state change: nothing that was computed becomes stale by it.
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_facilitations SET settings = settings || '{"directNoticeSent": true}'::jsonb WHERE id = $1`, [f.id]);
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET settings = settings || '{"directNoticeSent": true}'::jsonb WHERE id = $1`, [f.id]);
     w.post({ purpose: 'direct_notice', key: 'once', to: 'group', deliveryClass: 'droppable', versionBound: false, text: texts(f.language).directUnreachable() });
   });
 }

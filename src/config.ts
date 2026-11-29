@@ -252,7 +252,7 @@ export function parseConfig(read: ConfigReader, log: (msg: string) => void = () 
 }
 
 // ---------------------------------------------------------------------------
-// Per-facilitator defaults (spec 2043 §5.6, §7; byte5ai/omadia#2066)
+// Per-facilitator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066)
 // ---------------------------------------------------------------------------
 
 /** Decision methods a facilitator may name as its default for a vote. */

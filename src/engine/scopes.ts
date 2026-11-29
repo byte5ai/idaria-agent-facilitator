@@ -29,7 +29,7 @@ import type {
   ExecutionTarget,
   OpenExecutionScopeRequest,
   SendAuthorization,
-} from '@omadia/plugin-api';
+} from '@idaria/plugin-api';
 
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../clock.js';
 import { one, rows } from '../db/sql.js';
@@ -101,7 +101,7 @@ export const CLOSING_ABORT = 'abort';
 /** The one follow-up meeting a facilitation can agree on. */
 export const SCHEDULING_MEETING = 'followup_meeting';
 
-const TABLE = 'plg_omadia_agent_facilitator_scopes';
+const TABLE = 'plg_idaria_agent_facilitator_scopes';
 
 export const listScopeRows = (engine: EngineCore, facilitationId: string): Promise<ScopeRow[]> =>
   rows<ScopeRow>(engine.db(), `SELECT * FROM ${TABLE} WHERE facilitation_id = $1 ORDER BY opened_at, kind`, [facilitationId]);
@@ -130,7 +130,7 @@ const homeOf = (f: Facilitation): Extract<ExecutionTarget, { kind: 'conversation
  *  kernel adds a conversation to the open scopes when it is linked. */
 async function sessionConversationsOf(engine: EngineCore, f: Facilitation): Promise<Extract<ExecutionTarget, { kind: 'conversation' }>[]> {
   const linked = await engine.db().query<{ conversation_id: string }>(
-    `SELECT DISTINCT conversation_id FROM plg_omadia_agent_facilitator_sessions WHERE facilitation_id = $1 AND conversation_id IS NOT NULL ORDER BY conversation_id`,
+    `SELECT DISTINCT conversation_id FROM plg_idaria_agent_facilitator_sessions WHERE facilitation_id = $1 AND conversation_id IS NOT NULL ORDER BY conversation_id`,
     [f.id],
   );
   return linked.rows.map((r) => ({ kind: 'conversation', channelType: f.channelType, conversationId: r.conversation_id }));
@@ -154,7 +154,7 @@ async function wantedDeadline(engine: EngineCore, f: Facilitation, kind: Executi
     // waits for (ADR 0030): the margin after a window never passes it.
     const waiting = await engine.db().query<{ until: Date | null }>(
       `SELECT max(least(coalesce(window_ends_at + make_interval(secs => $2::double precision / 1000), absolute_until), absolute_until)) AS until
-         FROM plg_omadia_agent_facilitator_closings
+         FROM plg_idaria_agent_facilitator_closings
         WHERE facilitation_id = $1 AND kind = 'session' AND requires_confirmation AND ended_at IS NULL`,
       [f.id, SCOPE_MARGIN_MS],
     );
@@ -164,7 +164,7 @@ async function wantedDeadline(engine: EngineCore, f: Facilitation, kind: Executi
   // active: the facilitation's deadline, or a runoff that runs beyond it;
   // without a deadline the facilitation's maximum duration.
   const runoff = await engine.db().query<{ round_deadline: Date | null }>(
-    `SELECT round_deadline FROM plg_omadia_agent_facilitator_steps WHERE facilitation_id = $1 AND status = 'open' AND round_deadline IS NOT NULL ORDER BY round_deadline DESC LIMIT 1`,
+    `SELECT round_deadline FROM plg_idaria_agent_facilitator_steps WHERE facilitation_id = $1 AND status = 'open' AND round_deadline IS NOT NULL ORDER BY round_deadline DESC LIMIT 1`,
     [f.id],
   );
   const agreed = Math.max(f.deadline?.getTime() ?? 0, runoff.rows[0]?.round_deadline?.getTime() ?? 0);
@@ -177,7 +177,7 @@ async function wantedDeadline(engine: EngineCore, f: Facilitation, kind: Executi
 async function closingEventOf(engine: EngineCore, f: Facilitation, eventId: string): Promise<{ startedAt: Date; absoluteUntil: Date } | undefined> {
   return one<{ startedAt: Date; absoluteUntil: Date }>(
     engine.db(),
-    'SELECT started_at, absolute_until FROM plg_omadia_agent_facilitator_closings WHERE facilitation_id = $1 AND event_id = $2',
+    'SELECT started_at, absolute_until FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND event_id = $2',
     [f.id, eventId],
   );
 }
@@ -396,7 +396,7 @@ export async function peopleFor(engine: EngineCore, f: Facilitation, kind: Execu
   // criterion 46), and get nothing else.
   if (kind !== 'follow_up') {
     const guests = await db.query<{ principal_id: string }>(
-      `SELECT DISTINCT principal_id FROM plg_omadia_agent_facilitator_session_participants WHERE facilitation_id = $1 AND status = 'active' AND NOT home`,
+      `SELECT DISTINCT principal_id FROM plg_idaria_agent_facilitator_session_participants WHERE facilitation_id = $1 AND status = 'active' AND NOT home`,
       [f.id],
     );
     for (const g of guests.rows) {
@@ -435,9 +435,9 @@ export function wantedMode(f: Facilitation): ConversationMessageMode {
 
 const settled = async (engine: EngineCore, facilitationId: string, jobKinds: readonly string[]): Promise<boolean> => {
   const waiting = await engine.db().query(
-    `SELECT 1 FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND status IN ('pending', 'sending')
+    `SELECT 1 FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND status IN ('pending', 'sending')
      UNION ALL
-     SELECT 1 FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind = ANY($2::text[])
+     SELECT 1 FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind = ANY($2::text[])
      LIMIT 1`,
     [facilitationId, `{${jobKinds.join(',')}}`],
   );
@@ -447,7 +447,7 @@ const settled = async (engine: EngineCore, facilitationId: string, jobKinds: rea
 /** Nothing of one session closing is waiting to be sent. */
 const sessionClosingSettled = async (engine: EngineCore, facilitationId: string, closingId: string, eventId: string): Promise<boolean> => {
   const waiting = await engine.db().query(
-    `SELECT 1 FROM plg_omadia_agent_facilitator_outbox
+    `SELECT 1 FROM plg_idaria_agent_facilitator_outbox
       WHERE facilitation_id = $1 AND status IN ('pending', 'sending') AND (closing_id = $2 OR payload->>'closingEvent' = $3)
       LIMIT 1`,
     [facilitationId, closingId, eventId],
@@ -476,7 +476,7 @@ async function overBecause(engine: EngineCore, f: Facilitation, row: ScopeRow, o
   // closing: as long as its closing event runs (spec 5.2): its parts and
   // limits are kept in the closings table. A closing from before 1.6 has no
   // row: until its documents are out.
-  const closing = await one<{ id: string; kind: string; endedAt: Date | null }>(engine.db(), 'SELECT id, kind, ended_at FROM plg_omadia_agent_facilitator_closings WHERE facilitation_id = $1 AND event_id = $2', [f.id, row.eventId]);
+  const closing = await one<{ id: string; kind: string; endedAt: Date | null }>(engine.db(), 'SELECT id, kind, ended_at FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND event_id = $2', [f.id, row.eventId]);
   if (closing?.kind === 'session') {
     // A session's closing runs independently of every other closing (spec
     // 5.2, criterion 31): its scope waits only for its own sends.
@@ -490,7 +490,7 @@ async function overBecause(engine: EngineCore, f: Facilitation, row: ScopeRow, o
 /** The event ids of the closings of a facilitation that have not ended. */
 async function openClosingEvents(engine: EngineCore, facilitationId: string): Promise<string[]> {
   const open = await engine.db().query<{ event_id: string }>(
-    'SELECT event_id FROM plg_omadia_agent_facilitator_closings WHERE facilitation_id = $1 AND ended_at IS NULL ORDER BY started_at, event_id',
+    'SELECT event_id FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND ended_at IS NULL ORDER BY started_at, event_id',
     [facilitationId],
   );
   return open.rows.map((r) => r.event_id);
@@ -516,7 +516,7 @@ async function syncReading(engine: EngineCore, f: Facilitation): Promise<void> {
     }
   }
   await engine.db().query(
-    `UPDATE plg_omadia_agent_facilitator_facilitations SET settings = settings || jsonb_build_object('readMode', $2::text) || $3::jsonb WHERE id = $1`,
+    `UPDATE plg_idaria_agent_facilitator_facilitations SET settings = settings || jsonb_build_object('readMode', $2::text) || $3::jsonb WHERE id = $1`,
     [f.id, mode, JSON.stringify(ended ? { released: true } : {})],
   );
 }
@@ -567,7 +567,7 @@ export async function syncScopes(engine: EngineCore, facilitationId: string, onP
  *  to be given back. One that fails does not stop the others. */
 export async function syncAllScopes(engine: EngineCore): Promise<void> {
   const open = await engine.db().query<{ id: string }>(
-    `SELECT f.id FROM plg_omadia_agent_facilitator_facilitations f
+    `SELECT f.id FROM plg_idaria_agent_facilitator_facilitations f
       WHERE coalesce((f.settings->>'scoped')::boolean, false)
         AND (EXISTS (SELECT 1 FROM ${TABLE} s WHERE s.facilitation_id = f.id AND s.state = 'open')
              OR (f.phase IN ('closed', 'aborted') AND NOT coalesce((f.settings->>'released')::boolean, false)))

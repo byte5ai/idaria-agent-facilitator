@@ -6,7 +6,7 @@
 // `pending_import` for that person, keeps who imported it and from where,
 // and the person is asked once. Status and protocol show the origin.
 
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 
 import { insert, update } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -90,7 +90,7 @@ export async function recordImport(w: Work, input: ImportInput): Promise<{ perso
   });
   w.bump();
   await w.event('contribution_imported', input.importer.principalId, { contributionId: contribution.id, for: person.principalId, origin: input.origin, summary: input.summary });
-  const ack = await insert<Ack>(w.tx, 'plg_omadia_agent_facilitator_acks', {
+  const ack = await insert<Ack>(w.tx, 'plg_idaria_agent_facilitator_acks', {
     facilitationId: w.f.id,
     principal: person.principalId,
     kind: 'import',
@@ -128,7 +128,7 @@ export async function resolveImport(
   const contribution = await store.getContribution(w.tx, ack.refId);
   const step = contribution ? await store.getStep(w.tx, contribution.stepId) : undefined;
   const still = contribution?.status === 'pending_import' && step?.status === 'open' && contribution.round === step.round;
-  await update(w.tx, 'plg_omadia_agent_facilitator_acks', { id: ack.id }, { status: still ? (confirmed ? 'confirmed' : 'declined') : 'cancelled', resolvedAt: w.now, resolvedByMessageId: messageId });
+  await update(w.tx, 'plg_idaria_agent_facilitator_acks', { id: ack.id }, { status: still ? (confirmed ? 'confirmed' : 'declined') : 'cancelled', resolvedAt: w.now, resolvedByMessageId: messageId });
   if (!contribution || !step || !still) {
     if (contribution?.status === 'pending_import') await store.patchContribution(w.tx, contribution.id, { status: 'superseded' });
     return;

@@ -31,8 +31,8 @@ export interface RepeatRules {
  *  two passes so the unique (facilitation, position) never collides. */
 async function makeRoom(w: Work, from: number): Promise<void> {
   const OFFSET = 100000;
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_steps SET position = position + $3 WHERE facilitation_id = $1 AND position >= $2`, [w.f.id, from, OFFSET]);
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_steps SET position = position - $2 + 1 WHERE facilitation_id = $1 AND position >= $2`, [w.f.id, OFFSET]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET position = position + $3 WHERE facilitation_id = $1 AND position >= $2`, [w.f.id, from, OFFSET]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET position = position - $2 + 1 WHERE facilitation_id = $1 AND position >= $2`, [w.f.id, OFFSET]);
 }
 
 /** Decisions that follow from a step: its own and those of later closed steps. */
@@ -67,7 +67,7 @@ export async function repeatStep(w: Work, old: Step, rules: RepeatRules): Promis
     await w.event('step_paused', 'engine', { stepId: running.id, for: old.id });
   }
   await makeRoom(w, at);
-  const repeat = await insert<Step>(w.tx, 'plg_omadia_agent_facilitator_steps', {
+  const repeat = await insert<Step>(w.tx, 'plg_idaria_agent_facilitator_steps', {
     facilitationId: w.f.id,
     position: at,
     kind: old.kind,
@@ -82,9 +82,9 @@ export async function repeatStep(w: Work, old: Step, rules: RepeatRules): Promis
 
   // What followed from the old result is pending until the repeat closes.
   const derived = await derivedDecisions(w, old);
-  for (const d of derived) await w.tx.query(`UPDATE plg_omadia_agent_facilitator_decisions SET status = 'pending_repeat' WHERE id = $1`, [d.id]);
+  for (const d of derived) await w.tx.query(`UPDATE plg_idaria_agent_facilitator_decisions SET status = 'pending_repeat' WHERE id = $1`, [d.id]);
   const items = (await store.listActionItems(w.tx, w.f.id)).filter((a) => a.decisionId !== null && derived.some((d) => d.id === a.decisionId) && (a.status === 'proposed' || a.status === 'confirmed'));
-  for (const item of items) await w.tx.query(`UPDATE plg_omadia_agent_facilitator_action_items SET pending_repeat = true WHERE id = $1`, [item.id]);
+  for (const item of items) await w.tx.query(`UPDATE plg_idaria_agent_facilitator_action_items SET pending_repeat = true WHERE id = $1`, [item.id]);
   w.bump();
   await w.event('step_repeat_opened', 'engine', { stepId: repeat.id, repeats: old.id, pendingDecisions: derived.map((d) => d.id), pendingItems: items.map((a) => a.number) });
   w.post({ purpose: 'repeat_opened', key: repeat.id, to: 'group', deliveryClass: 'essential', requiredPhases: ['active'], text: t.repeatOpened(old.title) });
@@ -121,11 +121,11 @@ async function repeatClosed(w: Work, repeat: Step): Promise<void> {
   const before = decisions.filter((d) => d.stepId === old.id && d.status === 'pending_repeat');
   const holds = before.length > 0 && before.every((d) => outcomeOf(d) === outcomeOf(outcome));
   for (const d of before) {
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_decisions SET status = 'replaced', replaced_by = $2 WHERE id = $1`, [d.id, outcome?.id ?? null]);
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_decisions SET status = 'replaced', replaced_by = $2 WHERE id = $1`, [d.id, outcome?.id ?? null]);
   }
   // Decisions of later steps that followed from the old result.
   const followed = decisions.filter((d) => d.stepId !== old.id && d.status === 'pending_repeat');
-  for (const d of followed) await w.tx.query(`UPDATE plg_omadia_agent_facilitator_decisions SET status = $2 WHERE id = $1`, [d.id, holds ? 'valid' : 'void']);
+  for (const d of followed) await w.tx.query(`UPDATE plg_idaria_agent_facilitator_decisions SET status = $2 WHERE id = $1`, [d.id, holds ? 'valid' : 'void']);
   const items = (await store.listActionItems(w.tx, w.f.id)).filter((a) => a.pendingRepeat);
   const participants = await store.listParticipants(w.tx, w.f.id);
   for (const item of items) await settleItem(w, item, holds, displayNameOf(participants, item.ownerPrincipal, t.unnamedPerson));
@@ -147,10 +147,10 @@ async function repeatClosed(w: Work, repeat: Step): Promise<void> {
 
 async function settleItem(w: Work, item: ActionItem, holds: boolean, owner: string): Promise<void> {
   if (holds) {
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_action_items SET pending_repeat = false WHERE id = $1`, [item.id]);
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_action_items SET pending_repeat = false WHERE id = $1`, [item.id]);
     return;
   }
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_action_items SET pending_repeat = false, status = 'void' WHERE id = $1`, [item.id]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_action_items SET pending_repeat = false, status = 'void' WHERE id = $1`, [item.id]);
   await w.event('action_item_void', 'engine', { number: item.number });
   w.post({ purpose: 'action_void', key: item.id, to: 'group', deliveryClass: 'essential', text: texts(w.f.language).actionVoid(owner, item.number, item.description), mentions: [{ user: item.ownerPrincipal, text: owner }] });
 }
@@ -158,8 +158,8 @@ async function settleItem(w: Work, item: ActionItem, holds: boolean, owner: stri
 /** Stopped or aborted while a repeat was open: what waited for it does not
  *  hold, and the protocol says so. */
 async function abortedDuringRepeat(w: Work): Promise<void> {
-  const pending = await w.tx.query(`UPDATE plg_omadia_agent_facilitator_decisions SET status = 'void' WHERE facilitation_id = $1 AND status = 'pending_repeat' RETURNING id`, [w.f.id]);
-  const items = await w.tx.query(`UPDATE plg_omadia_agent_facilitator_action_items SET pending_repeat = false, status = 'void' WHERE facilitation_id = $1 AND pending_repeat RETURNING number`, [w.f.id]);
+  const pending = await w.tx.query(`UPDATE plg_idaria_agent_facilitator_decisions SET status = 'void' WHERE facilitation_id = $1 AND status = 'pending_repeat' RETURNING id`, [w.f.id]);
+  const items = await w.tx.query(`UPDATE plg_idaria_agent_facilitator_action_items SET pending_repeat = false, status = 'void' WHERE facilitation_id = $1 AND pending_repeat RETURNING number`, [w.f.id]);
   if (pending.rows.length + items.rows.length > 0) await w.event('repeat_not_closed', 'engine', { decisions: pending.rows.length, items: items.rows.length });
 }
 

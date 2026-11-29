@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { FACILITATION_ENGINE_CAPABILITY } from '@omadia/plugin-api';
+import { FACILITATION_ENGINE_CAPABILITY } from '@idaria/plugin-api';
 
 import { DEFAULT_DECISION_METHODS, DEFAULT_PRIORITISATION_METHODS, FACILITATOR_SETTING_KEYS } from '../src/config.js';
 import { KERNEL_SERVICE_NAMES } from '../src/kernel.js';
@@ -103,7 +103,7 @@ test('no statement and no migration names a schema', () => {
 });
 
 test('permissions.sql names a ledger inside the plugin namespace and the shipped migrations directory', () => {
-  assert.match(manifest, /ledger: "plg_omadia_agent_facilitator_migrations"/);
+  assert.match(manifest, /ledger: "plg_idaria_agent_facilitator_migrations"/);
   assert.match(manifest, /migrations: "migrations"/);
   assert.ok(existsSync(join(root, 'migrations')));
   assert.ok(pkg.files.includes('migrations'));

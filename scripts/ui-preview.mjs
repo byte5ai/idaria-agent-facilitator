@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.argv[2] ?? 4173);
 const cssPath = process.argv[3] ?? resolve(root, '../odoo-bot/middleware/assets/plugin-ui/plugin-ui.css');
-const UI_PREFIX = '/p/%40omadia%2Fagent-facilitator/ui/';
+const UI_PREFIX = '/p/%40idaria%2Fagent-facilitator/ui/';
 const API = '/api/v1/facilitation/facilitations';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };

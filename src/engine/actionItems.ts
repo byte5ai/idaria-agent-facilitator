@@ -5,7 +5,7 @@
 // every item is done or past its due date.
 
 import { correlate } from './correlation.js';
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../clock.js';
 import { insert, one, update } from '../db/sql.js';
@@ -40,8 +40,8 @@ export async function proposeActionItem(w: Work, input: NewActionItem): Promise<
   if (input.dueDate.getTime() > latest.getTime()) {
     throw new Refusal('due_beyond_horizon', t.dueBeyondHorizon(formatWhen(latest, w.f.timezone, w.f.language), w.config.followupHorizonDays));
   }
-  const next = await one<{ n: number }>(w.tx, 'SELECT coalesce(max(number), 0) + 1 AS n FROM plg_omadia_agent_facilitator_action_items WHERE facilitation_id = $1', [w.f.id]);
-  const item = await insert<ActionItem>(w.tx, 'plg_omadia_agent_facilitator_action_items', {
+  const next = await one<{ n: number }>(w.tx, 'SELECT coalesce(max(number), 0) + 1 AS n FROM plg_idaria_agent_facilitator_action_items WHERE facilitation_id = $1', [w.f.id]);
+  const item = await insert<ActionItem>(w.tx, 'plg_idaria_agent_facilitator_action_items', {
     facilitationId: w.f.id,
     decisionId: input.decisionId ?? null,
     number: next?.n ?? 1,
@@ -50,7 +50,7 @@ export async function proposeActionItem(w: Work, input: NewActionItem): Promise<
     dueDate: input.dueDate,
     createdAt: w.now,
   });
-  const ack = await insert<Ack>(w.tx, 'plg_omadia_agent_facilitator_acks', {
+  const ack = await insert<Ack>(w.tx, 'plg_idaria_agent_facilitator_acks', {
     facilitationId: w.f.id,
     principal: input.owner.principalId,
     kind: 'action_item',
@@ -116,7 +116,7 @@ export async function endFollowup(w: Work): Promise<void> {
   if (w.f.followupState !== 'active') return;
   await w.patch({ followupState: 'ended' });
   await markEnded(w);
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind IN ('action_reminder', 'action_status', 'followup_end')`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind IN ('action_reminder', 'action_status', 'followup_end')`, [w.f.id, w.now]);
   await w.event('followup_ended', 'engine', {});
   for (const hook of endHooks) await hook(w);
   w.post({ purpose: 'followup_ended', key: 'end', to: 'group', deliveryClass: 'essential', text: texts(w.f.language).followupEnded() });
@@ -150,7 +150,7 @@ const DONE_BARE = /^(?:done|erledigt|fertig)$/;
 /** An owner's item is done: on record, said in the group, and the follow-up
  *  ends with the last open one. */
 export async function markActionDone(w: Work, item: ActionItem, owner: Pick<Participant, 'principalId' | 'displayName'>, messageId?: string): Promise<void> {
-  await update(w.tx, 'plg_omadia_agent_facilitator_action_items', { id: item.id }, { status: 'done', doneAt: w.now });
+  await update(w.tx, 'plg_idaria_agent_facilitator_action_items', { id: item.id }, { status: 'done', doneAt: w.now });
   w.bump();
   await w.event('action_item_done', owner.principalId, { number: item.number, ...(messageId !== undefined ? { messageId } : { private: true }) });
   w.post({ purpose: 'action_done', key: item.id, to: 'group', deliveryClass: 'droppable', versionBound: false, text: texts(w.f.language).actionDone(owner.displayName, item.number, item.description) });
@@ -171,7 +171,7 @@ async function meantForFollowup(w: Work, record: ConversationMessageRecord, prin
   // The follow-up may have handled the message first: the item is done by
   // then, and with the last item the follow-up itself has ended.
   const theirs = await w.tx.query(
-    `SELECT 1 FROM plg_omadia_agent_facilitator_action_items a JOIN plg_omadia_agent_facilitator_facilitations f ON f.id = a.facilitation_id
+    `SELECT 1 FROM plg_idaria_agent_facilitator_action_items a JOIN plg_idaria_agent_facilitator_facilitations f ON f.id = a.facilitation_id
       WHERE f.id <> $1 AND f.facilitator_agent = $2 AND f.channel_type = $3 AND f.conversation_id = $4 AND a.owner_principal = $5
         AND ((a.status = 'confirmed' AND f.followup_state = 'active') OR (a.status = 'done' AND a.done_at > $6))
       LIMIT 1`,
@@ -186,7 +186,7 @@ async function meantForFollowup(w: Work, record: ConversationMessageRecord, prin
 async function remindedItemOf(w: Work, messageId: string): Promise<string | undefined> {
   const hit = await one<{ itemId: string }>(
     w.tx,
-    `SELECT split_part(idempotency_key, ':', 3) AS item_id FROM plg_omadia_agent_facilitator_outbox
+    `SELECT split_part(idempotency_key, ':', 3) AS item_id FROM plg_idaria_agent_facilitator_outbox
       WHERE facilitation_id = $1 AND channel_message_id = $2 AND purpose = 'action_reminder' LIMIT 1`,
     [w.f.id, messageId],
   );
@@ -249,10 +249,10 @@ const doneMessages: InboundHandler = async ({ w, record, author, command }) => {
 async function somethingElseWaits(w: Work, principal: string): Promise<boolean> {
   if (await store.openProposal(w.tx, w.f.id)) return true;
   const other = await w.tx.query(
-    `SELECT 1 FROM plg_omadia_agent_facilitator_facilitations f
+    `SELECT 1 FROM plg_idaria_agent_facilitator_facilitations f
       WHERE f.id <> $1 AND f.channel_type = $2 AND f.conversation_id = $3 AND f.phase IN ('configuring', 'active', 'concluding')
-        AND (EXISTS (SELECT 1 FROM plg_omadia_agent_facilitator_acks k WHERE k.facilitation_id = f.id AND k.status = 'pending' AND k.principal = $4)
-             OR EXISTS (SELECT 1 FROM plg_omadia_agent_facilitator_proposals p WHERE p.facilitation_id = f.id AND p.status = 'open'))
+        AND (EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_acks k WHERE k.facilitation_id = f.id AND k.status = 'pending' AND k.principal = $4)
+             OR EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_proposals p WHERE p.facilitation_id = f.id AND p.status = 'open'))
       LIMIT 1`,
     [w.f.id, w.f.channelType, w.f.conversationId, principal],
   );
@@ -265,7 +265,7 @@ const lateAcceptance: InboundHandler = async ({ w, record, author, command }) =>
   if (!reaction && !(record.kind === 'created' && isYes(command))) return undefined;
   const late = await w.tx.query<{ ack_id: string; item_id: string; prompt: string | null; answered: boolean }>(
     `SELECT k.id AS ack_id, a.id AS item_id, k.prompt_message_id AS prompt, coalesce((k.detail->>'lateAnswered')::boolean, false) AS answered
-       FROM plg_omadia_agent_facilitator_acks k JOIN plg_omadia_agent_facilitator_action_items a ON a.id = k.ref_id
+       FROM plg_idaria_agent_facilitator_acks k JOIN plg_idaria_agent_facilitator_action_items a ON a.id = k.ref_id
       WHERE k.facilitation_id = $1 AND k.kind = 'action_item' AND k.status = 'cancelled' AND k.principal = $2 AND a.status = 'proposed'
       ORDER BY a.number`,
     [w.f.id, author.principalId],
@@ -280,8 +280,8 @@ const lateAcceptance: InboundHandler = async ({ w, record, author, command }) =>
   const hit = freeStanding ? late.rows[0] : bound[0];
   if (!hit) return undefined;
   if (hit.answered) return { outcome: 'late_acceptance_repeated' };
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_acks SET detail = detail || '{"lateAnswered": true}'::jsonb WHERE id = $1`, [hit.ack_id]);
-  const item = await one<ActionItem>(w.tx, 'SELECT * FROM plg_omadia_agent_facilitator_action_items WHERE id = $1', [hit.item_id]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_acks SET detail = detail || '{"lateAnswered": true}'::jsonb WHERE id = $1`, [hit.ack_id]);
+  const item = await one<ActionItem>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_action_items WHERE id = $1', [hit.item_id]);
   if (!item) return undefined;
   await w.event('late_acceptance', author.principalId, { number: item.number, messageId: record.messageId });
   w.post({ purpose: 'late_acceptance', key: hit.ack_id, to: 'group', deliveryClass: 'droppable', versionBound: false, text: texts(w.f.language).lateAcceptance(author.displayName, item.number, item.description) });
@@ -296,10 +296,10 @@ export function installActionItems(): void {
   // The owner says yes or no in their own message.
   ackResolvers['action_item'] = async (w, ack, author, record, confirmed) => {
     const t = texts(w.f.language);
-    await update(w.tx, 'plg_omadia_agent_facilitator_acks', { id: ack.id }, { status: confirmed ? 'confirmed' : 'declined', resolvedAt: w.now, resolvedByMessageId: record.messageId });
-    const item = await one<ActionItem>(w.tx, 'SELECT * FROM plg_omadia_agent_facilitator_action_items WHERE id = $1', [ack.refId]);
+    await update(w.tx, 'plg_idaria_agent_facilitator_acks', { id: ack.id }, { status: confirmed ? 'confirmed' : 'declined', resolvedAt: w.now, resolvedByMessageId: record.messageId });
+    const item = await one<ActionItem>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_action_items WHERE id = $1', [ack.refId]);
     if (!item || item.status !== 'proposed') return;
-    await update(w.tx, 'plg_omadia_agent_facilitator_action_items', { id: item.id }, confirmed ? { status: 'confirmed', ownerConfirmed: true, confirmedAt: w.now } : { status: 'declined' });
+    await update(w.tx, 'plg_idaria_agent_facilitator_action_items', { id: item.id }, confirmed ? { status: 'confirmed', ownerConfirmed: true, confirmedAt: w.now } : { status: 'declined' });
     w.bump();
     await w.event(confirmed ? 'action_item_confirmed' : 'action_item_declined', author.principalId, { number: item.number, messageId: record.messageId });
     w.post({
@@ -317,12 +317,12 @@ export function installActionItems(): void {
   // reached) the reminder is said in the group instead: once, not both.
   registerJobHandler('action_reminder', async (w, job) => {
     if (w.f.followupState !== 'active') return;
-    const item = await one<ActionItem>(w.tx, 'SELECT * FROM plg_omadia_agent_facilitator_action_items WHERE id = $1', [String(job.payload['itemId'])]);
+    const item = await one<ActionItem>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_action_items WHERE id = $1', [String(job.payload['itemId'])]);
     if (!item || item.status !== 'confirmed') return;
     const owner = await store.getParticipant(w.tx, w.f.id, item.ownerPrincipal);
     if (!owner) return;
     const t = texts(w.f.language);
-    await update(w.tx, 'plg_omadia_agent_facilitator_action_items', { id: item.id }, { remindersSent: item.remindersSent + 1 });
+    await update(w.tx, 'plg_idaria_agent_facilitator_action_items', { id: item.id }, { remindersSent: item.remindersSent + 1 });
     // The group's reminder names its item in its key, so that a reply to it
     // is bound to that item (remindedItemOf).
     const inGroup = { purpose: 'action_reminder', key: `${item.id}:${job.id}`, text: t.actionReminderGroup(owner.displayName, item.number, item.description, due(w, item)), mentions: [mention(owner)] };

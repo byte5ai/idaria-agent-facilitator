@@ -85,7 +85,7 @@ test('D37: an answer is that person\'s contribution: the status lists it, the tu
   await answer(conv, 'anna', '20');
   assert.match(await tool(conv, 'facilitation_questionnaire_answers'), /Anna: 20/);
   const mine = await h.db.pool.query<{ status: string }>(
-    `SELECT status FROM plg_omadia_agent_facilitator_contributions WHERE facilitation_id = $1 AND participant_principal = 'user:anna' ORDER BY recorded_at`,
+    `SELECT status FROM plg_idaria_agent_facilitator_contributions WHERE facilitation_id = $1 AND participant_principal = 'user:anna' ORDER BY recorded_at`,
     [(await h.facilitation(conv)).id],
   );
   assert.deepEqual(mine.rows.map((r) => r.status), ['superseded', 'valid']);
@@ -161,7 +161,7 @@ test('D38: closing the last step does not leave the facilitation open: the close
   const f = await h.facilitation(three);
   assert.equal(f.phase, 'concluding');
   assert.match(posts(three).at(-1) ?? '', /Bitte prüft diese Zusammenfassung\. Sie gilt als bestätigt, wenn 24 Stunden/);
-  const proposal = (await h.db.pool.query<{ kind: string }>(`SELECT kind FROM plg_omadia_agent_facilitator_proposals WHERE facilitation_id = $1 AND status = 'open'`, [f.id])).rows[0];
+  const proposal = (await h.db.pool.query<{ kind: string }>(`SELECT kind FROM plg_idaria_agent_facilitator_proposals WHERE facilitation_id = $1 AND status = 'open'`, [f.id])).rows[0];
   assert.equal(proposal?.kind, 'final_confirmation');
   // Everybody agreeing does not end the window early: consent may be withdrawn until then.
   await say(three, 'bert', 'einverstanden');

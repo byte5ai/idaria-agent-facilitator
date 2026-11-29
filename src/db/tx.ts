@@ -32,7 +32,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Db } from './pool.js';
 
-const LOCKS = 'plg_omadia_agent_facilitator_locks';
+const LOCKS = 'plg_idaria_agent_facilitator_locks';
 
 /** Bounds of the lock. Mutable so an operator-facing setting or a test can
  *  tighten them; the defaults sit well below four connections. */

@@ -30,7 +30,7 @@ after(async () => {
 });
 
 const valid = async (facilitationId: string): Promise<number> =>
-  (await h.db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_contributions WHERE facilitation_id = $1 AND status = 'valid'`, [facilitationId])).rows.length;
+  (await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_contributions WHERE facilitation_id = $1 AND status = 'valid'`, [facilitationId])).rows.length;
 
 test('a lost subscription is taken again on the next pass; the group is told once that it continues', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('or-restore', FOUR);
@@ -60,7 +60,7 @@ test('K6.4: turning the subscription back up to every message can be refused as 
   const f = await startActive(h, conv, VOTE);
   const told = (): number => h.kernel.groupPosts(conv).filter((p) => /continues/.test(p.text)).length;
   const refusals = async (): Promise<string[]> =>
-    (await h.db.pool.query<{ payload: { reason: string } }>(`SELECT payload FROM plg_omadia_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'subscription_refused'`, [f.id])).rows.map((r) => r.payload.reason);
+    (await h.db.pool.query<{ payload: { reason: string } }>(`SELECT payload FROM plg_idaria_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'subscription_refused'`, [f.id])).rows.map((r) => r.payload.reason);
   h.kernel.takeReservation(conv);
   h.kernel.subscribeRefusals.set('mira', { code: 'not_ready', message: 'the channel cannot deliver every message here' });
   try {
@@ -96,7 +96,7 @@ test('K6.4: a channel that stays not ready ends the facilitation with that reaso
     h.kernel.subscribeRefusals.delete('mira');
   }
   assert.equal((await h.facilitation(conv)).phase, 'aborted');
-  const events = await h.db.pool.query<{ payload: { subscription?: string } }>(`SELECT payload FROM plg_omadia_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'aborted'`, [f.id]);
+  const events = await h.db.pool.query<{ payload: { subscription?: string } }>(`SELECT payload FROM plg_idaria_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'aborted'`, [f.id]);
   assert.match(events.rows[0]?.payload.subscription ?? '', /^not_ready: /);
   assert.equal(h.kernel.groupPosts(conv).filter((p) => /ends without a result/.test(p.text)).length, 1, 'the group reads that it ended');
 });
@@ -126,14 +126,14 @@ test('when the kernel does not give the conversation back, the facilitation ends
     const ended = await h.facilitation(conv);
     assert.equal(ended.phase, 'aborted', 'never left active');
     const events = await h.db.pool.query<{ payload: { reason?: string; subscription?: string } }>(
-      `SELECT payload FROM plg_omadia_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'aborted'`,
+      `SELECT payload FROM plg_idaria_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'aborted'`,
       [f.id],
     );
     assert.match(events.rows[0]?.payload.subscription ?? '', /^ended: /);
     // Posting is authorized by the scope, not by the subscription: the group
     // reads why it ended.
     assert.equal(h.kernel.groupPosts(conv).filter((p) => /ends without a result/.test(p.text)).length, 1);
-    const pending = await h.db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND status IN ('pending', 'sending')`, [f.id]);
+    const pending = await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND status IN ('pending', 'sending')`, [f.id]);
     assert.equal(pending.rows.length, 0, 'nothing waits');
   }
 });
@@ -177,10 +177,10 @@ test("what a facilitation of an agent out of service still had to say is given u
   await operatorTerminate(h.engine.core, orphan.id, 'op@example.com', 'cleaning up');
   await h.settle();
   assert.equal(h.kernel.groupPosts(conv).filter((p) => /ends without a result/.test(p.text)).length, 0, 'it could not be posted');
-  const rows = await h.db.pool.query<{ status: string; attempts: number; last_error: string }>(`SELECT status, attempts, last_error FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'abort'`, [orphan.id]);
+  const rows = await h.db.pool.query<{ status: string; attempts: number; last_error: string }>(`SELECT status, attempts, last_error FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'abort'`, [orphan.id]);
   assert.deepEqual(rows.rows.map((r) => [r.status, r.attempts]), [['failed', 1]], 'not tried twenty times: the refusal does not pass on its own');
   assert.match(rows.rows[0]?.last_error ?? '', /^not_authorized:not_permitted: /);
-  const refused = await h.db.pool.query<{ payload: { code: string } }>(`SELECT payload FROM plg_omadia_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'execution_refused'`, [orphan.id]);
+  const refused = await h.db.pool.query<{ payload: { code: string } }>(`SELECT payload FROM plg_idaria_agent_facilitator_events WHERE facilitation_id = $1 AND kind = 'execution_refused'`, [orphan.id]);
   assert.ok(refused.rows.some((r) => r.payload.code === 'not_permitted'), 'the refusal is on record');
   const reportsThen = h.kernel.dms.filter((d) => /cleaning up/.test(d.text)).length;
 
@@ -193,7 +193,7 @@ test("what a facilitation of an agent out of service still had to say is given u
   await h.tick();
   assert.equal(h.kernel.groupPosts(conv).filter((p) => /ends without a result/.test(p.text)).length, 0, 'the stale abort report stays unsent');
   assert.equal(h.kernel.dms.filter((d) => /cleaning up/.test(d.text)).length, reportsThen, 'and nothing of it arrives privately later');
-  const waiting = await h.db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND status IN ('pending', 'sending')`, [orphan.id]);
+  const waiting = await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND status IN ('pending', 'sending')`, [orphan.id]);
   assert.equal(waiting.rows.length, 0);
 });
 
@@ -202,7 +202,7 @@ test('a provider that answers without a code or a message leaves a readable erro
   await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VOTE }, { conversation: conv });
   h.kernel.sendFaults.push({} as never);
   const opened = await h.tool('facilitation_open', {}, { conversation: conv });
-  const row = (await h.db.pool.query<{ last_error: string }>(`SELECT last_error FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'handshake'`, [(await h.facilitation(conv)).id])).rows[0];
+  const row = (await h.db.pool.query<{ last_error: string }>(`SELECT last_error FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'handshake'`, [(await h.facilitation(conv)).id])).rows[0];
   assert.doesNotMatch(row?.last_error ?? '', /undefined/);
   assert.match(row?.last_error ?? '', /^malformed_outcome: /);
   assert.doesNotMatch(opened, /undefined/);

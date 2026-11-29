@@ -23,7 +23,7 @@
 // The answer is given by the kernel, as an authorized private message drawn
 // from the scope named here.
 
-import type { PrivateMessageReply, PrivateMessageRequest } from '@omadia/plugin-api';
+import type { PrivateMessageReply, PrivateMessageRequest } from '@idaria/plugin-api';
 
 import * as store from '../db/store.js';
 import type { ActionItem, Facilitation, Participant } from '../model.js';
@@ -119,8 +119,8 @@ async function repliedTo(engine: EngineCore, taking: readonly Taking[], replyToM
   if (taking.length === 0) return undefined;
   const hit = await engine.db().query<{ facilitation_id: string; purpose: string; item_id: string | null; target_principal: string }>(
     `SELECT o.facilitation_id, o.purpose, o.target_principal, j.payload->>'itemId' AS item_id
-       FROM plg_omadia_agent_facilitator_outbox o
-       LEFT JOIN plg_omadia_agent_facilitator_jobs j
+       FROM plg_idaria_agent_facilitator_outbox o
+       LEFT JOIN plg_idaria_agent_facilitator_jobs j
          ON o.purpose = 'action_reminder_direct' AND j.facilitation_id = o.facilitation_id
         AND o.idempotency_key = o.facilitation_id::text || ':' || o.purpose || ':' || j.id::text
       WHERE o.channel_message_id = $1 AND o.target_kind = 'direct' AND o.facilitation_id = ANY($2::uuid[])
@@ -222,7 +222,7 @@ export async function answerPrivateMessage(engine: EngineCore, request: PrivateM
 
     // A direct reply to one of the facilitator's private messages is about
     // that facilitation, and a reply to a reminder about its action item.
-    // `replyToMessageId` since plugin-api 1.85.0 (omadia#2157); typed locally
+    // `replyToMessageId` since plugin-api 1.85.0 (idaria#2157); typed locally
     // so the plugin still builds against an older contract, which never sets it.
     const replyTo = (request as PrivateMessageRequest & { readonly replyToMessageId?: string }).replyToMessageId;
     const bound = replyTo ? await repliedTo(engine, taking, replyTo) : undefined;

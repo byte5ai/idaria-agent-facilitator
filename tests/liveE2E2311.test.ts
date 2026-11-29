@@ -73,7 +73,7 @@ test('K2: an unmentioned top-level ballot by option numbers is counted', { skip:
   await h.tool('facilitation_start', { goal: 'Pick a tool', method: 'ranked', options: ['Linear', 'GitHub Issues', 'Jira'], open: true }, { conversation: conv, caller: 'anna' });
   await say(conv, 'bert', '1, 3, 2');
   const f = await h.facilitation(conv);
-  const outcome = (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq DESC LIMIT 1', [f.id])).rows[0]?.outcome;
+  const outcome = (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq DESC LIMIT 1', [f.id])).rows[0]?.outcome;
   assert.equal(outcome, 'ballot');
 });
 

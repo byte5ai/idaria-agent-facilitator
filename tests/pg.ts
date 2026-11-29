@@ -31,7 +31,7 @@ const url = process.env['FACILITATOR_TEST_DATABASE_URL'];
 export const PG_SKIP: string | false = url ? false : 'needs Postgres (FACILITATOR_TEST_DATABASE_URL)';
 
 export const MIGRATIONS_DIR = join(process.cwd(), 'migrations');
-export const LEDGER = 'plg_omadia_agent_facilitator_migrations';
+export const LEDGER = 'plg_idaria_agent_facilitator_migrations';
 /** The kernel's default for the runtime pool of an archetype plugin. */
 export const KERNEL_RUNTIME_POOL_MAX = 4;
 

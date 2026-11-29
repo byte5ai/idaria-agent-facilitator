@@ -57,7 +57,7 @@ async function openAndReport(engine: FacilitationEngine, facilitationId: string)
   await openFacilitation(engine.core, facilitationId);
   const handshake = (
     await engine.core.db().query<{ status: string; last_error: string | null }>(
-      `SELECT status, last_error FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'handshake' ORDER BY seq DESC LIMIT 1`,
+      `SELECT status, last_error FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'handshake' ORDER BY seq DESC LIMIT 1`,
       [facilitationId],
     )
   ).rows[0];

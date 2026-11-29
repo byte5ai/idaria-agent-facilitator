@@ -36,7 +36,7 @@ async function say(conv: string, who: string, text: string, opts: { replyTo?: st
 const inHours = (hours: number): string => new Date(h.clock.now().getTime() + hours * HOUR_MS).toISOString();
 const statuses = async (facilitationId: string): Promise<string[]> => (await store.listActionItems(h.db.pool, facilitationId)).map((a) => a.status);
 const outcomes = async (facilitationId: string): Promise<string[]> =>
-  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY processed_at', [facilitationId])).rows.map((r) => r.outcome);
+  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY processed_at', [facilitationId])).rows.map((r) => r.outcome);
 
 /** A facilitation of `agent` that closed with action items of Anna in follow-up. */
 async function followUp(agent: string, conv: string, count: number) {

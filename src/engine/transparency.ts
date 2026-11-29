@@ -270,7 +270,7 @@ export async function closeOnRequest(w: Work, askedBy: string | undefined): Prom
   const asker = askedBy === undefined ? undefined : active.find((p) => p.principalId === askedBy);
   if (asker && active.length === 1 && everybodyKnown(w.f) && !(await blockingProposal(w)) && (await verifyElectorate(w)).verified && (await activeCount(w)) === 1) {
     await w.event('dod_met', asker.principalId, { by: 'the only participant' });
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_steps SET status = 'closed', closed_at = $2 WHERE facilitation_id = $1 AND status <> 'closed'`, [w.f.id, w.now]);
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET status = 'closed', closed_at = $2 WHERE facilitation_id = $1 AND status <> 'closed'`, [w.f.id, w.now]);
     w.bump();
     await conclude(w, { atDeadline: false });
     return 'concluded';
@@ -280,7 +280,7 @@ export async function closeOnRequest(w: Work, askedBy: string | undefined): Prom
   // standing objection at its end keeps it from being confirmed.
   if (await blockingProposal(w)) throw new Refusal('proposal_open', texts(w.f.language).proposalBusy());
   await w.event('close_requested', asker?.principalId ?? 'facilitator', {});
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_steps SET status = 'closed', closed_at = $2 WHERE facilitation_id = $1 AND status <> 'closed'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET status = 'closed', closed_at = $2 WHERE facilitation_id = $1 AND status <> 'closed'`, [w.f.id, w.now]);
   w.bump();
   await conclude(w, { atDeadline: false, confirm: true });
   return 'confirming';
@@ -300,7 +300,7 @@ export function installTransparency(): void {
   registerProposalKind('dod_met', {
     describe: (w, p) => texts(w.f.language).change.dod_met(p.summary),
     accept: async (w) => {
-      await w.tx.query(`UPDATE plg_omadia_agent_facilitator_steps SET status = 'closed', closed_at = $2 WHERE facilitation_id = $1 AND status <> 'closed'`, [w.f.id, w.now]);
+      await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET status = 'closed', closed_at = $2 WHERE facilitation_id = $1 AND status <> 'closed'`, [w.f.id, w.now]);
       await conclude(w, { atDeadline: false });
     },
   });

@@ -1,5 +1,5 @@
 {
-  "name": "@omadia/agent-facilitator",
+  "name": "@idaria/agent-facilitator",
   "version": "1.8.2",
   "license": "MIT",
   "private": true,
@@ -27,10 +27,10 @@
     "clean": "rm -rf dist out .test-build *.tsbuildinfo"
   },
   "peerDependencies": {
-    "@omadia/plugin-api": ">=1.82.0"
+    "@idaria/plugin-api": ">=1.82.0"
   },
   "devDependencies": {
-    "@omadia/plugin-api": "file:../odoo-bot/middleware/packages/plugin-api",
+    "@idaria/plugin-api": "file:../odoo-bot/middleware/packages/plugin-api",
     "@types/node": "^25.6.0",
     "@types/pg": "^8.11.0",
     "esbuild": "^0.24.0",
@@ -38,10 +38,10 @@
     "typescript": "^6.0.2",
     "zod": "^3.24.0"
   },
-  "description": "omadia Facilitator \u2014 the facilitation engine for native facilitators (#2043): data model, lifecycle, decision methods, scheduler and outbox as a plugin.",
-  "homepage": "https://github.com/byte5ai/omadia-agent-facilitator",
+  "description": "idaria Facilitator \u2014 the facilitation engine for native facilitators (#2043): data model, lifecycle, decision methods, scheduler and outbox as a plugin.",
+  "homepage": "https://github.com/byte5ai/idaria-agent-facilitator",
   "repository": {
     "type": "git",
-    "url": "https://github.com/byte5ai/omadia-agent-facilitator.git"
+    "url": "https://github.com/byte5ai/idaria-agent-facilitator.git"
   }
 }

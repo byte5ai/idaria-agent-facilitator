@@ -65,7 +65,7 @@ const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p
 const inHours = (hours: number): string => new Date(h.clock.now().getTime() + hours * HOUR_MS).toISOString();
 const statuses = async (facilitationId: string): Promise<string[]> => (await store.listActionItems(h.db.pool, facilitationId)).map((a) => a.status);
 const outcomes = async (facilitationId: string): Promise<string[]> =>
-  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_omadia_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [facilitationId])).rows.map((r) => r.outcome);
+  (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [facilitationId])).rows.map((r) => r.outcome);
 /** A real mention: the display name in the text, the kernel says "addressed". */
 async function teams(conv: string, who: string, text: string): Promise<'engine' | 'turn' | 'suppressed'> {
   const result = await h.kernel.mention(conv, who, text, { agent: 'mona', addressed: true });

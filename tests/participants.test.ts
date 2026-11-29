@@ -115,7 +115,7 @@ test('a facilitation that runs without a member list never closes on "everybody 
   await start(conv, { deadline: inHours(2) });
   const f = await h.facilitation(conv);
   // As 1.0.3 and older stored it.
-  await h.db.pool.query(`UPDATE plg_omadia_agent_facilitator_facilitations SET close_rule = 'all_contributed' WHERE id = $1`, [f.id]);
+  await h.db.pool.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET close_rule = 'all_contributed' WHERE id = $1`, [f.id]);
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'A');
   assert.equal((await h.facilitation(conv)).phase, 'active');

@@ -62,7 +62,7 @@ async function takeOver(engine: EngineCore, f: Facilitation): Promise<Facilitati
     engine.log(`facilitation ${f.id}: its subscription from before execution scopes could not be given back: ${err instanceof Error ? err.message : String(err)}`);
   }
   // The cursor named an event of the old subscription; the new one starts empty.
-  await engine.db().query(`UPDATE plg_omadia_agent_facilitator_facilitations SET inbound_cursor = NULL, settings = (settings - 'released') || '{"scoped": true}'::jsonb WHERE id = $1`, [f.id]);
+  await engine.db().query(`UPDATE plg_idaria_agent_facilitator_facilitations SET inbound_cursor = NULL, settings = (settings - 'released') || '{"scoped": true}'::jsonb WHERE id = $1`, [f.id]);
   engine.log(`facilitation ${f.id}: taken over under execution scopes (${key.kind})`);
   return (await store.getFacilitation(engine.db(), f.id)) ?? f;
 }

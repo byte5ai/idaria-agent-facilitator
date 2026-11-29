@@ -1,4 +1,4 @@
-// Acceptance suite: spec B §9, the closing limits (byte5ai/omadia#2068).
+// Acceptance suite: spec B §9, the closing limits (byte5ai/idaria#2068).
 //
 // Criteria 31 (second half), 32, 34 (the parts not in closing.test.ts), 42,
 // 43 and 59 (the failed-delivery and unknown-roster variants), end to end on
@@ -189,7 +189,7 @@ test('34. the closing scope stays valid while the window runs, also when every s
   await h.tick();
   const c = await resultClosing(conv);
   assert.deepEqual([c.deliveryStatus, c.part], ['delivered', 'confirmation'], 'delivered at once');
-  const pending = await h.db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND status IN ('pending', 'sending')`, [f.id]);
+  const pending = await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND status IN ('pending', 'sending')`, [f.id]);
   assert.equal(pending.rows.length, 0, 'nothing of it is waiting to be sent');
   for (let hour = 0; hour < 23; hour += 1) {
     h.clock.advance(HOUR_MS);
@@ -320,7 +320,7 @@ async function stopDuringSessionClosing(name: string, setup: Record<string, unkn
   await h.tick();
   await h.tick();
   const attempts = await h.db.pool.query<{ purpose: string; status: string }>(
-    `SELECT purpose, status FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND closing_id = $2 ORDER BY seq`,
+    `SELECT purpose, status FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND closing_id = $2 ORDER BY seq`,
     [f.id, before?.id],
   );
   return { home, f, gamma, closing: await sessionClosing(f.id, 'Gamma call'), sent: attempts.rows.filter((r) => r.purpose.startsWith('session_summary') && r.status === 'sent').length };

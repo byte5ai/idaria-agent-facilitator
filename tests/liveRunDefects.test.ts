@@ -1,5 +1,5 @@
 // Defects of the live run of criterion 18 in a real Teams meeting
-// (omadia-channel-teams#44, 2026-11-23):
+// (idaria-channel-teams#44, 2026-11-23):
 // - a proposal during a live session used the 30-minute window instead of
 //   the live window (spec 5.7: shorter for a live session, default 5 minutes);
 // - a proposal some people explicitly agreed to was announced as "nobody

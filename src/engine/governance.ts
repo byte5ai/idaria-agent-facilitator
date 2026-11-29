@@ -74,8 +74,8 @@ interface MetadataRow {
  *  still running. Plugin tables, outbox and the kernel's events go with it. */
 export const EFFECTIVE_DELETION_SQL = `CASE WHEN f.purge_after IS NULL THEN NULL ELSE greatest(
     f.purge_after,
-    (SELECT max(c.absolute_until) FROM plg_omadia_agent_facilitator_closings c WHERE c.facilitation_id = f.id AND c.ended_at IS NULL),
-    (SELECT max(s.deadline) FROM plg_omadia_agent_facilitator_scopes s WHERE s.facilitation_id = f.id AND s.state = 'open')) END`;
+    (SELECT max(c.absolute_until) FROM plg_idaria_agent_facilitator_closings c WHERE c.facilitation_id = f.id AND c.ended_at IS NULL),
+    (SELECT max(s.deadline) FROM plg_idaria_agent_facilitator_scopes s WHERE s.facilitation_id = f.id AND s.state = 'open')) END`;
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
@@ -83,7 +83,7 @@ const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 export async function listMetadata(q: Queryable, filter: { phase?: string; facilitator?: string; id?: string } = {}): Promise<FacilitationMetadata[]> {
   const facilitations = await rows<Facilitation>(
     q,
-    `SELECT * FROM plg_omadia_agent_facilitator_facilitations
+    `SELECT * FROM plg_idaria_agent_facilitator_facilitations
       WHERE ($1::text IS NULL OR phase = $1) AND ($2::text IS NULL OR facilitator_agent = $2) AND ($3::uuid IS NULL OR id = $3)
       ORDER BY created_at DESC LIMIT 500`,
     [filter.phase ?? null, filter.facilitator ?? null, filter.id ?? null],
@@ -92,14 +92,14 @@ export async function listMetadata(q: Queryable, filter: { phase?: string; facil
   const counts = await rows<MetadataRow>(
     q,
     `SELECT f.id,
-            (SELECT count(*) FROM plg_omadia_agent_facilitator_participants p WHERE p.facilitation_id = f.id) AS participants,
-            (SELECT count(*) FROM plg_omadia_agent_facilitator_participants p WHERE p.facilitation_id = f.id AND p.status = 'active') AS active_participants,
-            (SELECT count(*) FROM plg_omadia_agent_facilitator_contributions c WHERE c.facilitation_id = f.id AND c.status = 'valid') AS contributions,
-            (SELECT count(*) FROM plg_omadia_agent_facilitator_decisions d WHERE d.facilitation_id = f.id) AS decisions,
-            (SELECT count(*) FROM plg_omadia_agent_facilitator_action_items a WHERE a.facilitation_id = f.id AND a.status <> 'declined') AS action_items,
-            (SELECT count(*) FROM plg_omadia_agent_facilitator_steps s WHERE s.facilitation_id = f.id) AS steps,
+            (SELECT count(*) FROM plg_idaria_agent_facilitator_participants p WHERE p.facilitation_id = f.id) AS participants,
+            (SELECT count(*) FROM plg_idaria_agent_facilitator_participants p WHERE p.facilitation_id = f.id AND p.status = 'active') AS active_participants,
+            (SELECT count(*) FROM plg_idaria_agent_facilitator_contributions c WHERE c.facilitation_id = f.id AND c.status = 'valid') AS contributions,
+            (SELECT count(*) FROM plg_idaria_agent_facilitator_decisions d WHERE d.facilitation_id = f.id) AS decisions,
+            (SELECT count(*) FROM plg_idaria_agent_facilitator_action_items a WHERE a.facilitation_id = f.id AND a.status <> 'declined') AS action_items,
+            (SELECT count(*) FROM plg_idaria_agent_facilitator_steps s WHERE s.facilitation_id = f.id) AS steps,
             ${EFFECTIVE_DELETION_SQL} AS effective_deletion_at
-       FROM plg_omadia_agent_facilitator_facilitations f WHERE f.id = ANY($1::uuid[])`,
+       FROM plg_idaria_agent_facilitator_facilitations f WHERE f.id = ANY($1::uuid[])`,
     [`{${facilitations.map((f) => f.id).join(',')}}`],
   );
   const byId = new Map(counts.map((c) => [c.id, c]));
@@ -146,7 +146,7 @@ function requireReason(reason: string | undefined): string {
 }
 
 async function audit(engine: EngineCore, facilitationId: string, action: AccessAudit['action'], actor: string, reason: string): Promise<void> {
-  await insert<AccessAudit>(engine.db(), 'plg_omadia_agent_facilitator_access_audit', { facilitationId, action, actor, reason, occurredAt: engine.now() });
+  await insert<AccessAudit>(engine.db(), 'plg_idaria_agent_facilitator_access_audit', { facilitationId, action, actor, reason, occurredAt: engine.now() });
 }
 
 /** Contents and protocol for an operator: audited, with a stated reason, and
@@ -172,7 +172,7 @@ export async function operatorTerminate(engine: EngineCore, facilitationId: stri
 }
 
 export const listAudit = (q: Queryable, facilitationId: string): Promise<AccessAudit[]> =>
-  rows<AccessAudit>(q, 'SELECT * FROM plg_omadia_agent_facilitator_access_audit WHERE facilitation_id = $1 ORDER BY id', [facilitationId]);
+  rows<AccessAudit>(q, 'SELECT * FROM plg_idaria_agent_facilitator_access_audit WHERE facilitation_id = $1 ORDER BY id', [facilitationId]);
 
 // ── quotas ──────────────────────────────────────────────────────────────────
 
@@ -205,14 +205,14 @@ export async function purgeExpired(engine: EngineCore, opts: { maxBatches?: numb
   const purged: string[] = [];
   for (let batch = 0; batch < (opts.maxBatches ?? PURGE_MAX_BATCHES); batch += 1) {
     const deleted = await engine.db().query<{ id: string }>(
-      `DELETE FROM plg_omadia_agent_facilitator_facilitations
+      `DELETE FROM plg_idaria_agent_facilitator_facilitations
         WHERE id IN (
-          SELECT id FROM plg_omadia_agent_facilitator_facilitations
+          SELECT id FROM plg_idaria_agent_facilitator_facilitations
            WHERE purge_after IS NOT NULL AND purge_after <= $1 AND phase IN ('closed', 'aborted') AND followup_state <> 'active'
              -- Never while a closing or a scope still runs: its documents
              -- may still go out (spec 5.8, criterion 61).
-             AND NOT EXISTS (SELECT 1 FROM plg_omadia_agent_facilitator_closings c WHERE c.facilitation_id = plg_omadia_agent_facilitator_facilitations.id AND c.ended_at IS NULL)
-             AND NOT EXISTS (SELECT 1 FROM plg_omadia_agent_facilitator_scopes s WHERE s.facilitation_id = plg_omadia_agent_facilitator_facilitations.id AND s.state = 'open')
+             AND NOT EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_closings c WHERE c.facilitation_id = plg_idaria_agent_facilitator_facilitations.id AND c.ended_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_scopes s WHERE s.facilitation_id = plg_idaria_agent_facilitator_facilitations.id AND s.state = 'open')
            ORDER BY purge_after
            LIMIT ${String(PURGE_BATCH)}
            FOR UPDATE SKIP LOCKED
@@ -222,7 +222,7 @@ export async function purgeExpired(engine: EngineCore, opts: { maxBatches?: numb
     );
     purged.push(...deleted.rows.map((r) => r.id));
     // The scopes on record have no foreign key (0006); they go with their facilitation.
-    if (deleted.rows.length > 0) await engine.db().query('DELETE FROM plg_omadia_agent_facilitator_scopes WHERE facilitation_id = ANY($1::uuid[])', [`{${deleted.rows.map((r) => r.id).join(',')}}`]);
+    if (deleted.rows.length > 0) await engine.db().query('DELETE FROM plg_idaria_agent_facilitator_scopes WHERE facilitation_id = ANY($1::uuid[])', [`{${deleted.rows.map((r) => r.id).join(',')}}`]);
     if (deleted.rows.length < PURGE_BATCH) break;
   }
   for (const id of purged) engine.log(`facilitation ${id}: records deleted after the retention period`);

@@ -1,4 +1,4 @@
-// The field scenario without Teams (byte5ai/omadia#2066, review change
+// The field scenario without Teams (byte5ai/idaria#2066, review change
 // 2026-11-18; spec 2043 §6.4): on an instance with no Teams configuration, a
 // facilitator with its own identity on Slack, Discord or Telegram runs the
 // field scenario there. Readiness is per channel identity: a Teams identity
@@ -56,7 +56,7 @@ for (const channel of ['slack', 'discord', 'telegram'] as const) {
       const answer = await h.tool('facilitation_start', { goal: 'Pick a venue', ...VENUES, open: true }, { conversation: conv });
       assert.match(answer, /no_identity|identity of its own|own identity|bot of its own/i);
       assert.equal(h.kernel.groupPosts(conv).length, 0, 'it never speaks through another bot');
-      const started = await h.db.pool.query('SELECT 1 FROM plg_omadia_agent_facilitator_facilitations WHERE conversation_id = $1', [conv]);
+      const started = await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv]);
       assert.equal(started.rowCount, 0);
     } finally {
       await h.close();

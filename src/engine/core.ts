@@ -393,7 +393,7 @@ export class EngineCore {
     const versionBound = m.versionBound ?? m.deliveryClass === 'droppable';
     await insertIfAbsent<OutboxRow>(
       tx,
-      'plg_omadia_agent_facilitator_outbox',
+      'plg_idaria_agent_facilitator_outbox',
       {
         facilitationId,
         idempotencyKey: `${facilitationId}:${m.purpose}:${m.key ?? randomUUID()}`,

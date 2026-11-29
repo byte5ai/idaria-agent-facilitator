@@ -78,7 +78,7 @@ test('criteria 3 and 38: a session ends with its frozen summary as its own closi
   assert.equal(delivered.length, 1);
   assert.equal(delivered[0]?.text, `${closing?.document ?? ''}\n\nPlease confirm this summary: reply "agreed", or "objection: <reason>" to this message. Without an objection it counts as confirmed on ${delivered[0]?.text.match(/confirmed on (.*)\.$/)?.[1] ?? ''}.`);
   const outbox = await h.db.pool.query<{ closing_id: string; document_version: number; required_state_version: number | null }>(
-    `SELECT closing_id, document_version, required_state_version FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'session_summary'`,
+    `SELECT closing_id, document_version, required_state_version FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'session_summary'`,
     [f.id],
   );
   assert.deepEqual(outbox.rows.map((r) => [r.closing_id, r.document_version, r.required_state_version]), [[closing?.id, 1, null]]);
@@ -185,13 +185,13 @@ test('criterion 59: at the deadline the last session closes and the evaluation w
     // Both jobs are due at the same moment; the scheduler takes them by their
     // sequence. Put the session's end in front of the deadline, or behind it.
     const seqs = await h.db.pool.query<{ kind: string; seq: string }>(
-      `SELECT kind, seq FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind IN ('deadline', 'session_end')`,
+      `SELECT kind, seq FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind IN ('deadline', 'session_end')`,
       [f.id],
     );
     const seqOf = (kind: string): number => Number(seqs.rows.find((r) => r.kind === kind)?.seq);
     const [first, second] = order === 'deadline first' ? ['deadline', 'session_end'] : ['session_end', 'deadline'];
-    await h.db.pool.query(`UPDATE plg_omadia_agent_facilitator_jobs SET seq = $3 WHERE facilitation_id = $1 AND kind = $2 AND status = 'pending'`, [f.id, first, Math.min(seqOf('deadline'), seqOf('session_end'))]);
-    await h.db.pool.query(`UPDATE plg_omadia_agent_facilitator_jobs SET seq = $3 WHERE facilitation_id = $1 AND kind = $2 AND status = 'pending'`, [f.id, second, Math.max(seqOf('deadline'), seqOf('session_end'))]);
+    await h.db.pool.query(`UPDATE plg_idaria_agent_facilitator_jobs SET seq = $3 WHERE facilitation_id = $1 AND kind = $2 AND status = 'pending'`, [f.id, first, Math.min(seqOf('deadline'), seqOf('session_end'))]);
+    await h.db.pool.query(`UPDATE plg_idaria_agent_facilitator_jobs SET seq = $3 WHERE facilitation_id = $1 AND kind = $2 AND status = 'pending'`, [f.id, second, Math.max(seqOf('deadline'), seqOf('session_end'))]);
     // The deadline: the session closes, its summary needs confirmation, the evaluation waits.
     h.clock.advance(120 * MINUTE_MS);
     await h.tick();

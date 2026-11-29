@@ -3,7 +3,7 @@
 // queue of facilitator turns.
 
 import { installRepeats } from './repeats.js';
-import type { ConversationMessageRecord, SessionCapabilitySnapshot, SessionEventRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord, SessionCapabilitySnapshot, SessionEventRecord } from '@idaria/plugin-api';
 
 import * as store from '../db/store.js';
 import type { ConversationMembershipEvent } from '../kernel.js';
@@ -122,7 +122,7 @@ export class FacilitationEngine {
     this.attachMembership();
     // What a previous process left undelivered is settled first.
     const waiting = await this.core.db().query<{ facilitation_id: string }>(
-      `SELECT DISTINCT facilitation_id FROM plg_omadia_agent_facilitator_outbox WHERE status IN ('pending', 'sending')`,
+      `SELECT DISTINCT facilitation_id FROM plg_idaria_agent_facilitator_outbox WHERE status IN ('pending', 'sending')`,
     );
     for (const row of waiting.rows) await this.core.flush(row.facilitation_id);
     await this.catchUp();
@@ -353,7 +353,7 @@ export class FacilitationEngine {
    *  delivery is taken note of on the next pass (the consent window opens). */
   private async deliveredSessionSummaries(): Promise<void> {
     const pending = await this.core.db().query<{ facilitation_id: string }>(
-      `SELECT DISTINCT facilitation_id FROM plg_omadia_agent_facilitator_closings WHERE kind = 'session' AND ended_at IS NULL AND delivery_status = 'pending' LIMIT 50`,
+      `SELECT DISTINCT facilitation_id FROM plg_idaria_agent_facilitator_closings WHERE kind = 'session' AND ended_at IS NULL AND delivery_status = 'pending' LIMIT 50`,
     );
     for (const row of pending.rows) {
       try {
@@ -371,8 +371,8 @@ export class FacilitationEngine {
     // Every facilitation with a closing that has not ended: its parts have
     // limits that pass without any delivery (spec 5.2).
     const concluding = await this.core.db().query<{ id: string }>(
-      `SELECT f.id FROM plg_omadia_agent_facilitator_facilitations f
-        WHERE f.phase = 'concluding' OR EXISTS (SELECT 1 FROM plg_omadia_agent_facilitator_closings c WHERE c.facilitation_id = f.id AND c.ended_at IS NULL)
+      `SELECT f.id FROM plg_idaria_agent_facilitator_facilitations f
+        WHERE f.phase = 'concluding' OR EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_closings c WHERE c.facilitation_id = f.id AND c.ended_at IS NULL)
         ORDER BY f.concluded_at NULLS LAST LIMIT 50`,
     );
     for (const row of concluding.rows) {

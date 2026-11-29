@@ -13,7 +13,7 @@
  *
  * Reference syntax inside a row: `file.test.ts` › "title fragment". Several
  * fragments may follow one file: `file.test.ts` › "one"; "two". References to
- * other repositories (`omadia:...`, `teams:...`) are documentation and not
+ * other repositories (`idaria:...`, `teams:...`) are documentation and not
  * checked here; their repositories run them in their own CI.
  */
 

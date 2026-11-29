@@ -1,6 +1,6 @@
 // The closing procedure (spec 5.2, #2064, #2078, #2063 criterion 38).
 //
-// Every closing event is one row of `plg_omadia_agent_facilitator_closings`
+// Every closing event is one row of `plg_idaria_agent_facilitator_closings`
 // (resultStatus.ts) with its frozen closing document. Its parts run in
 // order, each with its own limit counted from the part's start, all inside
 // the absolute limit of 30 days from the event:
@@ -79,7 +79,7 @@ function postDocument(w: Work, c: Closing): void {
  *  part 1; F1 opens and ends them). */
 export async function sessionClosingsPending(q: Queryable, facilitationId: string): Promise<boolean> {
   const open = await q.query(
-    `SELECT 1 FROM plg_omadia_agent_facilitator_closings
+    `SELECT 1 FROM plg_idaria_agent_facilitator_closings
       WHERE facilitation_id = $1 AND kind = 'session' AND requires_confirmation AND ended_at IS NULL LIMIT 1`,
     [facilitationId],
   );
@@ -97,10 +97,10 @@ export async function openResultClosing(w: Work, input: { document: string; requ
 }
 
 export const resultClosingOf = (q: Queryable, facilitationId: string): Promise<Closing | undefined> =>
-  one<Closing>(q, `SELECT * FROM plg_omadia_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'result'`, [facilitationId]);
+  one<Closing>(q, `SELECT * FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'result'`, [facilitationId]);
 
 const confirmationOf = (q: Queryable, closing: Closing): Promise<Proposal | undefined> =>
-  one<Proposal>(q, `SELECT * FROM plg_omadia_agent_facilitator_proposals WHERE facilitation_id = $1 AND kind = $2 AND payload->>'closingId' = $3 ORDER BY opened_at DESC LIMIT 1`, [
+  one<Proposal>(q, `SELECT * FROM plg_idaria_agent_facilitator_proposals WHERE facilitation_id = $1 AND kind = $2 AND payload->>'closingId' = $3 ORDER BY opened_at DESC LIMIT 1`, [
     closing.facilitationId,
     FINAL_CONFIRMATION,
     closing.id,
@@ -137,7 +137,7 @@ async function delivered(w: Work, c: Closing, row: OutboxRow): Promise<void> {
   const windowEndsAt = new Date(Math.min(at.getTime() + confirmationWindowMs(w.config.finalConfirmWindowHours), c.absoluteUntil.getTime()));
   const verifyUntil = new Date(Math.min(windowEndsAt.getTime() + CLOSING_LIMITS.verifyMaxMs, c.absoluteUntil.getTime()));
   await patchClosing(w.tx, c.id, { part: 'confirmation', partStartedAt: w.now, windowEndsAt, verifyUntil });
-  await insert<Proposal>(w.tx, 'plg_omadia_agent_facilitator_proposals', {
+  await insert<Proposal>(w.tx, 'plg_idaria_agent_facilitator_proposals', {
     facilitationId: w.f.id,
     kind: FINAL_CONFIRMATION,
     summary: c.document,
@@ -183,7 +183,7 @@ async function decideConfirmation(w: Work, c: Closing, final = false): Promise<v
     return;
   } else mark = { status: 'not_confirmed', reason: 'electorate_unverified' };
   if (proposal) {
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_proposals SET status = $2, decided_at = $3, objections = $4::jsonb WHERE id = $1`, [
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_proposals SET status = $2, decided_at = $3, objections = $4::jsonb WHERE id = $1`, [
       proposal.id,
       mark.status === 'confirmed' ? 'accepted' : 'rejected',
       w.now,
@@ -200,16 +200,16 @@ async function decideConfirmation(w: Work, c: Closing, final = false): Promise<v
     text: t.closing.statusPost(resultStatusWords(w.f.language, mark), standing.map((o) => `${name(o.principal)}: ${o.reason}`)),
     closing: { id: c.id, version: c.documentVersion },
   });
-  const current = (await one<Closing>(w.tx, 'SELECT * FROM plg_omadia_agent_facilitator_closings WHERE id = $1', [c.id])) ?? c;
+  const current = (await one<Closing>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_closings WHERE id = $1', [c.id])) ?? c;
   await finalize(w, current, mark);
 }
 
 /** Are the sends of a closing settled (nothing pending, no job waiting)? */
 async function dispatchSettled(q: Queryable, c: Closing): Promise<boolean> {
   const waiting = await q.query(
-    `SELECT 1 FROM plg_omadia_agent_facilitator_outbox WHERE closing_id = $1 AND status IN ('pending', 'sending')
+    `SELECT 1 FROM plg_idaria_agent_facilitator_outbox WHERE closing_id = $1 AND status IN ('pending', 'sending')
      UNION ALL
-     SELECT 1 FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $2 AND status = 'pending' AND kind = ANY($3::text[]) AND coalesce(payload->>'closingId', $1::text) = $1::text
+     SELECT 1 FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $2 AND status = 'pending' AND kind = ANY($3::text[]) AND coalesce(payload->>'closingId', $1::text) = $1::text
      LIMIT 1`,
     [c.id, c.facilitationId, `{protocol_mail}`],
   );
@@ -220,11 +220,11 @@ async function dispatchSettled(q: Queryable, c: Closing): Promise<boolean> {
  *  silently): its pending sends and its pending protocol mail. */
 export async function dropClosingSends(w: Work, c: Closing, reason: string): Promise<void> {
   const dropped = await w.tx.query<{ purpose: string; target_principal: string | null }>(
-    `UPDATE plg_omadia_agent_facilitator_outbox SET status = 'dropped', drop_reason = $2 WHERE closing_id = $1 AND status IN ('pending', 'sending') RETURNING purpose, target_principal`,
+    `UPDATE plg_idaria_agent_facilitator_outbox SET status = 'dropped', drop_reason = $2 WHERE closing_id = $1 AND status IN ('pending', 'sending') RETURNING purpose, target_principal`,
     [c.id, reason],
   );
   const mail = await w.tx.query(
-    `UPDATE plg_omadia_agent_facilitator_jobs SET status = 'cancelled', finished_at = $3 WHERE facilitation_id = $1 AND kind = 'protocol_mail' AND status = 'pending' AND payload->>'closingId' = $2 RETURNING id`,
+    `UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $3 WHERE facilitation_id = $1 AND kind = 'protocol_mail' AND status = 'pending' AND payload->>'closingId' = $2 RETURNING id`,
     [w.f.id, c.id, w.now],
   );
   for (const row of dropped.rows) await w.event('closing_send_dropped', 'engine', { closingId: c.id, purpose: row.purpose, to: row.target_principal ?? 'group', reason });
@@ -261,10 +261,10 @@ export async function advanceClosings(engine: EngineCore, client: Db, facilitati
     // A part that ends can let the next one end at once (a published result
     // with nothing to dispatch): a few steps per pass.
     for (let step = 0; step < 4; step += 1) {
-      const before = await one<Closing>(client, 'SELECT * FROM plg_omadia_agent_facilitator_closings WHERE id = $1', [c.id]);
+      const before = await one<Closing>(client, 'SELECT * FROM plg_idaria_agent_facilitator_closings WHERE id = $1', [c.id]);
       if (!before || before.endedAt !== null) break;
       await advanceOne(engine, client, facilitationId, before);
-      const after = await one<Closing>(client, 'SELECT * FROM plg_omadia_agent_facilitator_closings WHERE id = $1', [c.id]);
+      const after = await one<Closing>(client, 'SELECT * FROM plg_idaria_agent_facilitator_closings WHERE id = $1', [c.id]);
       if (!after || (after.part === before.part && after.endedAt === before.endedAt)) break;
     }
   }
@@ -274,7 +274,7 @@ async function advanceOne(engine: EngineCore, client: Db, facilitationId: string
   {
     await engine.workOn(client, facilitationId, async (w) => {
       const now = w.now.getTime();
-      const current = (await one<Closing>(w.tx, 'SELECT * FROM plg_omadia_agent_facilitator_closings WHERE id = $1 FOR UPDATE', [c.id])) ?? c;
+      const current = (await one<Closing>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_closings WHERE id = $1 FOR UPDATE', [c.id])) ?? c;
       if (current.endedAt !== null) return;
       if (current.part === 'waiting') {
         // Bounded: delivery and dispatch must still fit the absolute limit.
@@ -291,7 +291,7 @@ async function advanceOne(engine: EngineCore, client: Db, facilitationId: string
         // a session's summary (F1) under its own purpose.
         const sends = await rows<OutboxRow>(
           w.tx,
-          `SELECT * FROM plg_omadia_agent_facilitator_outbox WHERE closing_id = $1 AND purpose = ANY($2::text[]) AND document_version = $3 ORDER BY seq`,
+          `SELECT * FROM plg_idaria_agent_facilitator_outbox WHERE closing_id = $1 AND purpose = ANY($2::text[]) AND document_version = $3 ORDER BY seq`,
           [current.id, `{${DOCUMENT_PURPOSES[current.kind].join(',')}}`, current.documentVersion],
         );
         const sent = sends.find((r) => r.status === 'sent');
@@ -308,7 +308,7 @@ async function advanceOne(engine: EngineCore, client: Db, facilitationId: string
         // Decided by its window job; if that job is gone (given up, cancelled),
         // the window's end is decided here, so nothing waits forever.
         if (current.windowEndsAt === null || now < current.windowEndsAt.getTime()) return;
-        const due = await w.tx.query(`SELECT 1 FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'closing_window' AND status = 'pending' LIMIT 1`, [w.f.id]);
+        const due = await w.tx.query(`SELECT 1 FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'closing_window' AND status = 'pending' LIMIT 1`, [w.f.id]);
         if (due.rows.length > 0 && now < current.absoluteUntil.getTime()) return;
         await w.event('closing_window_recovered', 'engine', { closingId: current.id });
         await decideConfirmation(w, current, now >= current.absoluteUntil.getTime());
@@ -336,14 +336,14 @@ async function adoptLegacyResult(engine: EngineCore, client: Db, facilitationId:
   if (!f || f.phase !== 'concluding' || (await resultClosingOf(client, facilitationId))) return;
   await engine.workOn(client, facilitationId, async (w) => {
     const closing = await legacyClosing(w);
-    const adopted = await w.tx.query(`SELECT 1 FROM plg_omadia_agent_facilitator_outbox WHERE closing_id = $1 LIMIT 1`, [closing.id]);
+    const adopted = await w.tx.query(`SELECT 1 FROM plg_idaria_agent_facilitator_outbox WHERE closing_id = $1 LIMIT 1`, [closing.id]);
     if (adopted.rows.length === 0) postDocument(w, closing);
   });
 }
 
 async function legacyClosing(w: Work): Promise<Closing> {
   const closing = await openClosing(w.tx, { facilitationId: w.f.id, kind: 'result', document: String(w.f.result?.['text'] ?? ''), requiresConfirmation: false, now: w.f.concludedAt ?? w.now });
-  const adopted = await w.tx.query(`UPDATE plg_omadia_agent_facilitator_outbox SET closing_id = $2, document_version = 1 WHERE facilitation_id = $1 AND purpose = $3 AND closing_id IS NULL`, [w.f.id, closing.id, RESULT_PURPOSE]);
+  const adopted = await w.tx.query(`UPDATE plg_idaria_agent_facilitator_outbox SET closing_id = $2, document_version = 1 WHERE facilitation_id = $1 AND purpose = $3 AND closing_id IS NULL`, [w.f.id, closing.id, RESULT_PURPOSE]);
   await w.event('closing_adopted', 'engine', { closingId: closing.id, rows: adopted.rowCount ?? 0 });
   return closing;
 }
@@ -360,8 +360,8 @@ export async function stopResultClosing(w: Work, actor: string): Promise<Closing
   const c = (await resultClosingOf(w.tx, w.f.id)) ?? (await legacyClosing(w));
   if (c.resultStatus !== null) return c;
   const mark = stoppedMark(c.requiresConfirmation);
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_proposals SET status = 'withdrawn', decided_at = $2 WHERE facilitation_id = $1 AND status = 'open'`, [w.f.id, w.now]);
-  await w.tx.query(`UPDATE plg_omadia_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'closing_window'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_proposals SET status = 'withdrawn', decided_at = $2 WHERE facilitation_id = $1 AND status = 'open'`, [w.f.id, w.now]);
+  await w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'closing_window'`, [w.f.id, w.now]);
   // The version that asked for consent is not sent any more; the new one
   // carries the status instead of the request.
   await dropClosingSends(w, c, 'replaced: the facilitation was stopped');
@@ -387,7 +387,7 @@ export function installClosing(): void {
     windowOnly: true,
   });
   registerJobHandler('closing_window', async (w, job) => {
-    const c = await one<Closing>(w.tx, 'SELECT * FROM plg_omadia_agent_facilitator_closings WHERE id = $1', [String(job.payload['closingId'])]);
+    const c = await one<Closing>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_closings WHERE id = $1', [String(job.payload['closingId'])]);
     if (!c || c.part !== 'confirmation' || c.resultStatus !== null) return;
     await decideConfirmation(w, c);
   });

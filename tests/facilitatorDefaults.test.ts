@@ -1,4 +1,4 @@
-// Per-facilitator defaults (spec 2043 §5.6, §7; byte5ai/omadia#2066): the
+// Per-facilitator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066): the
 // operator sets default methods and the reminder policy on the facilitator's
 // page; the kernel hands them over with the facilitator's profile
 // (`AgentProfile.archetypeSettings`). They sit over the instance settings,
@@ -148,7 +148,7 @@ test("a deadline change derives the reminders from the facilitator's offsets aga
   const moved = await h.facilitation(conv);
   assert.equal(moved.deadline?.toISOString(), next);
   assert.deepEqual(moved.reminderPolicy.offsetsHours, [48, 6]);
-  const pending = (await rows<Job>(h.db.pool, `SELECT * FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'reminder' ORDER BY due_at`, [f.id])).map((j) => j.dueAt.toISOString());
+  const pending = (await rows<Job>(h.db.pool, `SELECT * FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'reminder' ORDER BY due_at`, [f.id])).map((j) => j.dueAt.toISOString());
   const at = (hours: number): string => new Date(Date.parse(next) - hours * HOUR_MS).toISOString();
   assert.deepEqual(pending, [at(48), at(6)]);
 });

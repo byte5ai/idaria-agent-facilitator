@@ -12,7 +12,7 @@
 // before the integration is called (the integration checks again), and every
 // use is written to the protocol.
 
-import type { ExecutionGrantKind, FacilitationFollowupService, FollowupGrant, FollowupRefusal } from '@omadia/plugin-api';
+import type { ExecutionGrantKind, FacilitationFollowupService, FollowupGrant, FollowupRefusal } from '@idaria/plugin-api';
 
 import { DAY_MS, HOUR_MS } from '../clock.js';
 import { principalKey } from '../kernel.js';
@@ -229,7 +229,7 @@ export async function scoped(engine: EngineCore, facilitationId: string) {
 }
 
 const setGrant = (w: Work, state: 'active' | 'revoked'): Promise<unknown> =>
-  w.tx.query(`UPDATE plg_omadia_agent_facilitator_facilitations SET settings = settings || jsonb_build_object('followupGrant', $2::text) WHERE id = $1`, [w.f.id, state]);
+  w.tx.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET settings = settings || jsonb_build_object('followupGrant', $2::text) WHERE id = $1`, [w.f.id, state]);
 
 const uniqueMail = (list: Array<string | null | undefined>): string[] => [...new Set(list.filter((a): a is string => typeof a === 'string' && a.includes('@')).map(lower))];
 
@@ -254,7 +254,7 @@ async function claimJob<T>(
   remember: (planned: T) => Record<string, unknown> = () => ({}),
 ): Promise<Claim<T>> {
   return engine.work(job.facilitationId, async (w) => {
-    const current = await one<Job>(w.tx, 'SELECT * FROM plg_omadia_agent_facilitator_jobs WHERE id = $1 FOR UPDATE', [job.id]);
+    const current = await one<Job>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_jobs WHERE id = $1 FOR UPDATE', [job.id]);
     if (!current || current.status !== 'pending' || current.leaseOwner !== engine.instanceId) return { state: 'skip' };
     if (current.payload['stage'] !== undefined) return { state: 'unknown' };
     const planned = await plan(w);
@@ -262,19 +262,19 @@ async function claimJob<T>(
       await finishJob(w, job, { outcome: 'nothing_to_do' });
       return { state: 'skip' };
     }
-    if (attemptedStage) await update(w.tx, 'plg_omadia_agent_facilitator_jobs', { id: job.id }, { payload: { ...current.payload, ...remember(planned), stage: attemptedStage } });
+    if (attemptedStage) await update(w.tx, 'plg_idaria_agent_facilitator_jobs', { id: job.id }, { payload: { ...current.payload, ...remember(planned), stage: attemptedStage } });
     return { state: 'go', plan: planned };
   });
 }
 
 const markStage = (engine: EngineCore, job: Job, stage: string): Promise<unknown> =>
-  engine.work(job.facilitationId, (w) => w.tx.query(`UPDATE plg_omadia_agent_facilitator_jobs SET payload = payload || jsonb_build_object('stage', $2::text) WHERE id = $1`, [job.id, stage]));
+  engine.work(job.facilitationId, (w) => w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET payload = payload || jsonb_build_object('stage', $2::text) WHERE id = $1`, [job.id, stage]));
 
 /** Store the result with the job and mark it done, in the unit of work that
  *  also tells the group. */
 async function finishJob(w: Work, job: Job, result: Record<string, unknown>): Promise<void> {
   await w.tx.query(
-    `UPDATE plg_omadia_agent_facilitator_jobs SET status = 'done', finished_at = $2, lease_owner = NULL, lease_until = NULL, payload = payload || jsonb_build_object('result', $3::jsonb) WHERE id = $1`,
+    `UPDATE plg_idaria_agent_facilitator_jobs SET status = 'done', finished_at = $2, lease_owner = NULL, lease_until = NULL, payload = payload || jsonb_build_object('result', $3::jsonb) WHERE id = $1`,
     [job.id, w.now, JSON.stringify(result)],
   );
 }
@@ -328,7 +328,7 @@ const protocolMail: ExternalJob = async (engine, job) => {
     if (mails.length === 0) {
       // Nobody to mail to is not silence: the group reads why, and has the
       // protocol where it is (once, if it is not there already).
-      const shown = await w.tx.query(`SELECT 1 FROM plg_omadia_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'protocol_in_group' LIMIT 1`, [w.f.id]);
+      const shown = await w.tx.query(`SELECT 1 FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'protocol_in_group' LIMIT 1`, [w.f.id]);
       say(w, 'protocol_mail_unavailable', t.protocolMailNoAddresses(shown.rows.length > 0 ? undefined : await buildProtocol(w.tx, w.f)));
       await w.event('protocol_mail_skipped', 'engine', { reason: 'no_addresses' });
       return undefined;
@@ -341,7 +341,7 @@ const protocolMail: ExternalJob = async (engine, job) => {
   if (claim.state === 'unknown') {
     // What was planned, with the outcome of each mail that had one before
     // the process ended; the rest is unknown. Never sent again.
-    const current = await one<Job>(engine.db(), 'SELECT * FROM plg_omadia_agent_facilitator_jobs WHERE id = $1', [job.id]);
+    const current = await one<Job>(engine.db(), 'SELECT * FROM plg_idaria_agent_facilitator_jobs WHERE id = $1', [job.id]);
     const planned = Array.isArray(current?.payload['planned']) ? (current.payload['planned'] as Planned[]) : [];
     const known = (current?.payload['outcomes'] ?? {}) as Record<string, string>;
     for (const [i, mail] of planned.entries()) outcomes.push({ mail, outcome: known[String(i)] === 'sent' ? { ok: true, value: { outcome: 'sent' } } : { ok: false, code: 'unknown_outcome' } });
@@ -354,7 +354,7 @@ const protocolMail: ExternalJob = async (engine, job) => {
       const outcome = await api.sendMail(mail.recipients, mail.subject, mail.body);
       outcomes.push({ mail, outcome });
       // Each mail's outcome is kept as it comes.
-      await engine.db().query(`UPDATE plg_omadia_agent_facilitator_jobs SET payload = jsonb_set(payload, '{outcomes}', coalesce(payload->'outcomes', '{}'::jsonb) || jsonb_build_object($2::text, $3::text)) WHERE id = $1`, [
+      await engine.db().query(`UPDATE plg_idaria_agent_facilitator_jobs SET payload = jsonb_set(payload, '{outcomes}', coalesce(payload->'outcomes', '{}'::jsonb) || jsonb_build_object($2::text, $3::text)) WHERE id = $1`, [
         job.id,
         String(i),
         outcome.ok ? 'sent' : outcome.code,
@@ -543,7 +543,7 @@ export async function proposeStakeholders(w: Work, inputs: readonly StakeholderI
   for (const input of inputs) {
     const known = knownParticipant(participants, input.displayName);
     stakeholders.push(
-      await insert<Stakeholder>(w.tx, 'plg_omadia_agent_facilitator_stakeholders', {
+      await insert<Stakeholder>(w.tx, 'plg_idaria_agent_facilitator_stakeholders', {
         facilitationId: w.f.id,
         principal: known?.principalId ?? null,
         address: input.address ? lower(input.address) : (known?.email ?? null),
@@ -687,13 +687,13 @@ export function installCapabilities(): void {
     describe: (_w, p) => p.summary,
     accept: async (w, p) => {
       for (const stakeholderId of proposedStakeholderIds(p.payload)) {
-        await update(w.tx, 'plg_omadia_agent_facilitator_stakeholders', { id: stakeholderId }, { confirmed: true, confirmedAt: w.now });
+        await update(w.tx, 'plg_idaria_agent_facilitator_stakeholders', { id: stakeholderId }, { confirmed: true, confirmedAt: w.now });
         await w.event('stakeholder_confirmed', 'group', { stakeholderId });
       }
     },
     // Somebody the group did not confirm is not a stakeholder.
     reject: async (w, p) => {
-      await w.tx.query('DELETE FROM plg_omadia_agent_facilitator_stakeholders WHERE id = ANY($1::uuid[]) AND confirmed = false', [proposedStakeholderIds(p.payload)]);
+      await w.tx.query('DELETE FROM plg_idaria_agent_facilitator_stakeholders WHERE id = ANY($1::uuid[]) AND confirmed = false', [proposedStakeholderIds(p.payload)]);
     },
     // A step close, the binding close or a media consent never waits for it:
     // it is set aside (its people stay pending) and asked again afterwards.
@@ -705,7 +705,7 @@ export function installCapabilities(): void {
   registerJobHandler('stakeholder_proposal', async (w, job) => {
     if (w.f.phase !== 'active' || (await proposePendingStakeholders(w)) || !(await hasPendingStakeholders(w))) return;
     // Another proposal is open: ask again later, once (one waiting job is enough).
-    const waiting = await w.tx.query(`SELECT 1 FROM plg_omadia_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'stakeholder_proposal' AND status = 'pending' AND id <> $2`, [w.f.id, job.id]);
+    const waiting = await w.tx.query(`SELECT 1 FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'stakeholder_proposal' AND status = 'pending' AND id <> $2`, [w.f.id, job.id]);
     if (waiting.rows.length === 0) await queueStakeholderProposal(w);
   });
   // Stakeholders named while it was being set up go to the group once it is

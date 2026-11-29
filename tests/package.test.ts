@@ -40,7 +40,7 @@ test('compat.core has the real floor: the package is not offered to a kernel tha
 });
 
 test('the peer requirement states the same floor as compat.core', () => {
-  assert.equal(pkg.peerDependencies['@omadia/plugin-api'], `>=${FLOOR}`);
+  assert.equal(pkg.peerDependencies['@idaria/plugin-api'], `>=${FLOOR}`);
 });
 
 test('the zip carries the manifest with that range and the version of package.json', () => {

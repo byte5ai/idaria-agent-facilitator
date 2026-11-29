@@ -7,7 +7,7 @@
 // Otherwise exactly one question is asked (by one process only, so the group
 // does not get it twice) and nothing changes until it is clear.
 
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 
 import { rows } from '../db/sql.js';
 import type { Facilitation, Participant } from '../model.js';
@@ -32,7 +32,7 @@ const pgArray = (values: readonly string[]): string => `{${values.join(',')}}`;
 async function candidates(w: Work, author: Participant, command: StateCommand): Promise<{ all: Facilitation[]; able: Facilitation[] }> {
   const all = await rows<Facilitation>(
     w.tx,
-    `SELECT * FROM plg_omadia_agent_facilitator_facilitations
+    `SELECT * FROM plg_idaria_agent_facilitator_facilitations
       WHERE facilitator_agent = $1 AND channel_type = $2 AND conversation_id = $3
         AND (phase = ANY($4::text[]) OR followup_state = 'active')
       ORDER BY created_at`,
@@ -42,7 +42,7 @@ async function candidates(w: Work, author: Participant, command: StateCommand): 
   if (command.kind === 'stop') return { all, able: all.filter((f) => f.phase === 'active' || f.phase === 'configuring' || f.phase === 'concluding' || (f.phase === 'closed' && f.followupState === 'active')) };
   const owning = await rows<{ facilitationId: string }>(
     w.tx,
-    `SELECT DISTINCT facilitation_id FROM plg_omadia_agent_facilitator_action_items
+    `SELECT DISTINCT facilitation_id FROM plg_idaria_agent_facilitator_action_items
       WHERE facilitation_id = ANY($1::uuid[]) AND owner_principal = $2 AND status = 'confirmed' AND ($3::int IS NULL OR number = $3)`,
     [pgArray(all.map((f) => f.id)), author.principalId, command.number ?? null],
   );
@@ -57,7 +57,7 @@ export async function correlate(w: Work, record: ConversationMessageRecord, auth
   if (record.replyToMessageId !== undefined) {
     const owner = await rows<{ facilitationId: string }>(
       w.tx,
-      `SELECT facilitation_id FROM plg_omadia_agent_facilitator_outbox WHERE channel_message_id = $1 AND facilitation_id = ANY($2::uuid[]) LIMIT 1`,
+      `SELECT facilitation_id FROM plg_idaria_agent_facilitator_outbox WHERE channel_message_id = $1 AND facilitation_id = ANY($2::uuid[]) LIMIT 1`,
       [record.replyToMessageId, pgArray(able.map((f) => f.id))],
     );
     const [hit] = owner;

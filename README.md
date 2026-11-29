@@ -1,8 +1,8 @@
-# omadia Facilitator (`@omadia/agent-facilitator`)
+# idaria Facilitator (`@idaria/agent-facilitator`)
 
 The archetype plugin for facilitators
-([byte5ai/omadia#2043](https://github.com/byte5ai/omadia/issues/2043),
-archetype plugins [#2088](https://github.com/byte5ai/omadia/issues/2088)).
+([byte5ai/idaria#2043](https://github.com/byte5ai/idaria/issues/2043),
+archetype plugins [#2088](https://github.com/byte5ai/idaria/issues/2088)).
 
 Since 1.2.0 the manifest is of kind `archetype`: its `archetype:` block is the
 descriptor of the archetype `facilitator` that the kernel enforces (what a
@@ -34,18 +34,18 @@ the model turn. Everything a facilitation is made of lives in this plugin:
 
 | What | Version |
 |---|---|
-| omadia kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and `@omadia/plugin-api` >= 1.69.0. The manifest says so (`compat.core: >=1.69.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
+| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and `@idaria/plugin-api` >= 1.69.0. The manifest says so (`compat.core: >=1.69.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
 | Model of the facilitator | Sonnet-class or stronger (see "Which model") |
-| Postgres | required. The plugin declares `permissions.sql`; an operator grants it. The kernel then creates the schema `plg_omadia_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
-| Channel | one that gives each facilitator its own identity and delivers every message of a moderated conversation. Teams: `@omadia/channel-teams` >= 0.39.0 (it delivers what is addressed to a facilitator during a follow-up, and private messages of participants) |
-| Follow-up (optional) | an integration that provides `facilitation.followup`. Microsoft 365: `@omadia/m365-connector` >= 0.9.0; from the version that verifies kernel grants it asks the kernel before every mail and calendar operation |
+| Postgres | required. The plugin declares `permissions.sql`; an operator grants it. The kernel then creates the schema `plg_idaria_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
+| Channel | one that gives each facilitator its own identity and delivers every message of a moderated conversation. Teams: `@idaria/channel-teams` >= 0.39.0 (it delivers what is addressed to a facilitator during a follow-up, and private messages of participants) |
+| Follow-up (optional) | an integration that provides `facilitation.followup`. Microsoft 365: `@idaria/m365-connector` >= 0.9.0; from the version that verifies kernel grants it asks the kernel before every mail and calendar operation |
 
 ## Set-up
 
 1. Install the plugin and **grant its SQL permission**. It owns the tables
-   `plg_omadia_agent_facilitator_*` (the kernel-reserved namespace of this
+   `plg_idaria_agent_facilitator_*` (the kernel-reserved namespace of this
    plugin) and records its migrations in
-   `plg_omadia_agent_facilitator_migrations`. Without the grant the engine
+   `plg_idaria_agent_facilitator_migrations`. Without the grant the engine
    activates, reports itself unavailable, and every facilitator says that
    facilitation is not available.
 2. Create a facilitator under "Facilitators" and give it its **own channel
@@ -199,7 +199,7 @@ operator-owned). It decides what the model sees of a tool's **answer**:
   tables and the chat as people wrote them. A privacy placeholder that was not
   restored is refused by the engine's text guard and never posted.
 - An organisation that forces `guarded` for every plugin
-  (`OMADIA_PRIVACY_FORCE_GUARDED`) cannot run facilitators reliably until the
+  (`IDARIA_PRIVACY_FORCE_GUARDED`) cannot run facilitators reliably until the
   kernel exempts the facilitation tools.
 
 ### Upgrading from 0.7.x
@@ -283,8 +283,8 @@ The budgets per scope are fixed in `src/engine/scopes.ts` (`SCOPE_BUDGETS`,
 
 ### Upgrading to 1.4.0
 
-- Needs a kernel with `@omadia/plugin-api` >= 1.69.0 and, for Teams,
-  `@omadia/channel-teams` >= 0.39.0.
+- Needs a kernel with `@idaria/plugin-api` >= 1.69.0 and, for Teams,
+  `@idaria/channel-teams` >= 0.39.0.
 - Migration `0006` adds the table of scopes and renames the session states to
   the names of the specification (`running` to `live`, `ended` to `closed`).
 - A facilitation that is running or in follow-up when 1.4.0 activates is
@@ -301,8 +301,8 @@ the kernel's pool. From 1.3.0 the plugin has its own schema.
 
 - The kernel decides from the manifest: an archetype plugin that does not
   require `graphPool` gets its own database. At the first activation of 1.3.0
-  it moves the `plg_omadia_agent_facilitator_*` tables (the migration ledger
-  included) out of `public` into the schema `plg_omadia_agent_facilitator`.
+  it moves the `plg_idaria_agent_facilitator_*` tables (the migration ledger
+  included) out of `public` into the schema `plg_idaria_agent_facilitator`.
   Functions, types, sequences and views under the same prefix move with
   them. Rows are not touched.
 - Migration `0005` is the safety net for the trigger function of the event
@@ -311,14 +311,14 @@ the kernel's pool. From 1.3.0 the plugin has its own schema.
 - **There is no way back.** 1.2.0 and earlier look for the tables in `public`
   and would create empty ones there. Do not install an older version after
   1.3.0 was active.
-- Needs a kernel with `@omadia/plugin-api` >= 1.62.0.
+- Needs a kernel with `@idaria/plugin-api` >= 1.62.0.
 
 ## Upgrading from 0.7.x
 
 1.0.0 is a cut-over, not an upgrade in place. There is nothing to migrate.
 
 - The plugin is now an `extension` that provides `facilitationEngine@1`. The
-  ephemeral Conductor run, its state blob, the auto-provisioned "omadia
+  ephemeral Conductor run, its state blob, the auto-provisioned "idaria
   Facilitator" agent and the scoped roles are gone.
 - The old tools (`facilitation_progress`, `facilitation_nudge`,
   `facilitation_contribution`, `facilitation_update`, and the `query_facilitation`
@@ -338,11 +338,11 @@ the kernel's pool. From 1.3.0 the plugin has its own schema.
 ## Development
 
 ```sh
-npm install        # links @omadia/plugin-api from ../odoo-bot/middleware/packages/plugin-api
+npm install        # links @idaria/plugin-api from ../odoo-bot/middleware/packages/plugin-api
 npm run typecheck  # sources and tests
 npm run build
 npm test           # or: npm test -- scheduler
-npm run package    # out/omadia-agent-facilitator-<version>.zip
+npm run package    # out/idaria-agent-facilitator-<version>.zip
 ```
 
 `npm test` transpiles `tests/*.test.ts` with esbuild and runs them with

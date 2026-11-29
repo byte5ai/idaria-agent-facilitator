@@ -49,7 +49,7 @@ export async function recordRefusal(engine: EngineCore, facilitationId: string, 
     const said = w.f.settings.refusalsSaid ?? [];
     if (said.includes(key)) return;
     // Not a state change: nothing that was computed becomes stale by it.
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_facilitations SET settings = jsonb_set(settings, '{refusalsSaid}', coalesce(settings->'refusalsSaid', '[]'::jsonb) || to_jsonb($2::text)) WHERE id = $1`, [w.f.id, key]);
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET settings = jsonb_set(settings, '{refusalsSaid}', coalesce(settings->'refusalsSaid', '[]'::jsonb) || to_jsonb($2::text)) WHERE id = $1`, [w.f.id, key]);
     await w.event('execution_refused', 'kernel', { what: refusal.what, code: refusal.code, message: refusal.message, summary: refusalText(refusal.code, refusal.message) });
     engine.log(`facilitation ${w.f.id}: ${refusal.what} was refused by the execution authorization (${refusal.code}: ${refusal.message})`);
   };

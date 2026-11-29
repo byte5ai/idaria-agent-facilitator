@@ -19,7 +19,7 @@
 // "stop listening" ends it (sessions.ts). Raw audio is never stored; the
 // text of a segment is kept for its facilitation's retention.
 
-import type { ConversationMessageRecord } from '@omadia/plugin-api';
+import type { ConversationMessageRecord } from '@idaria/plugin-api';
 
 import { insertIfAbsent, one } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -34,7 +34,7 @@ import { recordBallot, roundOptions } from './decide.js';
 import type { InboundHandler } from './inbound.js';
 import { PRIORITY, registerInboundHandler } from './inbound.js';
 
-const SEGMENTS = 'plg_omadia_agent_facilitator_transcript_segments';
+const SEGMENTS = 'plg_idaria_agent_facilitator_transcript_segments';
 
 /** What a spoken text is in the open step: a ballot where a vote is open and
  *  the text reads as one in the announced format, a position otherwise. */
@@ -63,14 +63,14 @@ const hears = (session: Session | undefined): boolean => {
  *  contribution and the question to its author. */
 async function retireEarlier(w: Work, segmentId: string, revision: number): Promise<void> {
   const earlier = await w.tx.query<{ id: string }>(
-    `SELECT id FROM plg_omadia_agent_facilitator_contributions
+    `SELECT id FROM plg_idaria_agent_facilitator_contributions
       WHERE facilitation_id = $1 AND source = 'speech' AND payload->>'segmentId' = $2 AND (payload->>'segmentRevision')::int < $3
         AND status IN ('unconfirmed', 'ambiguous')`,
     [w.f.id, segmentId, revision],
   );
   for (const row of earlier.rows) {
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_contributions SET status = 'superseded' WHERE id = $1`, [row.id]);
-    await w.tx.query(`UPDATE plg_omadia_agent_facilitator_acks SET status = 'cancelled', resolved_at = $2 WHERE ref_id = $1 AND status = 'pending'`, [row.id, w.now]);
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_contributions SET status = 'superseded' WHERE id = $1`, [row.id]);
+    await w.tx.query(`UPDATE plg_idaria_agent_facilitator_acks SET status = 'cancelled', resolved_at = $2 WHERE ref_id = $1 AND status = 'pending'`, [row.id, w.now]);
   }
 }
 
@@ -139,7 +139,7 @@ const segments: InboundHandler = async ({ w, record }) => {
     interpreted: true,
     recordedAt: w.now,
   });
-  const ack = await insertIfAbsent<Ack>(w.tx, 'plg_omadia_agent_facilitator_acks', { facilitationId: w.f.id, principal: speaker.principalId, kind: 'contribution', refId: contribution.id, detail: { summary: text, segmentId, segmentRevision: record.revision }, createdAt: w.now });
+  const ack = await insertIfAbsent<Ack>(w.tx, 'plg_idaria_agent_facilitator_acks', { facilitationId: w.f.id, principal: speaker.principalId, kind: 'contribution', refId: contribution.id, detail: { summary: text, segmentId, segmentRevision: record.revision }, createdAt: w.now });
   w.bump();
   await w.event('contribution_recorded', speaker.principalId, { contributionId: contribution.id, status: 'unconfirmed', source: 'speech', segmentId, revision: record.revision });
   w.post({
@@ -181,7 +181,7 @@ export async function adopt(w: Work, segment: TranscriptSegment, author: Partici
   }
   // Adopting the same revision twice creates nothing new.
   const twice = await w.tx.query(
-    `SELECT 1 FROM plg_omadia_agent_facilitator_contributions
+    `SELECT 1 FROM plg_idaria_agent_facilitator_contributions
       WHERE facilitation_id = $1 AND participant_principal = $2 AND payload->>'segmentId' = $3 AND (payload->>'segmentRevision')::int = $4
         AND (payload->>'adoptedFromTranscript')::boolean`,
     [w.f.id, author.principalId, segment.segmentId, segment.revision],
@@ -192,7 +192,7 @@ export async function adopt(w: Work, segment: TranscriptSegment, author: Partici
     // A vote: one effective ballot per person, as with any other input.
     const ballot = await recordBallot(w, { record: { ...record, text: segment.text }, author, step, ballot: reading.ballot as unknown as Ballot, interpreted: false, source: 'message' });
     await w.tx.query(
-      `UPDATE plg_omadia_agent_facilitator_contributions SET payload = payload || $2::jsonb WHERE id = $1`,
+      `UPDATE plg_idaria_agent_facilitator_contributions SET payload = payload || $2::jsonb WHERE id = $1`,
       [ballot.id, JSON.stringify({ segmentId: segment.segmentId, segmentRevision: segment.revision, adoptedFromTranscript: true })],
     );
     await w.event('contribution_adopted', author.principalId, { contributionId: ballot.id, segmentId: segment.segmentId, revision: segment.revision, eventId: record.eventId });

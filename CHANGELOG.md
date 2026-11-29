@@ -12,7 +12,7 @@ line before it.
   states the routing principal as the caller on Discord, Slack and Telegram
   (`user:discord-user:<id>`, `user:<e-mail>`). The initiator then counted as a second,
   nameless participant, "everyone voted" never closed a vote, and the private report was
-  refused. The caller is now keyed by `callerUserRef` (omadia ADR 0032).
+  refused. The caller is now keyed by `callerUserRef` (idaria ADR 0032).
 - **A ballot can name options by their number** ("2,1,3"), as the text form of a vote
   suggests. A label still wins over a position, and rank syntax ("1. C") keeps its meaning.
 - **A vote card that goes out as text** (`CardSupport.asText`) is explained as "reply in the
@@ -29,7 +29,7 @@ line before it.
 ## 1.8.0
 
 Defects of the live run of spec §9 criterion 18 in a real Teams meeting
-(byte5ai/omadia-channel-teams#44). Runs on kernels from plugin-api 1.82.0 (unchanged).
+(byte5ai/idaria-channel-teams#44). Runs on kernels from plugin-api 1.82.0 (unchanged).
 
 ### Fixed
 
@@ -50,7 +50,7 @@ Defects of the live run of spec §9 criterion 18 in a real Teams meeting
 
 ## 1.7.0
 
-### Compatibility (#2090, ADR-0030 in byte5ai/omadia)
+### Compatibility (#2090, ADR-0030 in byte5ai/idaria)
 
 - Runs on kernels from plugin-api 1.82.0 (unchanged). **Must be rolled out before a kernel
   with plugin-api 1.85.0**: that kernel refuses moderation under a `closing` scope and a
@@ -81,7 +81,7 @@ Defects of the live run of spec §9 criterion 18 in a real Teams meeting
   media consent is no longer refused while it is open. It is set aside, said so in the group,
   and put to the group again once nothing else is open.
 - **Approval polls allow several answers:** the poll of an approval vote carries
-  `multipleAnswers: true` (plugin-api 1.84.0, omadia#2155; older kernels drop it), and its
+  `multipleAnswers: true` (plugin-api 1.84.0, idaria#2155; older kernels drop it), and its
   `{ optionIds }` answer is one approval ballot.
 
 ## 1.6.0
@@ -160,7 +160,7 @@ Defects of the live run of spec §9 criterion 18 in a real Teams meeting
   window's end, hourly for at most 24 hours, then "participants could not be
   verified".
 
-- **Defaults per facilitator** (byte5ai/omadia#2066, spec 2043 §5.6, §7): the
+- **Defaults per facilitator** (byte5ai/idaria#2066, spec 2043 §5.6, §7): the
   archetype declares `agent_settings` (`default_decision_method`,
   `default_prioritisation_method`, `ranked_points`, `reminder_offsets_hours`).
   The operator sets them on the facilitator's page; the engine reads them from
@@ -174,7 +174,7 @@ Defects of the live run of spec §9 criterion 18 in a real Teams meeting
 
 ### Changed
 
-- **Working modes are no longer omitted** (byte5ai/omadia#2060, spec 2043
+- **Working modes are no longer omitted** (byte5ai/idaria#2060, spec 2043
   §2.3): `persona_skill` left `archetype.omits`. The kernel accepts modes that
   add moderation methods and refuses any identity replacement.
 
@@ -438,8 +438,8 @@ One mention, one reply.
 
 Execution scopes (specification 2043 §0; kernel #2090, #2089, #2091, #2078).
 
-**Needs kernel `@omadia/plugin-api` >= 1.69.0** (`compat.core: >=1.69.0 <2.0`)
-and, for Teams, `@omadia/channel-teams` >= 0.39.0.
+**Needs kernel `@idaria/plugin-api` >= 1.69.0** (`compat.core: >=1.69.0 <2.0`)
+and, for Teams, `@idaria/channel-teams` >= 0.39.0.
 
 ### Changed
 
@@ -499,7 +499,7 @@ and, for Teams, `@omadia/channel-teams` >= 0.39.0.
 
 The plugin's own database (kernel #2088, K3).
 
-**Needs kernel `@omadia/plugin-api` >= 1.62.0** (`compat.core: >=1.62.0 <2.0`).
+**Needs kernel `@idaria/plugin-api` >= 1.62.0** (`compat.core: >=1.62.0 <2.0`).
 **There is no way back to 1.2.0 or earlier** once this version was active: its
 first activation makes the kernel move the tables out of `public`.
 
@@ -541,7 +541,7 @@ first activation makes the kernel move the tables out of `public`.
 The plugin becomes an archetype plugin (kernel #2088, P1 of the spec
 alignment), and the findings of the live runs on 1.1.2 (D27, D28, D29).
 
-**Needs kernel `@omadia/plugin-api` >= 1.60.0** (`compat.core: >=1.60.0 <2.0`),
+**Needs kernel `@idaria/plugin-api` >= 1.60.0** (`compat.core: >=1.60.0 <2.0`),
 the first kernel that knows the manifest kind `archetype`. An older kernel is
 not offered this version. Installing or updating to it asks the operator for
 an explicit confirmation.
@@ -664,7 +664,7 @@ Defects from the live runs on 1.0.5 (D25, D26, and the open part of D23).
 ### Added
 
 - **Question cards.** Where the channel declares them (kernel contract
-  byte5ai/omadia#2105, plugin-api 1.59.0; Teams from 0.38.0), a step is put to
+  byte5ai/idaria#2105, plugin-api 1.59.0; Teams from 0.38.0), a step is put to
   the group as a card with typed answers:
   - ranked, single-choice and approval votes, consent with a reason for an
     objection, and assignment (one question per item, the participants as
@@ -853,7 +853,7 @@ the engine.
 - `compat.core` is `>=1.55.0 <2.0`. 1.0.0 declared `>=1.0`, which offered the
   package to kernels without native facilitators, where it would have replaced
   a working 0.7.x. The range is compared against the host's
-  `@omadia/plugin-api` version: 1.55.0 is the first that can run the engine,
+  `@idaria/plugin-api` version: 1.55.0 is the first that can run the engine,
   and what 1.56.0 adds (`isSubscribed`) is feature-detected.
 
 ### Added
@@ -868,15 +868,15 @@ the engine.
 ## 1.0.0
 
 The plugin becomes the facilitation engine for native facilitators
-(byte5ai/omadia#2043). This is a cut-over from 0.7.x; nothing is migrated.
+(byte5ai/idaria#2043). This is a cut-over from 0.7.x; nothing is migrated.
 
 ### Requires
 
-- A kernel with native facilitators and `@omadia/plugin-api` >= 1.55.0.
+- A kernel with native facilitators and `@idaria/plugin-api` >= 1.55.0.
 - Postgres (`graphPool`, a hard requirement), and the operator's grant for
   `permissions.sql`.
 - A channel with one identity per facilitator and delivery of every message
-  of a moderated conversation (`@omadia/channel-teams` >= 0.36.0).
+  of a moderated conversation (`@idaria/channel-teams` >= 0.36.0).
 
 ### Breaking
 
@@ -924,7 +924,7 @@ The plugin becomes the facilitation engine for native facilitators
 
 ### Hardening after review (before first use)
 
-- Tables live in the kernel-reserved `plg_omadia_agent_facilitator_`
+- Tables live in the kernel-reserved `plg_idaria_agent_facilitator_`
   namespace; the migration is idempotent.
 - Bounded locking on the kernel's shared pool: try-lock with a deadline, at
   most two lock connections, send timeouts, no second connection under a lock.
@@ -973,7 +973,7 @@ The plugin becomes the facilitation engine for native facilitators
 
 ### Fixed after the second integration run
 
-- With `@omadia/plugin-api` 1.56.0 the engine asks the kernel whether a
+- With `@idaria/plugin-api` 1.56.0 the engine asks the kernel whether a
   subscription still stands (`conversationMessages.isSubscribed`); on 1.55 it
   infers it as before. A gap is announced once whichever path repairs it.
 - Guards that do not depend on the model: a turn text that names somebody as

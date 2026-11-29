@@ -106,11 +106,11 @@ test('a closing event keeps its frozen document, version and separate statuses',
   assert.equal((await getClosingByEvent(db.pool, f.id, 'abort'))?.id, abort.id);
 
   // Concurrent openers of one event get the same row.
-  await db.pool.query(`DELETE FROM plg_omadia_agent_facilitator_closings WHERE id = $1`, [abort.id]);
+  await db.pool.query(`DELETE FROM plg_idaria_agent_facilitator_closings WHERE id = $1`, [abort.id]);
   const [a, b] = await Promise.all([1, 2].map((n) => openClosing(db.pool, { facilitationId: f.id, kind: 'abort', document: `Abort ${String(n)}`, requiresConfirmation: false, now: T0 })));
   assert.equal(a?.id, b?.id);
 
   // A reason exactly for "not confirmed", refused by the table itself.
-  await assert.rejects(db.pool.query(`UPDATE plg_omadia_agent_facilitator_closings SET result_status = 'published', result_reason = 'objection' WHERE id = $1`, [result.id]));
-  await assert.rejects(db.pool.query(`UPDATE plg_omadia_agent_facilitator_closings SET result_status = 'not_confirmed', result_reason = NULL WHERE id = $1`, [result.id]));
+  await assert.rejects(db.pool.query(`UPDATE plg_idaria_agent_facilitator_closings SET result_status = 'published', result_reason = 'objection' WHERE id = $1`, [result.id]));
+  await assert.rejects(db.pool.query(`UPDATE plg_idaria_agent_facilitator_closings SET result_status = 'not_confirmed', result_reason = NULL WHERE id = $1`, [result.id]));
 });

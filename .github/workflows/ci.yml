@@ -4,9 +4,9 @@ name: CI
 # whole test suite against a real Postgres (skipped is not passed), and the
 # acceptance matrix of spec B §9 (docs/acceptance-matrix.md) being complete.
 #
-# @omadia/plugin-api is never published to npm; the dev dependency points at
+# @idaria/plugin-api is never published to npm; the dev dependency points at
 # `../odoo-bot/middleware/packages/plugin-api`. The job lays out the same two
-# directories side by side: this repository in `facilitator/`, byte5ai/omadia
+# directories side by side: this repository in `facilitator/`, byte5ai/idaria
 # (the kernel) in `odoo-bot/`, and builds the contract package there.
 
 on:
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       kernel_ref:
-        description: 'byte5ai/omadia ref to build @omadia/plugin-api from'
+        description: 'byte5ai/idaria ref to build @idaria/plugin-api from'
         required: false
         default: 'main'
 
@@ -37,10 +37,10 @@ jobs:
         with:
           path: facilitator
 
-      - name: Checkout the kernel contract (byte5ai/omadia)
+      - name: Checkout the kernel contract (byte5ai/idaria)
         uses: actions/checkout@v4
         with:
-          repository: byte5ai/omadia
+          repository: byte5ai/idaria
           ref: ${{ inputs.kernel_ref || 'main' }}
           path: odoo-bot
           sparse-checkout: |
@@ -58,7 +58,7 @@ jobs:
         working-directory: facilitator
         run: npm ci
 
-      - name: Build @omadia/plugin-api
+      - name: Build @idaria/plugin-api
         working-directory: odoo-bot/middleware/packages/plugin-api
         run: ../../../../facilitator/node_modules/.bin/tsc -p tsconfig.json --typeRoots ../../../../facilitator/node_modules/@types
 

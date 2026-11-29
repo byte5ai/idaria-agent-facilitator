@@ -332,7 +332,7 @@ test('review 4: the close is committed before any mail or calendar call, and no 
   followup.onCall = async (method) => {
     // Looked at from another connection: what is committed, and is the facilitation's lock free?
     const f = await h.facilitation(conv);
-    const lock = await h.db.pool.query(`SELECT 1 FROM plg_omadia_agent_facilitator_locks WHERE facilitation_id = $1 AND lease_until > now()`, [f.id]);
+    const lock = await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = $1 AND lease_until > now()`, [f.id]);
     seen.push({ method, phase: f.phase, lockFree: lock.rows.length === 0 });
   };
   try {

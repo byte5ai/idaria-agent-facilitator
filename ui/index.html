@@ -11,24 +11,24 @@
     <link rel="stylesheet" href="/api/_harness/plugin-ui.css" />
   </head>
   <body class="harness-admin">
-    <h1 id="title">Facilitations</h1>
+    <!-- No page title: the host shows the navigation label above the frame. -->
     <p class="harness-subtitle" id="subtitle"></p>
 
     <div id="banner" role="status" aria-live="polite"></div>
 
-    <form id="filters" style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: end; margin: 1rem 0">
-      <label style="display: grid; gap: 0.25rem">
-        <span id="label-phase"></span>
+    <form id="filters" class="flex flex-wrap items-end gap-3 my-4">
+      <label class="grid gap-1">
+        <span id="label-phase" class="text-sm text-fg-muted"></span>
         <select id="filter-phase" class="harness-input"></select>
       </label>
-      <label style="display: grid; gap: 0.25rem">
-        <span id="label-facilitator"></span>
+      <label class="grid gap-1">
+        <span id="label-facilitator" class="text-sm text-fg-muted"></span>
         <input id="filter-facilitator" class="harness-input" type="text" autocomplete="off" />
       </label>
       <button id="refresh" class="harness-btn" type="submit"></button>
     </form>
 
-    <div style="overflow-x: auto">
+    <div class="overflow-x-auto">
       <table class="harness-table" id="table">
         <thead><tr id="head"></tr></thead>
         <tbody id="rows"></tbody>
@@ -36,18 +36,18 @@
     </div>
     <p class="harness-empty" id="empty" hidden></p>
 
-    <section id="detail" hidden style="margin-top: 1.5rem">
+    <section id="detail" class="mt-6" hidden>
       <h2 id="detail-title"></h2>
       <p class="harness-subtitle" id="detail-hint"></p>
-      <form id="reason-form" style="display: grid; gap: 0.5rem; max-width: 40rem">
+      <form id="reason-form" class="grid gap-2 max-w-2xl">
         <label for="reason" id="label-reason"></label>
         <textarea id="reason" class="harness-input" rows="3" required minlength="10"></textarea>
-        <div style="display: flex; gap: 0.5rem">
+        <div class="flex gap-2">
           <button id="submit-reason" class="harness-btn harness-btn--primary" type="submit"></button>
           <button id="cancel-reason" class="harness-btn" type="button"></button>
         </div>
       </form>
-      <pre id="protocol" hidden style="white-space: pre-wrap; margin-top: 1rem"></pre>
+      <pre id="protocol" class="whitespace-pre-wrap mt-4" hidden></pre>
       <h3 id="audit-title" hidden></h3>
       <ul id="audit"></ul>
     </section>

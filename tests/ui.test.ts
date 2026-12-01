@@ -51,3 +51,10 @@ test('the page fits the host: no inline script, no stylesheet of its own, script
   assert.match(html, /_harness\/plugin-ui\.css/);
   assert.doesNotMatch(script, /innerHTML|document\.write|eval\(/, 'values from the API are only ever set as text');
 });
+
+test('the page follows the host: no page title of its own, no inline styles (ADR 0367)', () => {
+  assert.doesNotMatch(html, /<h1\b/, 'the host shows the page title above the frame');
+  assert.doesNotMatch(html, /\sstyle="/, 'layout comes from the vocabulary, not inline values');
+  assert.doesNotMatch(script, /style:\s*'/, 'no inline styles from the script either');
+  assert.match(script, /idaria:plugin-ui:ready/, 'asks the host for appearance changes');
+});

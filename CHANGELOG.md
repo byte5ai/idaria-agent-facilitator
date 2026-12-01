@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **The facilitations view follows the host's design** (byte5ai/idaria ADR-0366). It renders
+- **The facilitations view follows the host's design** (byte5ai/idaria ADR-0367). It renders
   no page title of its own (the operator UI shows "Facilitations" above the frame), lays out
   with the plugin UI vocabulary instead of inline styles, follows the host's day and night
   (`?theme=`, `idaria:plugin-ui:ready` and appearance messages), and reads the language from

@@ -13,7 +13,7 @@
 - **`compat.core` floor and peer requirement move to `@idaria/plugin-api` 1.120.0** (from
   1.82.0; ADR 0405 §8: the floor equals the SDK the plugin is built against, and 1.120.0 is
   the first version on npm). The next released version therefore installs only on kernels
-  from v0.273 (plugin-api 1.120.0); versions already installed keep running. `dist/` is
+  from v0.271.1 (plugin-api 1.120.0); versions already installed keep running. `dist/` is
   unchanged. byte5's own instance idaria.byte5.net runs v0.267, so a Hub publish with the new
   floor waits for its next deploy.
 

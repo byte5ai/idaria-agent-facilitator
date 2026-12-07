@@ -4,10 +4,12 @@ name: CI
 # whole test suite against a real Postgres (skipped is not passed), and the
 # acceptance matrix of spec B §9 (docs/acceptance-matrix.md) being complete.
 #
-# @idaria/plugin-api is never published to npm; the dev dependency points at
-# `../odoo-bot/middleware/packages/plugin-api`. The job lays out the same two
-# directories side by side: this repository in `facilitator/`, byte5ai/idaria
-# (the kernel) in `odoo-bot/`, and builds the contract package there.
+# @idaria/plugin-api comes from npm as an exact dev dependency (byte5ai/idaria
+# ADR 0405); `npm ci` is the whole setup and nothing of the kernel is built.
+# One file of the kernel is still read: `tests/package.test.ts` compares the
+# mirrored zip ingest rules with the kernel's `zipExtractor.ts` when a kernel
+# checkout sits at `../odoo-bot`. The job therefore lays out this repository in
+# `facilitator/` and a sparse checkout of that single file in `odoo-bot/`.
 
 on:
   push:
@@ -16,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       kernel_ref:
-        description: 'byte5ai/idaria ref to build @idaria/plugin-api from'
+        description: 'byte5ai/idaria ref whose zip ingest rules the mirror is compared with'
         required: false
         default: 'main'
 
@@ -37,14 +39,15 @@ jobs:
         with:
           path: facilitator
 
-      - name: Checkout the kernel contract (byte5ai/idaria)
+      # Not the SDK: only the kernel's zip ingest rules, for the mirror test in
+      # tests/package.test.ts (skipped without this file).
+      - name: Checkout the kernel's zip ingest rules (byte5ai/idaria)
         uses: actions/checkout@v4
         with:
           repository: byte5ai/idaria
           ref: ${{ inputs.kernel_ref || 'main' }}
           path: odoo-bot
           sparse-checkout: |
-            middleware/packages/plugin-api
             middleware/src/plugins/zipExtractor.ts
           sparse-checkout-cone-mode: false
 
@@ -57,10 +60,6 @@ jobs:
       - name: Install
         working-directory: facilitator
         run: npm ci
-
-      - name: Build @idaria/plugin-api
-        working-directory: odoo-bot/middleware/packages/plugin-api
-        run: ../../../../facilitator/node_modules/.bin/tsc -p tsconfig.json --typeRoots ../../../../facilitator/node_modules/@types
 
       - name: Put the Postgres binaries on the PATH (initdb, pg_ctl)
         run: echo "$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)" >> "$GITHUB_PATH"

@@ -27,10 +27,10 @@
     "clean": "rm -rf dist out .test-build *.tsbuildinfo"
   },
   "peerDependencies": {
-    "@idaria/plugin-api": ">=1.82.0"
+    "@idaria/plugin-api": ">=1.120.0"
   },
   "devDependencies": {
-    "@idaria/plugin-api": "file:../odoo-bot/middleware/packages/plugin-api",
+    "@idaria/plugin-api": "1.120.0",
     "@types/node": "^25.6.0",
     "@types/pg": "^8.11.0",
     "esbuild": "^0.24.0",

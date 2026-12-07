@@ -34,7 +34,7 @@ the model turn. Everything a facilitation is made of lives in this plugin:
 
 | What | Version |
 |---|---|
-| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and `@idaria/plugin-api` >= 1.69.0. The manifest says so (`compat.core: >=1.69.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
+| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and `@idaria/plugin-api` >= 1.120.0 (kernel v0.273 or later). The manifest says so (`compat.core: >=1.120.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
 | Model of the facilitator | Sonnet-class or stronger (see "Which model") |
 | Postgres | required. The plugin declares `permissions.sql`; an operator grants it. The kernel then creates the schema `plg_idaria_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
 | Channel | one that gives each facilitator its own identity and delivers every message of a moderated conversation. Teams: `@idaria/channel-teams` >= 0.49.0, the first release under this id (it delivers what is addressed to a facilitator during a follow-up, and private messages of participants) |
@@ -349,7 +349,7 @@ the kernel's pool. From 1.3.0 the plugin has its own schema.
 ## Development
 
 ```sh
-npm install        # links @idaria/plugin-api from ../odoo-bot/middleware/packages/plugin-api
+npm ci             # @idaria/plugin-api comes from npm, exact version (ADR 0405)
 npm run typecheck  # sources and tests
 npm run build
 npm test           # or: npm test -- scheduler
@@ -362,7 +362,14 @@ npm run package    # out/idaria-agent-facilitator-<version>.zip
 cluster when `initdb` and `pg_ctl` are on the PATH. With neither, those tests
 are reported as skipped, and the runner says so in its last line.
 
-`node scripts/ui-preview.mjs` serves the facilitations view with the host's
-content security policy and sample data.
+No kernel checkout is needed to build, test or package. The exact
+`@idaria/plugin-api` version in `devDependencies` is the lower bound of
+`compat.core` in `manifest.yaml`; `npm run package` refuses to build when the
+two differ. A kernel checkout at `../odoo-bot` is optional: with it, a test
+compares the mirrored zip ingest rules with the kernel's, and
+`scripts/ui-preview.mjs` takes the host stylesheet from it.
+
+`node scripts/ui-preview.mjs [port] [path/to/plugin-ui.css]` serves the
+facilitations view with the host's content security policy and sample data.
 
 The version lives in `package.json` and `manifest.yaml`; bump both.

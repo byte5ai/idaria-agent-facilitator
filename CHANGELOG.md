@@ -4,6 +4,19 @@
 
 ### Changed
 
+- **Builds against `@idaria/plugin-api` from npm** (byte5ai/idaria ADR 0405). The SDK is an
+  exact dev dependency (1.120.0) instead of `file:../odoo-bot/middleware/packages/plugin-api`,
+  so `npm ci` is the whole setup and CI no longer builds the kernel's contract package. CI
+  still sparse-checks-out the kernel's `zipExtractor.ts` for the zip-ingest mirror test.
+  `npm run package` refuses to build when that version differs from the lower bound of
+  `compat.core`.
+- **`compat.core` floor and peer requirement move to `@idaria/plugin-api` 1.120.0** (from
+  1.82.0; ADR 0405 §8: the floor equals the SDK the plugin is built against, and 1.120.0 is
+  the first version on npm). The next released version therefore installs only on kernels
+  from v0.273 (plugin-api 1.120.0); versions already installed keep running. `dist/` is
+  unchanged. byte5's own instance idaria.byte5.net runs v0.267, so a Hub publish with the new
+  floor waits for its next deploy.
+
 - **The facilitations view follows the host's design** (byte5ai/idaria ADR-0367). It renders
   no page title of its own (the operator UI shows "Facilitations" above the frame), lays out
   with the plugin UI vocabulary instead of inline styles, follows the host's day and night

@@ -53,8 +53,10 @@ compat:
   # kernel is not offered this version. Its own schema (1.62.0) is part of it:
   # there is no way back to a version that expects the shared pool.
   # 1.82.0 adds `conversationSend@2` `react` (quiet recording with a reaction,
-  # spec 5.14); 1.6.0 is built against it, so it is the floor.
-  core: ">=1.82.0 <2.0"
+  # spec 5.14); 1.6.0 is built against it.
+  # 1.120.0 is the first @idaria/plugin-api on npm and equals the exact
+  # devDependency the plugin is built against (byte5ai/idaria ADR 0405 §8).
+  core: ">=1.120.0 <2.0"
   node: ">=20"
 
 # The archetype this plugin delivers. Read strictly by the kernel.

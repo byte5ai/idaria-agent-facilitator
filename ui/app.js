@@ -322,7 +322,9 @@
 
   // Appearance from the host (ADR 0066, #1480): `?theme=` pins day or night,
   // `idaria:plugin-ui:ready` asks for later changes, which then arrive as
-  // `idaria:plugin-ui:appearance` messages and keep the page's state.
+  // `idaria:plugin-ui:appearance` messages. A theme change keeps the page's
+  // state; a language change reloads it, replacing the history entry so the
+  // host's Back button does not bounce between the two languages.
   var READY_MESSAGE = 'idaria:plugin-ui:ready';
   var APPEARANCE_MESSAGE = 'idaria:plugin-ui:appearance';
 
@@ -342,8 +344,8 @@
       if (LABELS[locale] && locale !== lang) {
         var query = new URLSearchParams(window.location.search);
         query.set('locale', locale);
-        if (data.theme) query.set('theme', data.theme);
-        window.location.search = query.toString();
+        if (data.theme === 'light' || data.theme === 'dark') query.set('theme', data.theme);
+        window.location.replace(window.location.pathname + '?' + query.toString());
       }
     });
     window.parent.postMessage({ type: READY_MESSAGE }, window.location.origin);

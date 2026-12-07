@@ -101,7 +101,9 @@
   var API_BASES = ['/bot-api/v1/facilitation', '/api/v1/facilitation'];
 
   function pickLanguage() {
-    var fromQuery = new URLSearchParams(window.location.search).get('lang');
+    // The host passes `locale` (ADR 0066); `lang` is kept for the preview script.
+    var query = new URLSearchParams(window.location.search);
+    var fromQuery = query.get('locale') || query.get('lang');
     var wanted = (fromQuery || document.documentElement.getAttribute('data-lang') || navigator.language || 'en').toLowerCase().slice(0, 2);
     return LABELS[wanted] ? wanted : 'en';
   }
@@ -181,13 +183,13 @@
         var td = document.createElement('td');
         pairs.forEach(function (pair) {
           if (pair[1] === null || pair[1] === undefined) return;
-          td.appendChild(node('div', pair[0] + ': ' + pair[1], { style: 'white-space: nowrap' }));
+          td.appendChild(node('div', pair[0] + ': ' + pair[1], { class: 'whitespace-nowrap tabular-nums' }));
         });
         return td;
       };
       tr.appendChild(node('td', f.facilitator));
       // Conversation ids are long and have no spaces: let them break anywhere.
-      tr.appendChild(node('td', f.channelType + ' · ' + f.conversationId, { style: 'word-break: break-all; min-width: 8rem; max-width: 11rem' }));
+      tr.appendChild(node('td', f.channelType + ' · ' + f.conversationId, { class: 'break-all font-mono text-sm' }));
       var state = document.createElement('td');
       state.appendChild(node('div', phase));
       state.appendChild(node('div', t.formats[f.format] || f.format, { class: 'harness-subtitle' }));
@@ -214,7 +216,7 @@
         ]),
       );
       var cell = document.createElement('td');
-      var actions = node('div', null, { style: 'display: grid; justify-items: start; white-space: nowrap' });
+      var actions = node('div', null, { class: 'flex flex-col items-start gap-2 whitespace-nowrap' });
       cell.appendChild(actions);
       var show = node('button', t.showContents, { type: 'button', class: 'harness-btn' });
       show.addEventListener('click', function () {
@@ -222,7 +224,7 @@
       });
       actions.appendChild(show);
       if (f.phase === 'configuring' || f.phase === 'active' || f.phase === 'concluding') {
-        var stop = node('button', t.terminate, { type: 'button', class: 'harness-btn', style: 'margin-top: 0.5rem' });
+        var stop = node('button', t.terminate, { type: 'button', class: 'harness-btn' });
         stop.addEventListener('click', function () {
           openDetail('terminate', f);
         });
@@ -318,10 +320,41 @@
       });
   }
 
+  // Appearance from the host (ADR 0066, #1480): `?theme=` pins day or night,
+  // `idaria:plugin-ui:ready` asks for later changes, which then arrive as
+  // `idaria:plugin-ui:appearance` messages. A theme change keeps the page's
+  // state; a language change reloads it, replacing the history entry so the
+  // host's Back button does not bounce between the two languages.
+  var READY_MESSAGE = 'idaria:plugin-ui:ready';
+  var APPEARANCE_MESSAGE = 'idaria:plugin-ui:appearance';
+
+  function applyTheme(theme) {
+    if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);
+  }
+
+  function followHost() {
+    applyTheme(new URLSearchParams(window.location.search).get('theme'));
+    if (!window.parent || window.parent === window) return;
+    window.addEventListener('message', function (event) {
+      if (event.origin !== window.location.origin || event.source !== window.parent) return;
+      var data = event.data || {};
+      if (data.type !== APPEARANCE_MESSAGE) return;
+      applyTheme(data.theme);
+      var locale = String(data.locale || '').toLowerCase().slice(0, 2);
+      if (LABELS[locale] && locale !== lang) {
+        var query = new URLSearchParams(window.location.search);
+        query.set('locale', locale);
+        if (data.theme === 'light' || data.theme === 'dark') query.set('theme', data.theme);
+        window.location.replace(window.location.pathname + '?' + query.toString());
+      }
+    });
+    window.parent.postMessage({ type: READY_MESSAGE }, window.location.origin);
+  }
+
   function init() {
+    followHost();
     document.documentElement.lang = lang;
     document.title = t.title;
-    el('title').textContent = t.title;
     el('subtitle').textContent = t.subtitle;
     el('label-phase').textContent = t.phase;
     el('label-facilitator').textContent = t.facilitator;

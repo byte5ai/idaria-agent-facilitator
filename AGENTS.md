@@ -28,11 +28,19 @@ byte5ai/idaria `docs/adr/`.
 - Acceptance tests run end to end on the fake kernel (simulated channel per transport,
   `createHarness({ channel })`), the fake clock and a real Postgres; a restart is
   `h.restart()`. A test is only listed after it was seen red with the behaviour broken.
-- CI (`.github/workflows/ci.yml`) checks this repository out next to byte5ai/idaria
-  (`../odoo-bot`, sparse: the plugin-api package and the zip extractor), builds
-  `@idaria/plugin-api` there, then runs typecheck, build, the matrix check and `npm test`
-  with `FACILITATOR_TEST_REQUIRE_PG=1` (no Postgres fails the run instead of skipping).
-  `workflow_dispatch` takes a kernel ref for testing against an unreleased contract.
+- `@idaria/plugin-api` is an exact dev dependency from npm (byte5ai/idaria ADR 0405);
+  `npm ci` is the whole setup, no kernel checkout or kernel build. The exact version must
+  equal the lower bound of `compat.core` in `manifest.yaml`. `npm run package` (and with it
+  `tests/package.test.ts`) refuses to build when they differ and the floor is 1.120.0 or
+  higher; below 1.120.0, the first version on npm, it only warns. To use a newer API, raise both
+  together, with `peerDependencies` and the floor the tests pin (`FLOOR` in
+  `tests/package.test.ts`, the `core:` line in `tests/manifest.test.ts`).
+- CI (`.github/workflows/ci.yml`) runs `npm ci`, typecheck, build, the matrix check and
+  `npm test` with `FACILITATOR_TEST_REQUIRE_PG=1` (no Postgres fails the run instead of
+  skipping). Next to this repository it sparse-checks-out one file of byte5ai/idaria
+  (`../odoo-bot/middleware/src/plugins/zipExtractor.ts`), not the SDK: the mirror test in
+  `tests/package.test.ts` compares the zip ingest rules with it. `workflow_dispatch` takes a
+  kernel ref for that comparison.
 - Criterion 13 is the one criterion with a manual part: the §6.2 contract runs on the
   simulated transport in idaria-channel-teams, the real-instance checklist is
   `docs/facilitator-live-verification.md` there, its recorded run belongs in

@@ -349,7 +349,7 @@ the kernel's pool. From 1.3.0 the plugin has its own schema.
 ## Development
 
 ```sh
-npm install        # links @idaria/plugin-api from ../odoo-bot/middleware/packages/plugin-api
+npm ci             # @idaria/plugin-api comes from npm, exact version (ADR 0405)
 npm run typecheck  # sources and tests
 npm run build
 npm test           # or: npm test -- scheduler
@@ -362,7 +362,15 @@ npm run package    # out/idaria-agent-facilitator-<version>.zip
 cluster when `initdb` and `pg_ctl` are on the PATH. With neither, those tests
 are reported as skipped, and the runner says so in its last line.
 
-`node scripts/ui-preview.mjs` serves the facilitations view with the host's
-content security policy and sample data.
+No kernel checkout is needed to build, test or package. The exact
+`@idaria/plugin-api` version in `devDependencies` is the lower bound of
+`compat.core` in `manifest.yaml`; `npm run package` refuses to build when the
+two differ (only a warning while the floor is below 1.120.0, the first version
+on npm). A kernel checkout at `../odoo-bot` is optional: with it, a test
+compares the mirrored zip ingest rules with the kernel's, and
+`scripts/ui-preview.mjs` takes the host stylesheet from it.
+
+`node scripts/ui-preview.mjs [port] [path/to/plugin-ui.css]` serves the
+facilitations view with the host's content security policy and sample data.
 
 The version lives in `package.json` and `manifest.yaml`; bump both.

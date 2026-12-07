@@ -27,7 +27,7 @@
     "clean": "rm -rf dist out .test-build *.tsbuildinfo"
   },
   "peerDependencies": {
-    "@idaria/plugin-api": ">=1.82.0"
+    "@idaria/plugin-api": ">=1.120.0"
   },
   "devDependencies": {
     "@idaria/plugin-api": "1.120.0",

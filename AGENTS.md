@@ -31,8 +31,7 @@ byte5ai/idaria `docs/adr/`.
 - `@idaria/plugin-api` is an exact dev dependency from npm (byte5ai/idaria ADR 0405);
   `npm ci` is the whole setup, no kernel checkout or kernel build. The exact version must
   equal the lower bound of `compat.core` in `manifest.yaml`. `npm run package` (and with it
-  `tests/package.test.ts`) refuses to build when they differ and the floor is 1.120.0 or
-  higher; below 1.120.0, the first version on npm, it only warns. To use a newer API, raise both
+  `tests/package.test.ts`) refuses to build when they differ. To use a newer API, raise both
   together, with `peerDependencies` and the floor the tests pin (`FLOOR` in
   `tests/package.test.ts`, the `core:` line in `tests/manifest.test.ts`).
 - CI (`.github/workflows/ci.yml`) runs `npm ci`, typecheck, build, the matrix check and

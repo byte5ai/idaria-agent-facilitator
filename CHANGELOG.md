@@ -8,9 +8,14 @@
   exact dev dependency (1.120.0) instead of `file:../odoo-bot/middleware/packages/plugin-api`,
   so `npm ci` is the whole setup and CI no longer builds the kernel's contract package. CI
   still sparse-checks-out the kernel's `zipExtractor.ts` for the zip-ingest mirror test.
-  `npm run package` now checks that version against the lower bound of `compat.core`: a
-  warning while the floor (1.82.0) is below 1.120.0, the first version on npm, an error once
-  the floor is raised to it or above. The shipped package is unchanged: `peerDependencies` and `dist/` are the same.
+  `npm run package` refuses to build when that version differs from the lower bound of
+  `compat.core`.
+- **`compat.core` floor and peer requirement move to `@idaria/plugin-api` 1.120.0** (from
+  1.82.0; ADR 0405 §8: the floor equals the SDK the plugin is built against, and 1.120.0 is
+  the first version on npm). The next released version therefore installs only on kernels
+  from v0.273 (plugin-api 1.120.0); versions already installed keep running. `dist/` is
+  unchanged. byte5's own instance idaria.byte5.net runs v0.267, so a Hub publish with the new
+  floor waits for its next deploy.
 
 - **The facilitations view follows the host's design** (byte5ai/idaria ADR-0367). It renders
   no page title of its own (the operator UI shows "Facilitations" above the frame), lays out

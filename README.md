@@ -34,7 +34,7 @@ the model turn. Everything a facilitation is made of lives in this plugin:
 
 | What | Version |
 |---|---|
-| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and `@idaria/plugin-api` >= 1.69.0. The manifest says so (`compat.core: >=1.69.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
+| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and `@idaria/plugin-api` >= 1.120.0 (kernel v0.273 or later). The manifest says so (`compat.core: >=1.120.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
 | Model of the facilitator | Sonnet-class or stronger (see "Which model") |
 | Postgres | required. The plugin declares `permissions.sql`; an operator grants it. The kernel then creates the schema `plg_idaria_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
 | Channel | one that gives each facilitator its own identity and delivers every message of a moderated conversation. Teams: `@idaria/channel-teams` >= 0.49.0, the first release under this id (it delivers what is addressed to a facilitator during a follow-up, and private messages of participants) |
@@ -365,8 +365,7 @@ are reported as skipped, and the runner says so in its last line.
 No kernel checkout is needed to build, test or package. The exact
 `@idaria/plugin-api` version in `devDependencies` is the lower bound of
 `compat.core` in `manifest.yaml`; `npm run package` refuses to build when the
-two differ (only a warning while the floor is below 1.120.0, the first version
-on npm). A kernel checkout at `../odoo-bot` is optional: with it, a test
+two differ. A kernel checkout at `../odoo-bot` is optional: with it, a test
 compares the mirrored zip ingest rules with the kernel's, and
 `scripts/ui-preview.mjs` takes the host stylesheet from it.
 

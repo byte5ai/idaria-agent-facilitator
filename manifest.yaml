@@ -31,7 +31,7 @@ identity:
   kind: "archetype"
   domain: "facilitation"
   name: "Facilitator archetype"
-  version: "1.9.0"
+  version: "1.10.0"
   description:
     en: "Delivers the archetype facilitator, an impartial moderator of group processes, and runs its facilitations: leads a group through an agreed process to a result the group owns. Records every contribution from authenticated messages, counts deterministically, keeps time from the deadline, and reports to the group first."
     de: "Liefert den Archetyp Facilitator, einen unparteiischen Moderator von Gruppenprozessen, und führt seine Moderationen: führt eine Gruppe durch einen vereinbarten Prozess zu einem Ergebnis, das der Gruppe gehört. Erfasst jeden Beitrag aus authentifizierten Nachrichten, zählt deterministisch, hält die Zeit ab der Deadline und berichtet zuerst an die Gruppe."
@@ -59,7 +59,9 @@ compat:
   # 1.135.0 is the first kernel that enforces access scopes and publishes
   # `ctx.accessScopes` (ADR 0424 §11); the operator API opens contents only
   # through it.
-  core: ">=1.135.0 <2.0"
+  # 1.137.0 reads `permissions.sql.tables` (ADR 0426): the user purge reaches
+  # the facilitation tables through that declaration.
+  core: ">=1.137.0 <2.0"
   node: ">=20"
 
 # The archetype this plugin delivers. Read strictly by the kernel.
@@ -521,6 +523,176 @@ permissions:
   sql:
     migrations: "migrations"
     ledger: "plg_idaria_agent_facilitator_migrations"
+    # ADR 0426: every table of the plugin's own schema, and what a user purge
+    # does to the rows of the person it erases. The kernel executes this
+    # itself, also after an uninstall; no plugin code runs. List order is
+    # statement order (children first).
+    #
+    # Person keys hold the engine's principal key (`principalKey`,
+    # src/kernel.ts): `user:<channel user id>` (form `principal`) as the
+    # kernel states authors, tool callers and roster members, or the raw
+    # channel id where a membership event names somebody by a native id that
+    # already contains a colon (form `channel_user_id`). Operators are named
+    # by their e-mail address (`access_audit.actor`).
+    #
+    # A facilitation belongs to the whole group: the facilitation, its
+    # participants, contributions (votes), protocol, proposals, action items
+    # and its inbound ledger keep their rows and lose the person
+    # (`anonymize`, one pseudonym per purge run, so a person's rows still
+    # belong together and every count stays). Rows that are the person's
+    # own (their stakeholder entry, messages addressed to them alone, the
+    # confirmations they were asked for, their own transcript segments) are
+    # deleted. A removed participant is set to `left`, so nobody waits for
+    # them. jsonb lists that hold several people (`proposals.consents`,
+    # `proposals.objections`, `closings.objections`, `decisions.result`,
+    # `facilitations.settings`) and prose (names in a closing document) are
+    # not matched: see the README, "Personal data and the user purge".
+    tables:
+      - name: "plg_idaria_agent_facilitator_acks"
+        person:
+          keys:
+            - { column: "principal", form: "principal" }
+            - { column: "principal", form: "channel_user_id" }
+          action: "delete"
+          free_text: ["detail"]
+      - name: "plg_idaria_agent_facilitator_outbox"
+        person:
+          keys:
+            - { column: "target_principal", form: "principal" }
+            - { column: "target_principal", form: "channel_user_id" }
+          action: "delete"
+          free_text: ["payload"]
+      - name: "plg_idaria_agent_facilitator_stakeholders"
+        person:
+          keys:
+            - { column: "principal", form: "principal" }
+            - { column: "principal", form: "channel_user_id" }
+            - { column: "address", form: "email" }
+          action: "delete"
+      - name: "plg_idaria_agent_facilitator_transcript_segments"
+        person:
+          keys:
+            - { column: "author_principal", form: "principal" }
+            - { column: "author_principal", form: "channel_user_id" }
+          action: "delete"
+          free_text: ["text", "speaker_hint"]
+      - name: "plg_idaria_agent_facilitator_session_participants"
+        person:
+          keys:
+            - { column: "principal_id", form: "principal" }
+            - { column: "principal_id", form: "channel_user_id" }
+          action: "anonymize"
+          set:
+            principal_id: "pseudonym"
+            display_name: { value: "a participant without a name" }
+            status: { value: "left" }
+      - name: "plg_idaria_agent_facilitator_participants"
+        person:
+          keys:
+            - { column: "principal_id", form: "principal" }
+            - { column: "principal_id", form: "channel_user_id" }
+            - { column: "canonical_principal", form: "principal" }
+            - { column: "canonical_principal", form: "channel_user_id" }
+            - { column: "email", form: "email" }
+          action: "anonymize"
+          set:
+            principal_id: "pseudonym"
+            canonical_principal: "pseudonym"
+            display_name: { value: "a participant without a name" }
+            email: null
+            status: { value: "left" }
+      - name: "plg_idaria_agent_facilitator_contributions"
+        person:
+          keys:
+            - { column: "participant_principal", form: "principal" }
+            - { column: "participant_principal", form: "channel_user_id" }
+          action: "anonymize"
+          set: { participant_principal: "pseudonym" }
+          free_text: ["payload"]
+      - name: "plg_idaria_agent_facilitator_action_items"
+        person:
+          keys:
+            - { column: "owner_principal", form: "principal" }
+            - { column: "owner_principal", form: "channel_user_id" }
+          action: "anonymize"
+          set: { owner_principal: "pseudonym" }
+          free_text: ["description"]
+      - name: "plg_idaria_agent_facilitator_proposals"
+        person:
+          keys:
+            - { column: "proposed_by", form: "principal" }
+            - { column: "proposed_by", form: "channel_user_id" }
+          action: "anonymize"
+          set: { proposed_by: "pseudonym" }
+          free_text: ["summary", "objections"]
+      - name: "plg_idaria_agent_facilitator_dod_versions"
+        person:
+          keys:
+            - { column: "proposed_by", form: "principal" }
+            - { column: "proposed_by", form: "channel_user_id" }
+          action: "anonymize"
+          set: { proposed_by: "pseudonym" }
+          free_text: ["text"]
+      # Append-only; migration 0012 lets exactly this UPDATE through.
+      - name: "plg_idaria_agent_facilitator_events"
+        person:
+          keys:
+            - { column: "actor", form: "principal" }
+            - { column: "actor", form: "channel_user_id" }
+          action: "anonymize"
+          set: { actor: "pseudonym" }
+          free_text: ["payload"]
+      - name: "plg_idaria_agent_facilitator_inbound"
+        person:
+          keys:
+            - { column: "author_principal", form: "principal" }
+            - { column: "author_principal", form: "channel_user_id" }
+          action: "anonymize"
+          set: { author_principal: "pseudonym" }
+      - name: "plg_idaria_agent_facilitator_access_audit"
+        person:
+          keys:
+            - { column: "actor", form: "email" }
+          action: "anonymize"
+          set: { actor: "pseudonym" }
+          free_text: ["reason"]
+      - name: "plg_idaria_agent_facilitator_sessions"
+        person:
+          keys:
+            - { column: "linked_by", form: "principal" }
+            - { column: "linked_by", form: "channel_user_id" }
+          action: "anonymize"
+          set: { linked_by: "pseudonym" }
+      - name: "plg_idaria_agent_facilitator_facilitations"
+        person:
+          keys:
+            - { column: "initiator_principal", form: "principal" }
+            - { column: "initiator_principal", form: "channel_user_id" }
+            - { column: "initiator_participant", form: "principal" }
+            - { column: "initiator_participant", form: "channel_user_id" }
+          action: "anonymize"
+          set:
+            initiator_principal: "pseudonym"
+            initiator_participant: "pseudonym"
+          free_text: ["goal"]
+      - name: "plg_idaria_agent_facilitator_cards"
+        person: "none"
+      - name: "plg_idaria_agent_facilitator_closings"
+        person: "none"
+      - name: "plg_idaria_agent_facilitator_clusters"
+        person: "none"
+      - name: "plg_idaria_agent_facilitator_decisions"
+        person: "none"
+      - name: "plg_idaria_agent_facilitator_jobs"
+        person: "none"
+      - name: "plg_idaria_agent_facilitator_locks"
+        person: "none"
+      - name: "plg_idaria_agent_facilitator_scopes"
+        person: "none"
+      - name: "plg_idaria_agent_facilitator_steps"
+        person: "none"
+      - name: "plg_idaria_agent_facilitator_migrations"
+        person: "none"
   memory:
     reads: []
     writes: []

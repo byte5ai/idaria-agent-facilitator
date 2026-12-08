@@ -20,6 +20,7 @@ import { onClosed } from './decide.js';
 import { PRIORITY, ackResolvers, isPositiveReaction, isYes, registerInboundHandler } from './inbound.js';
 import type { InboundHandler } from './inbound.js';
 import { scheduleJob } from './jobs.js';
+import { isPurgedPrincipal } from './names.js';
 import { registerJobHandler } from './scheduler.js';
 
 const due = (w: Pick<Work, 'f'>, item: ActionItem): string => formatWhen(item.dueDate, w.f.timezone, w.f.language);
@@ -320,7 +321,8 @@ export function installActionItems(): void {
     const item = await one<ActionItem>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_action_items WHERE id = $1', [String(job.payload['itemId'])]);
     if (!item || item.status !== 'confirmed') return;
     const owner = await store.getParticipant(w.tx, w.f.id, item.ownerPrincipal);
-    if (!owner) return;
+    // An owner erased by a user purge is reminded of nothing.
+    if (!owner || isPurgedPrincipal(owner.principalId)) return;
     const t = texts(w.f.language);
     await update(w.tx, 'plg_idaria_agent_facilitator_action_items', { id: item.id }, { remindersSent: item.remindersSent + 1 });
     // The group's reminder names its item in its key, so that a reply to it

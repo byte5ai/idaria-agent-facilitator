@@ -62,3 +62,9 @@ export async function namePrincipals(q: Queryable, f: Facilitation, text: string
   }
   return out.replace(GUID_PRINCIPALS, t.someone);
 }
+
+/** The prefix of the pseudonym a user purge writes over an erased person
+ *  (byte5ai/idaria ADR 0426). Such a principal is nobody to address. */
+export const PURGED_PRINCIPAL_PREFIX = 'purged:';
+
+export const isPurgedPrincipal = (principalId: string): boolean => principalId.startsWith(PURGED_PRINCIPAL_PREFIX);

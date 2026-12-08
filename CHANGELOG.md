@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Packaging: `npm run package` now runs `tsc` itself on an empty `dist/` and stops on type errors, so the ZIP can no longer miss a module or carry files of deleted sources (byte5ai/idaria-plugin-starter#15). `npm run build` beforehand is no longer needed. No version bump.
 - **Builds against `@idaria/plugin-api` from npm** (byte5ai/idaria ADR 0405). The SDK is an
   exact dev dependency (1.120.0) instead of `file:../odoo-bot/middleware/packages/plugin-api`,
   so `npm ci` is the whole setup and CI no longer builds the kernel's contract package. CI

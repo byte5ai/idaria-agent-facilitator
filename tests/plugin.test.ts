@@ -12,6 +12,7 @@ function bareContext(overrides: Partial<Record<string, unknown>> = {}) {
   const provided = new Map<string, unknown>();
   const tools: string[] = [];
   const routes: string[] = [];
+  const routers: unknown[] = [];
   const ui: unknown[] = [];
   const nav: unknown[] = [];
   const ctx = {
@@ -19,8 +20,9 @@ function bareContext(overrides: Partial<Record<string, unknown>> = {}) {
     log: (...args: unknown[]) => logs.push(args.join(' ')),
     config: { get: () => undefined },
     routes: {
-      register: (prefix: string) => {
+      register: (prefix: string, router: unknown) => {
         routes.push(prefix);
+        routers.push(router);
         return () => undefined;
       },
     },
@@ -52,7 +54,7 @@ function bareContext(overrides: Partial<Record<string, unknown>> = {}) {
     },
     ...overrides,
   } as unknown as PluginContext;
-  return { ctx, logs, provided, tools, routes, ui, nav };
+  return { ctx, logs, provided, tools, routes, routers, ui, nav };
 }
 
 test('without the SQL grant the engine activates, reports itself unavailable and says why', async () => {
@@ -116,4 +118,91 @@ test('the operator API is mounted and the facilitations view is in the navigatio
   assert.deepEqual(routes, ['/api/v1/facilitation']);
   assert.deepEqual(nav, [{ navId: 'facilitations', pluginUi: true, order: 40, label: { en: 'Facilitations', de: 'Moderationen' } }]);
   assert.equal((ui[0] as { path: string }).path, '/ui/');
+});
+
+type OperatorHandler = (req: Record<string, unknown>, res: unknown) => void;
+
+/** One request through the mounted operator API. */
+function callOperatorApi(handler: OperatorHandler, method: string, path: string): Promise<{ status: number; body: { error: { code: string; message: string } | null } }> {
+  return new Promise((resolve) => {
+    const res = {
+      code: 200,
+      status(code: number) {
+        this.code = code;
+        return this;
+      },
+      json(payload: unknown) {
+        resolve({ status: this.code, body: payload as { error: { code: string; message: string } | null } });
+        return undefined;
+      },
+    };
+    handler({ method, path, query: {}, body: { reason: 'Complaint from a participant' }, headers: { cookie: 'session=x' } }, res);
+  });
+}
+
+const CONTENT_PATH = '/facilitations/00000000-0000-4000-8000-000000000001/content';
+
+test('ADR 0424: contents open only when the kernel says the caller holds facilitation.content', async () => {
+  const asked: Array<{ req: unknown; scope: string }> = [];
+  let held = false;
+  const accessScopes = {
+    routeCallerHolds: async (req: unknown, scope: string) => {
+      asked.push({ req, scope });
+      return held ? { outcome: 'held', via: 'binding' } : { outcome: 'refused', reason: 'not_held' };
+    },
+    turnAudienceHolds: async () => ({ outcome: 'refused', reason: 'unattributed' }),
+  };
+  const { ctx, routers } = bareContext({
+    accessScopes,
+    operatorAuth: { sessionPrincipal: async () => ({ email: 'ops@example.com' }) },
+  });
+  await activate(ctx);
+  const api = routers[0] as OperatorHandler;
+
+  const refused = await callOperatorApi(api, 'POST', CONTENT_PATH);
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error?.code, 'access.scope_required');
+  assert.doesNotMatch(JSON.stringify(refused.body), /facilitation\.content/, 'the refusal names no scope');
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0]?.scope, 'facilitation.content');
+
+  held = true;
+  // Past the scope the request reaches the engine, which has no database here.
+  assert.equal((await callOperatorApi(api, 'POST', CONTENT_PATH)).body.error?.code, 'engine_unavailable');
+
+  // Metadata and termination are not behind the scope.
+  held = false;
+  asked.length = 0;
+  assert.equal((await callOperatorApi(api, 'GET', '/facilitations')).body.error?.code, 'engine_unavailable');
+  assert.equal((await callOperatorApi(api, 'POST', '/facilitations/00000000-0000-4000-8000-000000000001/terminate')).body.error?.code, 'engine_unavailable');
+  assert.equal(asked.length, 0);
+});
+
+test('ADR 0424: a scope check that throws refuses contents and is logged without content', async () => {
+  const accessScopes = {
+    routeCallerHolds: async () => {
+      throw new TypeError('kernel unavailable: secret detail');
+    },
+    turnAudienceHolds: async () => ({ outcome: 'refused', reason: 'unattributed' }),
+  };
+  const { ctx, routers, logs } = bareContext({
+    accessScopes,
+    operatorAuth: { sessionPrincipal: async () => ({ email: 'ops@example.com' }) },
+  });
+  await activate(ctx);
+  const refused = await callOperatorApi(routers[0] as OperatorHandler, 'POST', CONTENT_PATH);
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error?.code, 'access.scope_required');
+  assert.ok(logs.some((l) => l.includes('access scope check failed (TypeError)')), 'the failure is logged');
+  assert.ok(!logs.some((l) => l.includes('secret detail')), 'the error message stays out of the log');
+});
+
+test('ADR 0424: without ctx.accessScopes contents stay closed, the rest of the operator API works', async () => {
+  const { ctx, routers } = bareContext({ operatorAuth: { sessionPrincipal: async () => ({ email: 'ops@example.com' }) } });
+  await activate(ctx);
+  const api = routers[0] as OperatorHandler;
+  const refused = await callOperatorApi(api, 'POST', CONTENT_PATH);
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error?.code, 'access.scope_required');
+  assert.equal((await callOperatorApi(api, 'GET', '/facilitations')).body.error?.code, 'engine_unavailable');
 });

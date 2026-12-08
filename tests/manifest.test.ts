@@ -8,6 +8,7 @@ import { FACILITATION_ENGINE_CAPABILITY } from '@idaria/plugin-api';
 import { DEFAULT_DECISION_METHODS, DEFAULT_PRIORITISATION_METHODS, FACILITATOR_SETTING_KEYS } from '../src/config.js';
 import { KERNEL_SERVICE_NAMES } from '../src/kernel.js';
 import { ENGINE_VERSION } from '../src/plugin.js';
+import { CONTENT_ACCESS_SCOPE } from '../src/http/operatorApi.js';
 
 const root = process.cwd();
 
@@ -29,7 +30,7 @@ test('version is the same in package.json, manifest.yaml and the engine', () => 
 test('the manifest is of kind archetype and keeps the engine capability for kernels that find it by that', () => {
   assert.match(manifest, new RegExp(`provides:\\n\\s+- "${FACILITATION_ENGINE_CAPABILITY}"`));
   assert.match(manifest, /^\s{2}kind: "archetype"$/m);
-  assert.match(manifest, /^\s{2}core: ">=1\.120\.0 <2\.0"$/m);
+  assert.match(manifest, /^\s{2}core: ">=1\.135\.0 <2\.0"$/m);
 });
 
 /** The entries of one list of the `archetype:` block. */
@@ -119,4 +120,14 @@ test('the set-up guide and the README say which model a facilitator needs', () =
   assert.match(manifest, /Sonnet-class model/);
   assert.match(manifest, /Modell der Sonnet-Klasse/);
   assert.match(readFileSync(join(root, 'README.md'), 'utf8'), /needs a Sonnet-class model/);
+});
+
+test('ADR 0424: the manifest declares the content scope the operator API asks for, with en + de texts', () => {
+  const block = /^ {2}access_scopes:\n((?: {4}.*\n)+)/m.exec(manifest)?.[1] ?? '';
+  const ids = [...block.matchAll(/^ {4}- id: "([^"]+)"$/gm)].map((m) => m[1]);
+  assert.deepEqual(ids, [CONTENT_ACCESS_SCOPE]);
+  for (const key of ['label', 'reason']) {
+    const texts = new RegExp(`^ {6}${key}:\\n {8}en: "(.+)"\\n {8}de: "(.+)"$`, 'm').exec(block);
+    assert.ok(texts, `${key} has en and de`);
+  }
 });

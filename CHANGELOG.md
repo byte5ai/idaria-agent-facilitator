@@ -4,6 +4,8 @@
 
 ### Changed
 
+- **Contents behind an access scope** (byte5ai/idaria ADR 0424): the manifest declares `facilitation.content` in `permissions.access_scopes`. `POST /api/v1/facilitation/facilitations/:id/content` asks the kernel per request (`ctx.accessScopes.routeCallerHolds`) whether the caller holds it, before the reason is checked or the audit row is written; without it the answer is `403` with `error.code` `access.scope_required` in the API's envelope, naming no scope; the facilitations view shows a sentence asking for access. A failing check counts as not held and is logged without content. Administrators hold every scope, so nothing changes for today's operators; the kernel records an administrator's use (`access_scope.admin_use`). Metadata, the audit list and termination stay as they are. Without `ctx.accessScopes` contents stay closed.
+- **`compat.core` floor and peer requirement move to `@idaria/plugin-api` 1.135.0** (kernel v0.302.0, the first that enforces access scopes and publishes `ctx.accessScopes`).
 - Packaging: `npm run package` now runs `tsc` itself on an empty `dist/` and stops on type errors, so the ZIP can no longer miss a module or carry files of deleted sources (byte5ai/idaria-plugin-starter#15). `npm run build` beforehand is no longer needed. No version bump.
 - **Builds against `@idaria/plugin-api` from npm** (byte5ai/idaria ADR 0405). The SDK is an
   exact dev dependency (1.120.0) instead of `file:../odoo-bot/middleware/packages/plugin-api`,

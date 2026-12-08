@@ -56,7 +56,10 @@ compat:
   # spec 5.14); 1.6.0 is built against it.
   # 1.120.0 is the first @idaria/plugin-api on npm and equals the exact
   # devDependency the plugin is built against (byte5ai/idaria ADR 0405 §8).
-  core: ">=1.120.0 <2.0"
+  # 1.135.0 is the first kernel that enforces access scopes and publishes
+  # `ctx.accessScopes` (ADR 0424 §11); the operator API opens contents only
+  # through it.
+  core: ">=1.135.0 <2.0"
   node: ">=20"
 
 # The archetype this plugin delivers. Read strictly by the kernel.
@@ -528,6 +531,17 @@ permissions:
     outbound: []
   filesystem:
     scratch: false
+  # ADR 0424. The operator binds the scope to people and groups on the plugin
+  # page; administrators hold every scope. The operator API asks the kernel
+  # per request before it opens the contents of a facilitation.
+  access_scopes:
+    - id: "facilitation.content"
+      label:
+        en: "Facilitation contents"
+        de: "Inhalte von Moderationen"
+      reason:
+        en: "Lets an operator open the contents and protocol of a facilitation through the operator API. Each access needs a stated reason, which is recorded and noted in the facilitation's protocol. Metadata and ending a facilitation are not covered."
+        de: "Erlaubt Betreibern, Inhalte und Protokoll einer Moderation über die Operator-API zu öffnen. Jeder Zugriff braucht einen Grund, der festgehalten und im Protokoll der Moderation vermerkt wird. Metadaten und das Beenden einer Moderation sind nicht betroffen."
 
 integrations: []
 

@@ -2,7 +2,9 @@
 // only through an audited access with a stated reason, and termination.
 //
 // The kernel mounts it behind its session gate (`auth: 'session'`), so every
-// request here already belongs to a signed-in operator. `handle()` is the
+// request here already belongs to a signed-in operator. Reading contents also
+// needs the access scope `facilitation.content` (ADR 0424), checked per
+// request by the kernel; metadata, the audit list and termination do not. `handle()` is the
 // whole API as a function of plain values; `router()` adapts it to Express,
 // which the kernel provides. No Express import: the package ships unbundled
 // and a middleware is just a function.
@@ -12,6 +14,15 @@ import type { FacilitationEngine } from '../engine/engine.js';
 import { listAudit, listMetadata, operatorContent, operatorTerminate } from '../engine/governance.js';
 
 export const OPERATOR_API_PREFIX = '/api/v1/facilitation';
+
+/** The access scope that opens the contents of a facilitation (ADR 0424),
+ *  declared in `permissions.access_scopes` of the manifest. */
+export const CONTENT_ACCESS_SCOPE = 'facilitation.content';
+
+/** `code` of the refusal without the scope; the kernel's own (ADR 0424 §6). */
+export const ACCESS_SCOPE_REQUIRED_CODE = 'access.scope_required';
+
+const CONTENT_PATH = /^\/facilitations\/[^/]+\/content\/?$/;
 
 export interface ApiRequest {
   method: string;
@@ -106,7 +117,22 @@ interface ExpressLikeResponse {
 /** Resolves the signed-in operator for the audit trail. */
 export type ActorResolver = (cookieHeader: string | undefined) => Promise<string | undefined>;
 
-export function router(engine: FacilitationEngine, resolveActor: ActorResolver) {
+/** Whether the caller of this request holds {@link CONTENT_ACCESS_SCOPE} now:
+ *  the kernel's answer (`ctx.accessScopes.routeCallerHolds`). */
+export type ContentAccessCheck = (req: unknown) => Promise<boolean>;
+
+async function mayReadContents(check: ContentAccessCheck | undefined, req: unknown): Promise<boolean> {
+  // No check means a kernel that does not enforce access scopes: contents
+  // stay closed (ADR 0424 §11).
+  if (!check) return false;
+  try {
+    return await check(req);
+  } catch {
+    return false;
+  }
+}
+
+export function router(engine: FacilitationEngine, resolveActor: ActorResolver, contentAccess: ContentAccessCheck | undefined) {
   return (req: ExpressLikeRequest, res: ExpressLikeResponse): void => {
     void (async () => {
       const cookie = req.headers['cookie'];
@@ -115,6 +141,11 @@ export function router(engine: FacilitationEngine, resolveActor: ActorResolver) 
       const actor = await resolveActor(Array.isArray(cookie) ? cookie.join('; ') : cookie);
       const path = req.path ?? (req.url ?? '/').split('?')[0] ?? '/';
       const audited = req.method.toUpperCase() === 'POST';
+      if (audited && CONTENT_PATH.test(path) && !(await mayReadContents(contentAccess, req))) {
+        // Before the audit row and before any read; the body names no scope.
+        res.status(403).json(fail(403, ACCESS_SCOPE_REQUIRED_CODE, 'You do not have access to this.').body);
+        return;
+      }
       if (audited && !actor) {
         res.status(403).json(fail(403, 'unknown_operator', 'The signed-in operator could not be identified, so this action cannot be audited.').body);
         return;

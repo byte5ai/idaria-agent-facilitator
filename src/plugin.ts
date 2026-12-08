@@ -22,7 +22,7 @@ import type { EngineConfig } from './config.js';
 import { ARCHETYPE_PROCESSES_SERVICE_NAME } from './engine/endOfService.js';
 import type { ArchetypeProcessesService } from './engine/endOfService.js';
 import { FacilitationEngine } from './engine/engine.js';
-import { OPERATOR_API_PREFIX, router as operatorRouter } from './http/operatorApi.js';
+import { CONTENT_ACCESS_SCOPE, OPERATOR_API_PREFIX, router as operatorRouter } from './http/operatorApi.js';
 import { KERNEL_SERVICE_NAMES, createKernel, resolveService } from './kernel.js';
 import { buildTools } from './tools/index.js';
 
@@ -230,11 +230,17 @@ export async function activate(ctx: PluginContext): Promise<FacilitatorHandle> {
   // A database whose migrations did not go through is not one to work on.
   engine.setUsable(() => unavailableReason === undefined);
   for (const tool of buildTools(engine)) disposers.push(ctx.tools.register(tool.spec, tool.handler));
-  // Operator API, behind the kernel's session gate.
+  // Operator API, behind the kernel's session gate. Contents additionally
+  // need the access scope `facilitation.content` (ADR 0424), asked of the
+  // kernel per request; without `ctx.accessScopes` contents stay closed.
+  const accessScopes = ctx.accessScopes;
+  const contentAccess = accessScopes
+    ? async (req: unknown) => (await accessScopes.routeCallerHolds(req, CONTENT_ACCESS_SCOPE)).outcome === 'held'
+    : undefined;
   disposers.push(
     ctx.routes.register(
       OPERATOR_API_PREFIX,
-      operatorRouter(engine, async (cookie) => (await ctx.operatorAuth?.sessionPrincipal?.(cookie))?.email),
+      operatorRouter(engine, async (cookie) => (await ctx.operatorAuth?.sessionPrincipal?.(cookie))?.email, contentAccess),
       { auth: 'session', body: 'json' },
     ),
   );

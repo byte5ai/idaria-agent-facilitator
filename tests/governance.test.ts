@@ -104,6 +104,7 @@ test('operator: terminate needs a reason, is audited and ends with an abort repo
 test('the HTTP adapter refuses an audited action when the operator cannot be named', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('go-adapter', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
+  let holdsContent = true;
   const call = (actor: string | undefined, method: string, path: string, body?: unknown): Promise<{ status: number; body: ApiResponse['body'] }> =>
     new Promise((resolve) => {
       const res = {
@@ -117,12 +118,20 @@ test('the HTTP adapter refuses an audited action when the operator cannot be nam
           return undefined;
         },
       };
-      router(h.engine, async () => actor)({ method, path, query: {}, body, headers: { cookie: 'session=x' } }, res);
+      router(h.engine, async () => actor, async () => holdsContent)({ method, path, query: {}, body, headers: { cookie: 'session=x' } }, res);
     });
   assert.equal((await call(undefined, 'GET', '/facilitations')).status, 200);
   const anonymous = await call(undefined, 'POST', `/facilitations/${f.id}/content`, { reason: 'Complaint from a participant' });
   assert.equal(anonymous.status, 403);
   assert.deepEqual(await listAudit(h.db.pool, f.id), []);
+  // ADR 0424: without the scope `facilitation.content` nothing is read and nothing audited.
+  holdsContent = false;
+  const unscoped = await call('ops@example.com', 'POST', `/facilitations/${f.id}/content`, { reason: 'Complaint from a participant' });
+  assert.equal(unscoped.status, 403);
+  assert.equal(unscoped.body.error?.code, 'access.scope_required');
+  assert.equal(unscoped.body.data, null);
+  assert.deepEqual(await listAudit(h.db.pool, f.id), []);
+  holdsContent = true;
   const named = await call('ops@example.com', 'POST', `/facilitations/${f.id}/content`, { reason: 'Complaint from a participant' });
   assert.equal(named.status, 200);
   assert.equal((await listAudit(h.db.pool, f.id))[0]?.actor, 'ops@example.com');

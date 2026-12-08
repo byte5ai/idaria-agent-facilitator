@@ -34,7 +34,7 @@ the model turn. Everything a facilitation is made of lives in this plugin:
 
 | What | Version |
 |---|---|
-| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and `@idaria/plugin-api` >= 1.120.0 (kernel v0.271.1 or later). The manifest says so (`compat.core: >=1.120.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
+| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and access scopes (ADR 0424), `@idaria/plugin-api` >= 1.135.0 (kernel v0.302.0 or later). The manifest says so (`compat.core: >=1.135.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
 | Model of the facilitator | Sonnet-class or stronger (see "Which model") |
 | Postgres | required. The plugin declares `permissions.sql`; an operator grants it. The kernel then creates the schema `plg_idaria_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
 | Channel | one that gives each facilitator its own identity and delivers every message of a moderated conversation. Teams: `@idaria/channel-teams` >= 0.49.0, the first release under this id (it delivers what is addressed to a facilitator during a follow-up, and private messages of participants) |
@@ -219,6 +219,15 @@ set is kept and stated in the log.
   `POST /facilitations/:id/content` and `POST /facilitations/:id/terminate`
   (both need `{ "reason": "..." }` and are audited),
   `GET /facilitations/:id/audit`.
+- **Access to contents** (ADR 0424): reading contents also needs the access
+  scope `facilitation.content` ("Facilitation contents" / "Inhalte von
+  Moderationen"), which the operator binds to people and groups on the
+  plugin page. Administrators hold every scope, so today every signed-in
+  operator still reads contents with a reason; the scope starts to separate
+  once accounts without administrator rights exist. Without it the request is
+  refused with `403 access.scope_required` before anything is read or
+  audited. Metadata, the audit list and ending a facilitation are not
+  covered.
 
 - **After a restart or a grant change** the engine comes up by itself and
   resumes what was running. A facilitation whose conversation the kernel no

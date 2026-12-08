@@ -29,7 +29,9 @@ async function say(conv: string, who: string, text: string) {
   return record;
 }
 const api = (method: string, path: string, body?: unknown, query: Record<string, unknown> = {}): Promise<ApiResponse> =>
-  handle(h.engine, { method, path, query, body, actor: 'op@example.com' });
+  // The operator holds `facilitation.content` here (ADR 0424); the refusal
+  // without it is pinned in 'the HTTP adapter refuses …'.
+  handle(h.engine, { method, path, query, body, actor: 'op@example.com', holdsContentScope: async () => true });
 
 test('visibility: an active participant sees everything, one who left sees what was there until they left, anybody else nothing', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('go-visible', FOUR);
@@ -130,6 +132,13 @@ test('the HTTP adapter refuses an audited action when the operator cannot be nam
   assert.equal(unscoped.status, 403);
   assert.equal(unscoped.body.error?.code, 'access.scope_required');
   assert.equal(unscoped.body.data, null);
+  assert.deepEqual(await listAudit(h.db.pool, f.id), []);
+  // Path variants reach the same branch of handle(), and the scope with it.
+  for (const variant of [`/facilitations/${f.id}/content/`, `//facilitations//${f.id}/content`, `/facilitations/${f.id}//content//`]) {
+    const res = await call('ops@example.com', 'POST', variant, { reason: 'Complaint from a participant' });
+    assert.equal(res.status, 403, variant);
+    assert.equal(res.body.error?.code, 'access.scope_required', variant);
+  }
   assert.deepEqual(await listAudit(h.db.pool, f.id), []);
   holdsContent = true;
   const named = await call('ops@example.com', 'POST', `/facilitations/${f.id}/content`, { reason: 'Complaint from a participant' });

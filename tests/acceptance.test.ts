@@ -437,9 +437,14 @@ test('11. visibility: a user outside the conversation cannot read a protocol; op
 
   const list = await handle(h.engine, { method: 'GET', path: '/facilitations', query: {}, body: undefined, actor: 'op@example.com' });
   assert.ok(!JSON.stringify(list.body).includes('Pick a venue') && !JSON.stringify(list.body).includes('Anna'), 'metadata only');
-  const refused = await handle(h.engine, { method: 'POST', path: `/facilitations/${f.id}/content`, query: {}, body: {}, actor: 'op@example.com' });
+  const holdsContentScope = async () => true;
+  const refused = await handle(h.engine, { method: 'POST', path: `/facilitations/${f.id}/content`, query: {}, body: {}, actor: 'op@example.com', holdsContentScope });
   assert.equal(refused.status, 400);
-  const content = await handle(h.engine, { method: 'POST', path: `/facilitations/${f.id}/content`, query: {}, body: { reason: 'Data subject access request 2026-114' }, actor: 'op@example.com' });
+  // ADR 0424 — without the access scope nothing is read and nothing audited.
+  const unscoped = await handle(h.engine, { method: 'POST', path: `/facilitations/${f.id}/content`, query: {}, body: { reason: 'Data subject access request 2026-114' }, actor: 'op@example.com' });
+  assert.equal(unscoped.status, 403);
+  assert.equal(unscoped.body.error?.code, 'access.scope_required');
+  const content = await handle(h.engine, { method: 'POST', path: `/facilitations/${f.id}/content`, query: {}, body: { reason: 'Data subject access request 2026-114' }, actor: 'op@example.com', holdsContentScope });
   assert.equal(content.status, 200);
   assert.deepEqual((await listAudit(h.db.pool, f.id)).map((a) => [a.action, a.actor, a.reason]), [['content_read', 'op@example.com', 'Data subject access request 2026-114']]);
   await tool(conv, 'facilitation_stop', { reason: 'test over' });

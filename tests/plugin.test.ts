@@ -178,6 +178,25 @@ test('ADR 0424: contents open only when the kernel says the caller holds facilit
   assert.equal(asked.length, 0);
 });
 
+test('ADR 0424: a scope check that throws refuses contents and is logged without content', async () => {
+  const accessScopes = {
+    routeCallerHolds: async () => {
+      throw new TypeError('kernel unavailable: secret detail');
+    },
+    turnAudienceHolds: async () => ({ outcome: 'refused', reason: 'unattributed' }),
+  };
+  const { ctx, routers, logs } = bareContext({
+    accessScopes,
+    operatorAuth: { sessionPrincipal: async () => ({ email: 'ops@example.com' }) },
+  });
+  await activate(ctx);
+  const refused = await callOperatorApi(routers[0] as OperatorHandler, 'POST', CONTENT_PATH);
+  assert.equal(refused.status, 403);
+  assert.equal(refused.body.error?.code, 'access.scope_required');
+  assert.ok(logs.some((l) => l.includes('access scope check failed (TypeError)')), 'the failure is logged');
+  assert.ok(!logs.some((l) => l.includes('secret detail')), 'the error message stays out of the log');
+});
+
 test('ADR 0424: without ctx.accessScopes contents stay closed, the rest of the operator API works', async () => {
   const { ctx, routers } = bareContext({ operatorAuth: { sessionPrincipal: async () => ({ email: 'ops@example.com' }) } });
   await activate(ctx);

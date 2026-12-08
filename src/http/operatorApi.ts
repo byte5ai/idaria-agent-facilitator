@@ -9,6 +9,8 @@
 // which the kernel provides. No Express import: the package ships unbundled
 // and a middleware is just a function.
 
+import { ACCESS_SCOPE_REQUIRED_CODE } from '@idaria/plugin-api';
+
 import { Refusal } from '../engine/core.js';
 import type { FacilitationEngine } from '../engine/engine.js';
 import { listAudit, listMetadata, operatorContent, operatorTerminate } from '../engine/governance.js';
@@ -19,10 +21,6 @@ export const OPERATOR_API_PREFIX = '/api/v1/facilitation';
  *  declared in `permissions.access_scopes` of the manifest. */
 export const CONTENT_ACCESS_SCOPE = 'facilitation.content';
 
-/** `code` of the refusal without the scope; the kernel's own (ADR 0424 §6). */
-export const ACCESS_SCOPE_REQUIRED_CODE = 'access.scope_required';
-
-const CONTENT_PATH = /^\/facilitations\/[^/]+\/content\/?$/;
 
 export interface ApiRequest {
   method: string;
@@ -32,6 +30,9 @@ export interface ApiRequest {
   body: unknown;
   /** Who is signed in, as the kernel resolved it. */
   actor: string;
+  /** ADR 0424 — whether the caller holds `facilitation.content` now, as the
+   *  kernel answers it for this request. Absent: contents stay closed. */
+  holdsContentScope?: () => Promise<boolean>;
 }
 
 export interface ApiResponse {
@@ -50,14 +51,34 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 const field = (body: unknown, key: string): string | undefined =>
   body !== null && typeof body === 'object' ? text((body as Record<string, unknown>)[key]) : undefined;
 
+/** The kernel's answer for this request; no check, or one that fails, is no. */
+async function holdsContentScope(engine: FacilitationEngine, request: ApiRequest): Promise<boolean> {
+  if (!request.holdsContentScope) return false;
+  try {
+    return await request.holdsContentScope();
+  } catch (err) {
+    // Error class only: the request carries no content worth logging.
+    engine.core.log(`operator api: access scope check failed (${err instanceof Error ? err.name : typeof err}), refusing contents`);
+    return false;
+  }
+}
+
 export async function handle(engine: FacilitationEngine, request: ApiRequest): Promise<ApiResponse> {
-  if (!engine.available()) return fail(503, 'engine_unavailable', 'The facilitation engine has no database.');
-  const db = engine.core.db();
+  // One parse for the scope gate and the dispatch below, so no path variant
+  // reaches the content branch without the gate.
   const segments = request.path.split('/').filter((s) => s !== '');
   const method = request.method.toUpperCase();
+  const [root, id, action] = segments;
+  const readsContents = root === 'facilitations' && id !== undefined && action === 'content' && method === 'POST';
+  // ADR 0424 — the scope comes first: before the engine, the reason and the
+  // audit row, so a caller without it learns nothing about the facilitation.
+  if (readsContents && !(await holdsContentScope(engine, request))) {
+    return fail(403, ACCESS_SCOPE_REQUIRED_CODE, 'You do not have access to this.');
+  }
+  if (!engine.available()) return fail(503, 'engine_unavailable', 'The facilitation engine has no database.');
+  const db = engine.core.db();
   try {
-    if (segments[0] !== 'facilitations') return fail(404, 'not_found', 'No such resource.');
-    const [, id, action] = segments;
+    if (root !== 'facilitations') return fail(404, 'not_found', 'No such resource.');
 
     if (id === undefined) {
       if (method !== 'GET') return fail(405, 'method_not_allowed', 'Use GET.');
@@ -81,8 +102,9 @@ export async function handle(engine: FacilitationEngine, request: ApiRequest): P
       return ok(audit.map((a) => ({ action: a.action, actor: a.actor, reason: a.reason, occurredAt: a.occurredAt.toISOString() })));
     }
 
-    // Reading contents is a POST: it writes the audit record and needs a reason.
-    if (action === 'content' && method === 'POST') {
+    // Reading contents is a POST: it writes the audit record and needs a
+    // reason. `readsContents` above is this branch's condition; the gate ran.
+    if (readsContents) {
       return ok(await operatorContent(engine.core, id, request.actor, field(request.body, 'reason')));
     }
 
@@ -121,17 +143,6 @@ export type ActorResolver = (cookieHeader: string | undefined) => Promise<string
  *  the kernel's answer (`ctx.accessScopes.routeCallerHolds`). */
 export type ContentAccessCheck = (req: unknown) => Promise<boolean>;
 
-async function mayReadContents(check: ContentAccessCheck | undefined, req: unknown): Promise<boolean> {
-  // No check means a kernel that does not enforce access scopes: contents
-  // stay closed (ADR 0424 §11).
-  if (!check) return false;
-  try {
-    return await check(req);
-  } catch {
-    return false;
-  }
-}
-
 export function router(engine: FacilitationEngine, resolveActor: ActorResolver, contentAccess: ContentAccessCheck | undefined) {
   return (req: ExpressLikeRequest, res: ExpressLikeResponse): void => {
     void (async () => {
@@ -141,16 +152,18 @@ export function router(engine: FacilitationEngine, resolveActor: ActorResolver, 
       const actor = await resolveActor(Array.isArray(cookie) ? cookie.join('; ') : cookie);
       const path = req.path ?? (req.url ?? '/').split('?')[0] ?? '/';
       const audited = req.method.toUpperCase() === 'POST';
-      if (audited && CONTENT_PATH.test(path) && !(await mayReadContents(contentAccess, req))) {
-        // Before the audit row and before any read; the body names no scope.
-        res.status(403).json(fail(403, ACCESS_SCOPE_REQUIRED_CODE, 'You do not have access to this.').body);
-        return;
-      }
       if (audited && !actor) {
         res.status(403).json(fail(403, 'unknown_operator', 'The signed-in operator could not be identified, so this action cannot be audited.').body);
         return;
       }
-      const response = await handle(engine, { method: req.method, path, query: req.query ?? {}, body: req.body, actor: actor ?? 'operator' });
+      const response = await handle(engine, {
+        method: req.method,
+        path,
+        query: req.query ?? {},
+        body: req.body,
+        actor: actor ?? 'operator',
+        ...(contentAccess ? { holdsContentScope: () => contentAccess(req) } : {}),
+      });
       res.status(response.status).json(response.body);
     })();
   };

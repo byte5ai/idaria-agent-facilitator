@@ -47,6 +47,7 @@
       audit: 'Recorded operator access',
       auditActions: { content_read: 'contents read', terminate: 'terminated' },
       terminated: 'The facilitation was ended. The group has been told.',
+      noAccess: 'You have no access to the contents of facilitations. Ask an administrator to give you access on the plugin page.',
       loading: 'Loading…',
       unavailable: 'The facilitation engine is not available: ',
       failed: 'The request failed: ',
@@ -88,6 +89,7 @@
       audit: 'Festgehaltene Operator-Zugriffe',
       auditActions: { content_read: 'Inhalte gelesen', terminate: 'beendet' },
       terminated: 'Die Moderation wurde beendet. Die Gruppe wurde informiert.',
+      noAccess: 'Du hast keinen Zugriff auf Inhalte von Moderationen. Bitte einen Administrator, ihn dir auf der Plugin-Seite zu geben.',
       loading: 'Lädt…',
       unavailable: 'Die Facilitation-Engine ist nicht verfügbar: ',
       failed: 'Die Anfrage ist fehlgeschlagen: ',
@@ -165,6 +167,8 @@
 
   function describeError(result) {
     var error = result.payload && result.payload.error;
+    // ADR 0424 — the refusal names no scope; say what to do instead.
+    if (error && error.code === 'access.scope_required') return t.noAccess;
     return error ? error.message : 'HTTP ' + result.status;
   }
 

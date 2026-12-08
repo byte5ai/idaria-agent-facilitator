@@ -34,7 +34,7 @@ the model turn. Everything a facilitation is made of lives in this plugin:
 
 | What | Version |
 |---|---|
-| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and access scopes (ADR 0424), `@idaria/plugin-api` >= 1.135.0 (kernel v0.302.0 or later). The manifest says so (`compat.core: >=1.135.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
+| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and access scopes (ADR 0424), `@idaria/plugin-api` >= 1.137.0, the first that reads the person-data declaration of ADR 0426. The manifest says so (`compat.core: >=1.137.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a facilitation needs, nothing starts and the facilitator says what is missing |
 | Model of the facilitator | Sonnet-class or stronger (see "Which model") |
 | Postgres | required. The plugin declares `permissions.sql`; an operator grants it. The kernel then creates the schema `plg_idaria_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
 | Channel | one that gives each facilitator its own identity and delivers every message of a moderated conversation. Teams: `@idaria/channel-teams` >= 0.49.0, the first release under this id (it delivers what is addressed to a facilitator during a follow-up, and private messages of participants) |
@@ -235,6 +235,60 @@ set is kept and stated in the log.
   disabled) is taken up again with a line to the group, or, when the kernel
   keeps refusing for two minutes, ended as aborted with the reason in its
   protocol. It is never left active.
+
+## Personal data and the user purge (1.10.0)
+
+The kernel's user purge (byte5ai/idaria ADR 0426) reaches the facilitation
+tables through `permissions.sql.tables` in the manifest. The kernel stores that
+declaration when the plugin activates and executes it itself, also after an
+uninstall; no plugin code runs. Every table of the plugin's schema is listed.
+
+A facilitation belongs to the whole group, so its records lose the person and
+keep their rows: the kernel writes one pseudonym per purge run
+(`purged:<random>`) into the person's key columns, the same in every table, so
+the votes, contributions and protocol lines of that person still belong
+together and every count and result stays as it was.
+
+| Table | Person key (form) | Action |
+|---|---|---|
+| `acks` | `principal` (principal) | delete: a confirmation the person was asked for |
+| `outbox` | `target_principal` (principal) | delete: messages to the person alone |
+| `stakeholders` | `principal` (principal), `address` (email) | delete: the person's own protocol subscription |
+| `transcript_segments` | `author_principal` (principal) | delete: what the person said into their own microphone |
+| `session_participants` | `principal_id` (principal) | anonymize: pseudonym, name replaced, `left` |
+| `participants` | `principal_id`, `canonical_principal` (principal), `email` (email) | anonymize: pseudonym, name replaced, e-mail removed, `left` |
+| `contributions` | `participant_principal` (principal) | anonymize: the vote or idea stays and counts |
+| `action_items` | `owner_principal` (principal) | anonymize |
+| `proposals`, `dod_versions` | `proposed_by` (principal) | anonymize |
+| `events` | `actor` (principal) | anonymize; migration 0012 lets exactly this change through the append-only rule |
+| `inbound` | `author_principal` (principal) | anonymize: the ledger keeps an event from being processed twice |
+| `access_audit` | `actor` (email of the operator) | anonymize: the access stays on record |
+| `sessions` | `linked_by` (principal) | anonymize |
+| `facilitations` | `initiator_principal`, `initiator_participant` (principal) | anonymize |
+| `cards`, `closings`, `clusters`, `decisions`, `jobs`, `locks`, `scopes`, `steps`, the ledger | none | untouched |
+
+Each principal column is declared twice, as `principal` (`user:<channel user
+id>`, what the kernel states for authors, tool callers and roster members) and
+as `channel_user_id` (the raw id a membership event may carry when it already
+contains a colon). A removed participant is set to `left`, so nobody waits for
+them; a person who is still a member of the conversation is a participant
+again, under their own key, the next time the engine reads the member list.
+
+What the purge does not reach, by design of ADR 0426:
+
+- **Lists of several people in jsonb**: `proposals.consents` and
+  `proposals.objections`, `closings.objections`, the assignments in
+  `decisions.result`, and `facilitations.settings` (expected names, people the
+  facilitator could not reach). The kernel matches inside jsonb but replaces
+  only whole columns, which would erase the other people's entries.
+- **Prose**: the frozen closing document and the decision statements name
+  participants; contributions, proposals, action items, the protocol's
+  payloads and operator reasons may too. The kernel does not search free text;
+  the declared prose columns are named in the purge preview.
+- **Who added a stakeholder** (`stakeholders.added_by`): the row belongs to
+  the stakeholder, whose entry would go with a match.
+- `scopes.people_key` is a cache of everybody registered on a kernel scope,
+  rewritten when the people change.
 
 ## Execution scopes (1.4.0)
 

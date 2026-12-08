@@ -1,9 +1,30 @@
 # Changelog
 
-## Unreleased
+## 1.10.0
+
+### Added
+
+- **Person data for the user purge** (byte5ai/idaria ADR 0426, byte5ai/idaria#2681). The
+  manifest lists every table of the plugin's schema under `permissions.sql.tables` with
+  its person keys and what the kernel's user purge does to a matching row. Group records
+  (the facilitation, participants, contributions and votes, protocol events, proposals,
+  definitions of done, action items, linked sessions, the inbound ledger and the operator
+  access audit) keep their rows and get the purge run's pseudonym; a removed participant
+  is set to `left`. The person's own rows (pending confirmations, messages addressed to
+  them alone, their stakeholder entry, their own transcript segments) are deleted. Lists
+  of several people inside jsonb and prose are not reached; README "Personal data and the
+  user purge" names them. A contract test reads the declaration with
+  `parseSqlTablesDeclaration`, checks it against the migrated tables and their columns,
+  and runs it against a live facilitation the way the kernel does.
+- **Migration 0012**: the append-only rule of the event log lets one UPDATE through, the
+  one that replaces the actor with a purge pseudonym (`purged:…`) and changes nothing
+  else. Any other change is refused as before.
 
 ### Changed
 
+- **`compat.core` floor and peer requirement move to `@idaria/plugin-api` 1.137.0**, the
+  first that reads `permissions.sql.tables`. Tests parse the manifest with `yaml` (dev
+  dependency).
 - **Contents behind an access scope** (byte5ai/idaria ADR 0424): the manifest declares `facilitation.content` in `permissions.access_scopes`. `POST /api/v1/facilitation/facilitations/:id/content` asks the kernel per request (`ctx.accessScopes.routeCallerHolds`) whether the caller holds it, before the reason is checked or the audit row is written; without it the answer is `403` with `error.code` `access.scope_required` in the API's envelope, naming no scope; the facilitations view shows a sentence asking for access. A failing check counts as not held and is logged without content. Administrators hold every scope, so nothing changes for today's operators; the kernel records an administrator's use (`access_scope.admin_use`). Metadata, the audit list and termination stay as they are. Without `ctx.accessScopes` contents stay closed.
 - **`compat.core` floor and peer requirement move to `@idaria/plugin-api` 1.135.0** (kernel v0.302.0, the first that enforces access scopes and publishes `ctx.accessScopes`).
 - Packaging: `npm run package` now runs `tsc` itself on an empty `dist/` and stops on type errors, so the ZIP can no longer miss a module or carry files of deleted sources (byte5ai/idaria-plugin-starter#15). `npm run build` beforehand is no longer needed. No version bump.

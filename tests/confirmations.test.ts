@@ -25,7 +25,7 @@ async function say(conv: string, who: string, text: string, opts = {}) {
   return record;
 }
 const read = (conv: string, messageId: string, ballot: string): Promise<string> =>
-  h.tool('facilitation_record_contribution', { messageId, kind: 'vote', summary: 'x', ballot }, { conversation: conv });
+  h.tool('facilitation_record_contribution', { messageId, kind: 'vote', summary: 'x', ballot }, { chat: conv });
 async function counted(conv: string, principal: string): Promise<Ballot | undefined> {
   const f = await h.facilitation(conv);
   const step = (await store.listSteps(h.db.pool, f.id))[0];
@@ -36,7 +36,7 @@ async function counted(conv: string, principal: string): Promise<Ballot | undefi
 const pending = async (conv: string, principal: string) => store.pendingAcks(h.db.pool, (await h.facilitation(conv)).id, principal);
 
 test('review 1: a direct vote cancels the open confirmation request; a later "ja" does not bring the old reading back', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cf-leftover', FOUR);
+  const conv = h.kernel.chat('cf-leftover', FOUR);
   await startActive(h, conv, VENUES);
   const free = await say(conv, 'anna', 'the old town, I think');
   await read(conv, free.messageId, 'B');
@@ -53,7 +53,7 @@ test('review 1: a direct vote cancels the open confirmation request; a later "ja
 });
 
 test('review 1: a confirmation from round one does not wipe the ballot of the runoff', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cf-runoff', [ANNA, BERT]);
+  const conv = h.kernel.chat('cf-runoff', [ANNA, BERT]);
   await startActive(h, conv, VENUES);
   const stale = await say(conv, 'anna', 'maybe the castle');
   await read(conv, stale.messageId, 'C');
@@ -67,7 +67,7 @@ test('review 1: a confirmation from round one does not wipe the ballot of the ru
 });
 
 test('review 1: confirming replaces only what was recorded before the request', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cf-before', FOUR);
+  const conv = h.kernel.chat('cf-before', FOUR);
   await startActive(h, conv, VENUES);
   await say(conv, 'bert', 'A'); // recorded first
   const free = await say(conv, 'bert', 'actually the old town suits me better');
@@ -78,14 +78,14 @@ test('review 1: confirming replaces only what was recorded before the request', 
 });
 
 test('review 1: a bare "ja" confirms only the most recent thing the facilitator asked that person', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cf-recent', FOUR);
+  const conv = h.kernel.chat('cf-recent', FOUR);
   await startActive(h, conv, VENUES);
   const free = await say(conv, 'cara', 'castle hill sounds nice');
   await read(conv, free.messageId, 'C');
   const prompt = h.kernel.groupPosts(conv).at(-1);
-  // The facilitator then asks Cara something else.
+  // The moderator then asks Cara something else.
   const other = await say(conv, 'cara', 'or was it the other one');
-  await h.tool('facilitation_clarify', { messageId: other.messageId, question: 'do you mean the harbour?' }, { conversation: conv });
+  await h.tool('facilitation_clarify', { messageId: other.messageId, question: 'do you mean the harbour?' }, { chat: conv });
   await say(conv, 'cara', 'ja');
   assert.equal(await counted(conv, 'user:cara'), undefined, '"ja" answered the question, not the older request');
   assert.equal((await pending(conv, 'user:cara')).length, 1);

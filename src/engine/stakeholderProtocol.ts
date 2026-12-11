@@ -1,9 +1,9 @@
-// The facilitation protocol as a confirmed stakeholder receives it (spec 5.8,
+// The moderation protocol as a confirmed stakeholder receives it (spec 5.8,
 // 5.11; #2078 criterion 30, #2065 criteria 39, 55, 63).
 //
 // A stakeholder is outside the process: they get the final protocol with its
 // result status and the next steps, never contributions, status or anything
-// else of the running facilitation, and never a session protocol. The filter
+// else of the running moderation, and never a session protocol. The filter
 // works on whole, separately labelled parts:
 //
 //   part           labels
@@ -45,7 +45,7 @@ export interface ProtocolPart {
   lines: string[];
 }
 
-/** The facilitation protocol in its labelled parts. */
+/** The moderation protocol in its labelled parts. */
 export async function protocolParts(q: Queryable, f: Facilitation): Promise<ProtocolPart[]> {
   const t = texts(f.language);
   const p = t.protocol;

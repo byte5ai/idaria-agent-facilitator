@@ -36,19 +36,19 @@ const sources = async (conv: string): Promise<Record<string, string>> =>
 const notices = (conv: string): number => posts(conv).filter((p) => /^I cannot verify right now who belongs/.test(p)).length;
 
 test('a complete member list at start fixes the platform roster; the start asks it fresh', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-source', [ANNA, BERT]);
+  const conv = h.kernel.chat('el-source', [ANNA, BERT]);
   h.kernel.rosterStatus.set(conv, 'complete');
-  await h.tool('facilitation_start', VOTE, { conversation: conv });
+  await h.tool('facilitation_start', VOTE, { chat: conv });
   const f = await h.facilitation(conv);
   assert.equal(f.electorateSource, 'platform_roster');
-  assert.ok(h.kernel.rosterAsks.some((a) => a.conversationId === conv && a.fresh === true), 'the source is fixed on a fresh answer');
+  assert.ok(h.kernel.rosterAsks.some((a) => a.chatId === conv && a.fresh === true), 'the source is fixed on a fresh answer');
   assert.deepEqual(await sources(conv), { 'user:anna': 'roster', 'user:bert': 'roster' });
 });
 
 test('criterion 35: a join the channel did not report within the cache lifetime is found by the fresh query before the decision', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-missed-join', [ANNA, BERT]);
+  const conv = h.kernel.chat('el-missed-join', [ANNA, BERT]);
   h.kernel.rosterCacheMs = 5 * MINUTE_MS;
-  await h.tool('facilitation_start', VOTE, { conversation: conv });
+  await h.tool('facilitation_start', VOTE, { chat: conv });
   // A plain roster read caches the list for five minutes; Cara joins within
   // them, and her membership event is lost.
   await h.kernel.kernel().rosters()?.getRoster('teams', conv);
@@ -64,8 +64,8 @@ test('criterion 35: a join the channel did not report within the cache lifetime 
 });
 
 test('criterion 35: a fresh answer `partial` holds the automatic decision, says so once, and a later `complete` lets it through', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-partial', [ANNA, BERT]);
-  await h.tool('facilitation_start', VOTE, { conversation: conv });
+  const conv = h.kernel.chat('el-partial', [ANNA, BERT]);
+  await h.tool('facilitation_start', VOTE, { chat: conv });
   h.kernel.rosterStatus.set(conv, 'partial');
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'A');
@@ -84,8 +84,8 @@ test('criterion 35: a fresh answer `partial` holds the automatic decision, says 
 });
 
 test('criterion 35: an unknown roster at the decision is retried at the next reminder', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-reminder', [ANNA, BERT]);
-  await h.tool('facilitation_start', { ...VOTE, deadline: inHours(3) }, { conversation: conv });
+  const conv = h.kernel.chat('el-reminder', [ANNA, BERT]);
+  await h.tool('facilitation_start', { ...VOTE, deadline: inHours(3) }, { chat: conv });
   h.kernel.rosterStatus.set(conv, 'unknown');
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'B');
@@ -99,14 +99,14 @@ test('criterion 35: an unknown roster at the decision is retried at the next rem
 });
 
 test('criterion 35: a declared list counts the initiator\'s names, a person named by somebody else who confirmed, and a person who posted', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-declared', [ANNA, BERT, CARA, DAVE], { partialRoster: true });
-  const answer = await h.tool('facilitation_start', { ...VOTE, participants: ['Anna', 'Bert'] }, { conversation: conv });
+  const conv = h.kernel.chat('el-declared', [ANNA, BERT, CARA, DAVE], { partialRoster: true });
+  const answer = await h.tool('facilitation_start', { ...VOTE, participants: ['Anna', 'Bert'] }, { chat: conv });
   assert.match(answer, /Participants:/);
   assert.equal((await h.facilitation(conv)).electorateSource, 'declared_list');
   // Bert names Dave, who is missing; Dave counts once he writes himself.
-  assert.match(await h.tool('facilitation_name_participant', { name: 'Dave' }, { conversation: conv, caller: 'bert' }), /was named/);
+  assert.match(await h.tool('facilitation_name_participant', { name: 'Dave' }, { chat: conv, caller: 'bert' }), /was named/);
   assert.match(posts(conv).at(-1) ?? '', /^Bert named Dave as a participant\. Dave, please write here once/);
-  assert.match(await h.tool('facilitation_name_participant', { name: 'Dave' }, { conversation: conv, caller: 'anna' }), /already named/);
+  assert.match(await h.tool('facilitation_name_participant', { name: 'Dave' }, { chat: conv, caller: 'anna' }), /already named/);
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'A');
   assert.equal(await phase(conv), 'active', 'Dave is waited for');
@@ -119,15 +119,15 @@ test('criterion 35: a declared list counts the initiator\'s names, a person name
 });
 
 test('naming somebody on a complete platform roster is refused; nobody is removed by others', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-name-refused', [ANNA, BERT]);
-  await h.tool('facilitation_start', VOTE, { conversation: conv });
-  assert.match(await h.tool('facilitation_name_participant', { name: 'Cara' }, { conversation: conv, caller: 'bert' }), /^Refused \(roster_complete\)/);
+  const conv = h.kernel.chat('el-name-refused', [ANNA, BERT]);
+  await h.tool('facilitation_start', VOTE, { chat: conv });
+  assert.match(await h.tool('facilitation_name_participant', { name: 'Cara' }, { chat: conv, caller: 'bert' }), /^Refused \(roster_complete\)/);
 });
 
 test('a proposal whose window ends on a partial roster is held, and passes once the list is complete', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-proposal', [ANNA, BERT]);
-  await h.tool('facilitation_start', { ...VOTE, deadline: inHours(48) }, { conversation: conv });
-  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { conversation: conv, caller: 'anna' });
+  const conv = h.kernel.chat('el-proposal', [ANNA, BERT]);
+  await h.tool('facilitation_start', { ...VOTE, deadline: inHours(48) }, { chat: conv });
+  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { chat: conv, caller: 'anna' });
   const f = await h.facilitation(conv);
   const proposal = await store.openProposal(h.db.pool, f.id);
   assert.ok(proposal);
@@ -144,8 +144,8 @@ test('a proposal whose window ends on a partial roster is held, and passes once 
 });
 
 test('criterion 44: the final consent asks the roster fresh, then hourly for at most 24 hours, then gives up', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-final', [ANNA, BERT]);
-  await h.tool('facilitation_start', VOTE, { conversation: conv });
+  const conv = h.kernel.chat('el-final', [ANNA, BERT]);
+  await h.tool('facilitation_start', VOTE, { chat: conv });
   const f = await h.facilitation(conv);
   const windowEnd = h.clock.now();
   const ask = () => h.engine.core.work(f.id, (w) => finalConsentElectorate(w, windowEnd));
@@ -163,9 +163,9 @@ test('criterion 44: the final consent asks the roster fresh, then hourly for at 
 });
 
 test('a proposal is decided at the end of its window on the fresh list: a person whose join was missed is found first', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-unanimous', [ANNA, BERT]);
-  await h.tool('facilitation_start', { ...VOTE, deadline: inHours(48) }, { conversation: conv });
-  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { conversation: conv, caller: 'anna' });
+  const conv = h.kernel.chat('el-unanimous', [ANNA, BERT]);
+  await h.tool('facilitation_start', { ...VOTE, deadline: inHours(48) }, { chat: conv });
+  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { chat: conv, caller: 'anna' });
   const f = await h.facilitation(conv);
   h.kernel.join(conv, CARA, { missed: true });
   await say(conv, 'anna', 'agreed');
@@ -177,8 +177,8 @@ test('a proposal is decided at the end of its window on the fresh list: a person
 });
 
 test('a consent step at the deadline on an unverifiable list ends with an abort that says why', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-consent-deadline', [ANNA, BERT]);
-  await h.tool('facilitation_start', { goal: 'We go with plan B', method: 'consent', statement: 'Plan B', open: true, deadline: inHours(2) }, { conversation: conv });
+  const conv = h.kernel.chat('el-consent-deadline', [ANNA, BERT]);
+  await h.tool('facilitation_start', { goal: 'We go with plan B', method: 'consent', statement: 'Plan B', open: true, deadline: inHours(2) }, { chat: conv });
   await say(conv, 'anna', 'consent');
   h.kernel.rosterStatus.set(conv, 'partial');
   h.clock.advance(2 * HOUR_MS + MINUTE_MS);
@@ -189,9 +189,9 @@ test('a consent step at the deadline on an unverifiable list ends with an abort 
 });
 
 test('a held proposal keeps one retry waiting, however many messages look at it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('el-one-retry', [ANNA, BERT]);
-  await h.tool('facilitation_start', { ...VOTE, deadline: inHours(48) }, { conversation: conv });
-  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { conversation: conv, caller: 'anna' });
+  const conv = h.kernel.chat('el-one-retry', [ANNA, BERT]);
+  await h.tool('facilitation_start', { ...VOTE, deadline: inHours(48) }, { chat: conv });
+  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { chat: conv, caller: 'anna' });
   const f = await h.facilitation(conv);
   const proposal = await store.openProposal(h.db.pool, f.id);
   assert.ok(proposal);

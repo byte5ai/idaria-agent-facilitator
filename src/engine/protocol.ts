@@ -1,6 +1,6 @@
 // The protocol (spec 2.2 "Record"): the path to the result, decisions with
 // their rationale, open points, and action items with owner and due date.
-// Built from the tables of one facilitation, deterministically.
+// Built from the tables of one moderation, deterministically.
 
 import { importOf } from './imports.js';
 import type { Queryable } from '../db/pool.js';
@@ -119,7 +119,7 @@ export async function buildProtocol(q: Queryable, f: Facilitation, opts: Protoco
 /**
  * Send somebody what they are owed with the protocol, privately.
  *
- * A facilitator can write privately only to people who have its app, so a
+ * A moderator can write privately only to people who have its app, so a
  * private message that cannot arrive is the normal case, not an error. Then
  * the protocol stands in the group, once, with one short line: nobody is
  * pointed at a private message that will not come, and nobody is named.

@@ -69,7 +69,7 @@ export function tallyOf(f: Facilitation, participation: Participation, hasOpenPr
   return undefined;
 }
 
-/** The status once a facilitation has ended: what it reached, who took part
+/** The status once a moderation has ended: what it reached, who took part
  *  in reaching it, and the action items with their owners. */
 async function statusAfterClose(q: Queryable, f: Facilitation): Promise<string> {
   const t = texts(f.language);

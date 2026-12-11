@@ -22,14 +22,14 @@ after(async () => {
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
 const inHours = (hours: number): string => new Date(h.clock.now().getTime() + hours * HOUR_MS).toISOString();
-const start = (conv: string, extra: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool('facilitation_start', { ...VOTE, ...extra }, { conversation: conv, caller });
+const start = (conv: string, extra: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool('facilitation_start', { ...VOTE, ...extra }, { chat: conv, caller });
 async function say(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text);
   await h.settle();
 }
 const names = async (conv: string): Promise<string[]> => (await store.listParticipants(h.db.pool, (await h.facilitation(conv)).id)).map((p) => p.principalId).sort();
-/** A conversation whose members the channel cannot list. */
-const unlisted = (id: string): string => h.kernel.conversation(id, FOUR, { noRoster: true });
+/** A chat whose members the channel cannot list. */
+const unlisted = (id: string): string => h.kernel.chat(id, FOUR, { noRoster: true });
 
 test('without a member list a vote needs the participants or a deadline; nothing is created otherwise', { skip: PG_SKIP }, async () => {
   const conv = unlisted('pa-refuse');
@@ -40,7 +40,7 @@ test('without a member list a vote needs the participants or a deadline; nothing
   assert.equal(posts(conv).length, 0);
   assert.match(await start(conv, { deadline: inHours(3), closeRule: 'all_contributed' }), /^Refused \(participants_unknown\)/);
   await assert.rejects(h.facilitation(conv));
-  assert.equal(h.kernel.subscriptions.size, 0, 'the conversation is not read for a facilitation that was refused');
+  assert.equal(h.kernel.subscriptions.size, 0, 'the chat is not read for a moderation that was refused');
 });
 
 test('without a member list a vote with a deadline is evaluated at the deadline, and the handshake says why', { skip: PG_SKIP }, async () => {
@@ -48,7 +48,7 @@ test('without a member list a vote with a deadline is evaluated at the deadline,
   await start(conv, { deadline: inHours(3) });
   const f = await h.facilitation(conv);
   assert.equal(f.closeRule, 'at_deadline');
-  assert.match(posts(conv)[0] ?? '', /I cannot see who belongs to this conversation, so I cannot tell when everybody has voted\. I evaluate at the deadline\./);
+  assert.match(posts(conv)[0] ?? '', /I cannot see who belongs to this chat, so I cannot tell when everybody has voted\. I evaluate at the deadline\./);
   assert.doesNotMatch(posts(conv)[0] ?? '', /until everybody has contributed/);
   // The first ballot of anybody is not "everybody".
   await say(conv, 'bert', 'A');
@@ -77,7 +77,7 @@ test('the initiator always takes part and gets the report, with or without a mem
 });
 
 test('participants named in the request are taken: resolved against the member list, the initiator included, nobody else', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pa-named', FOUR);
+  const conv = h.kernel.chat('pa-named', FOUR);
   const answer = await start(conv, { participants: ['bert', 'Cara'] });
   assert.match(answer, /Participants: Anna, Bert, Cara\./);
   assert.deepEqual(await names(conv), ['user:anna', 'user:bert', 'user:cara']);
@@ -104,7 +104,7 @@ test('a named participant nobody can be matched to is kept as named, asked to wr
   await say(conv, 'bert', 'A');
   assert.equal((await h.facilitation(conv)).phase, 'active', 'Cara is still waited for');
   assert.deepEqual(await names(conv), ['user:anna', 'user:bert', 'user:dave']);
-  assert.match(await h.tool('facilitation_status', {}, { conversation: conv }), /Still open: 1 contribution/);
+  assert.match(await h.tool('facilitation_status', {}, { chat: conv }), /Still open: 1 contribution/);
   await say(conv, 'cara', 'A');
   assert.equal((await h.facilitation(conv)).phase, 'closed');
   assert.deepEqual((await h.facilitation(conv)).settings.expected ?? [], []);
@@ -119,20 +119,20 @@ test('a facilitation that runs without a member list never closes on "everybody 
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'A');
   assert.equal((await h.facilitation(conv)).phase, 'active');
-  assert.match(await h.tool('facilitation_propose_change', { change: 'close_rule', closeRule: 'all_contributed' }, { conversation: conv }), /^Refused \(participants_unknown\)/);
+  assert.match(await h.tool('facilitation_propose_change', { change: 'close_rule', closeRule: 'all_contributed' }, { chat: conv }), /^Refused \(participants_unknown\)/);
 });
 
 test('a proposal is not accepted early by "everybody agreed" while the list is unknown', { skip: PG_SKIP }, async () => {
   const conv = unlisted('pa-proposal');
   await start(conv, { deadline: inHours(48) });
-  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { conversation: conv });
+  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { chat: conv });
   await say(conv, 'anna', 'agreed');
   const f = await h.facilitation(conv);
   assert.ok(await store.openProposal(h.db.pool, f.id), 'one voice is not everybody: the window stays open');
 
-  const known = h.kernel.conversation('pa-proposal-known', [ANNA, BERT]);
+  const known = h.kernel.chat('pa-proposal-known', [ANNA, BERT]);
   await start(known, { deadline: inHours(48) });
-  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { conversation: known });
+  await h.tool('facilitation_propose_change', { change: 'deadline', deadline: inHours(72) }, { chat: known });
   for (const who of ['anna', 'bert']) await say(known, who, 'agreed');
   assert.ok(await store.openProposal(h.db.pool, (await h.facilitation(known)).id), 'everybody agreeing does not end the window either (spec 5.7)');
   await passWindow(h, known);
@@ -140,7 +140,7 @@ test('a proposal is not accepted early by "everybody agreed" while the list is u
 });
 
 test('a reminder with nobody left to remind says so on record', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pa-nobody', [CARA, DAVE]);
+  const conv = h.kernel.chat('pa-nobody', [CARA, DAVE]);
   await start(conv, { deadline: inHours(3), closeRule: 'at_deadline' }, 'cara');
   for (const who of ['cara', 'dave']) await say(conv, who, 'A');
   const f = await h.facilitation(conv);

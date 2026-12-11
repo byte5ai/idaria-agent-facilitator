@@ -15,9 +15,9 @@ after(async () => {
 });
 
 test('start creates a configuring facilitation with the roster; open posts the handshake as the facilitator', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-start', FOUR);
-  const answer = await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', deadline: '2026-11-21T09:00:00Z' }, { conversation: conv, caller: 'bert' });
-  assert.match(answer, /^Facilitation created, phase: configuring/);
+  const conv = h.kernel.chat('lc-start', FOUR);
+  const answer = await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', deadline: '2026-11-21T09:00:00Z' }, { chat: conv, caller: 'bert' });
+  assert.match(answer, /^Moderation created, phase: configuring/);
   assert.match(answer, /Participants: Anna, Bert, Cara, Dave/);
   let f = await h.facilitation(conv);
   assert.equal(f.phase, 'configuring');
@@ -25,7 +25,7 @@ test('start creates a configuring facilitation with the roster; open posts the h
   assert.equal(f.initiatorParticipant, 'user:bert');
   assert.equal(h.kernel.groupPosts(conv).length, 0, 'nothing is posted before the group agreed');
 
-  assert.match(await h.tool('facilitation_open', {}, { conversation: conv }), /^Opened/);
+  assert.match(await h.tool('facilitation_open', {}, { chat: conv }), /^Opened/);
   f = await h.facilitation(conv);
   assert.equal(f.phase, 'active');
   const posts = h.kernel.groupPosts(conv);
@@ -34,47 +34,47 @@ test('start creates a configuring facilitation with the roster; open posts the h
   for (const part of ['I am Mira', 'Started by: Bert', 'Goal: Pick a venue', 'Done when (version 1): A venue is chosen', 'Anna, Bert, Cara, Dave', 'Deadline:', '"status"', '"stop"']) {
     assert.ok(posts[0]?.text.includes(part), `handshake lacks: ${part}`);
   }
-  assert.match(await h.tool('facilitation_start', { goal: 'x', definitionOfDone: 'y' }, { conversation: conv }), /^Refused \(already_active\)/);
+  assert.match(await h.tool('facilitation_start', { goal: 'x', definitionOfDone: 'y' }, { chat: conv }), /^Refused \(already_active\)/);
 });
 
 test('no own identity: the facilitator does not start and says so; nothing is created', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-noid', FOUR);
+  const conv = h.kernel.chat('lc-noid', FOUR);
   h.kernel.noIdentity.add('ghost');
-  const answer = await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { agent: 'ghost', conversation: conv });
+  const answer = await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { agent: 'ghost', chat: conv });
   assert.match(answer, /^Refused \(no_identity\)/);
   assert.match(answer, /Nothing was started/);
-  await assert.rejects(h.facilitation(conv), /no facilitation/);
+  await assert.rejects(h.facilitation(conv), /no moderation/);
 
   // Without a readiness service the subscription is the gate, with the same answer.
   h.kernel.absent.add('readiness');
-  const again = await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { agent: 'ghost', conversation: conv });
+  const again = await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { agent: 'ghost', chat: conv });
   h.kernel.absent.delete('readiness');
   assert.match(again, /never speaks through another bot/);
   assert.equal(h.kernel.posts.filter((p) => p.as === 'ghost').length, 0, 'no default-bot fallback');
 });
 
 test('readiness: missing consent is named exactly and nothing starts', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-consent', FOUR);
+  const conv = h.kernel.chat('lc-consent', FOUR);
   h.kernel.notReady.set(`mira|${conv}`, [{ code: 'consent_missing', message: 'RSC ChatMessage.Read.Chat is not consented in this chat' }]);
-  const answer = await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { conversation: conv });
+  const answer = await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { chat: conv });
   assert.match(answer, /^Refused \(not_ready\)/);
   assert.match(answer, /consent_missing: RSC ChatMessage\.Read\.Chat is not consented in this chat/);
   assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false);
 });
 
 test('a tool call without kernel context is refused; there is no "latest facilitation" fallback', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-ctx', FOUR);
+  const conv = h.kernel.chat('lc-ctx', FOUR);
   await startActive(h, conv);
   const { buildTools } = await import('../src/tools/index.js');
   const status = buildTools(h.engine).find((t) => t.spec.name === 'facilitation_status');
-  assert.match(textOf(await status?.handler({})), /a facilitation is never guessed/);
-  assert.match(textOf(await status?.handler({ conversationId: conv }, { agentSlug: 'mira', channelType: 'teams' })), /never guessed/, 'a conversation id as a tool argument is ignored');
-  const other = h.kernel.conversation('lc-ctx-other', FOUR);
-  assert.match(await h.tool('facilitation_status', {}, { conversation: other }), /^Refused \(no_facilitation\)/);
+  assert.match(textOf(await status?.handler({})), /a moderation is never guessed/);
+  assert.match(textOf(await status?.handler({ chatId: conv }, { agentSlug: 'mira', channelType: 'teams' })), /never guessed/, 'a chat id as a tool argument is ignored');
+  const other = h.kernel.chat('lc-ctx-other', FOUR);
+  assert.match(await h.tool('facilitation_status', {}, { chat: other }), /^Refused \(no_facilitation\)/);
 });
 
 test('"status" and "stop" from the group work without mentioning the facilitator and without a model', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-cmd', FOUR);
+  const conv = h.kernel.chat('lc-cmd', FOUR);
   await startActive(h, conv);
   const turnsBefore = h.kernel.turns.length;
   await h.kernel.say(conv, 'cara', 'Status?');
@@ -90,7 +90,7 @@ test('"status" and "stop" from the group work without mentioning the facilitator
   assert.equal(f.closeReason, 'stopped by Dave');
   assert.match(h.kernel.groupPosts(conv).at(-1)?.text ?? '', /Dave asked to stop/);
   assert.equal(h.kernel.turns.length, turnsBefore, 'no model turn for commands');
-  assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false, 'the conversation is released');
+  assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false, 'the chat is released');
   assert.ok(f.purgeAfter, 'retention is scheduled');
 
   await h.kernel.say(conv, 'anna', 'hello again');
@@ -99,7 +99,7 @@ test('"status" and "stop" from the group work without mentioning the facilitator
 });
 
 test('free text goes to the facilitator turn with the state of this facilitation; its answer is posted, [silent] is not', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-turn', FOUR);
+  const conv = h.kernel.chat('lc-turn', FOUR);
   await startActive(h, conv);
   h.kernel.onTurn = () => 'What matters most to you about the venue?';
   const said = await h.kernel.say(conv, 'anna', 'I am not sure where to begin');
@@ -123,13 +123,13 @@ test('free text goes to the facilitator turn with the state of this facilitation
   await h.kernel.say(conv, 'bert', 'and now?');
   await h.settle();
   const f = await h.facilitation(conv);
-  assert.equal(f.phase, 'active', 'a failed turn does not end the facilitation');
+  assert.equal(f.phase, 'active', 'a failed turn does not end the moderation');
   assert.equal((await store.listEvents(h.db.pool, f.id, ['turn_failed'])).length, 1);
   h.kernel.onTurn = () => '[silent]';
 });
 
 test('an event is processed once, and a restart replays what arrived while the engine was down', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-replay', FOUR);
+  const conv = h.kernel.chat('lc-replay', FOUR);
   const f = await startActive(h, conv);
   const first = await h.kernel.say(conv, 'anna', 'first');
   await h.settle();
@@ -152,34 +152,34 @@ test('an event is processed once, and a restart replays what arrived while the e
 });
 
 test('membership: joining is welcomed and counted, leaving keeps contributions, an initiator who leaves loses the role', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-members', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('lc-members', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv);
   h.kernel.join(conv, DAVE);
   await h.settle();
   assert.match(h.kernel.groupPosts(conv).at(-1)?.text ?? '', /Welcome, Dave/);
   let people = await store.listParticipants(h.db.pool, f.id);
   assert.deepEqual(people.find((p) => p.principalId === 'user:dave')?.source, 'joined');
-  assert.match(await h.tool('facilitation_status', {}, { conversation: conv }), /Still open: 4 contributions/);
+  assert.match(await h.tool('facilitation_status', {}, { chat: conv }), /Still open: 4 contributions/);
 
   h.kernel.leave(conv, 'cara');
   await h.settle();
   people = await store.listParticipants(h.db.pool, f.id);
   assert.equal(people.find((p) => p.principalId === 'user:cara')?.status, 'left');
-  assert.match(await h.tool('facilitation_status', {}, { conversation: conv }), /Still open: 3 contributions$/m);
+  assert.match(await h.tool('facilitation_status', {}, { chat: conv }), /Still open: 3 contributions$/m);
 
   h.kernel.leave(conv, 'anna');
   await h.settle();
   const texts = h.kernel.groupPosts(conv).map((p) => p.text);
-  assert.ok(texts.some((t) => /Anna started this facilitation and has left/.test(t)));
+  assert.ok(texts.some((t) => /Anna started this moderation and has left/.test(t)));
   assert.equal((await store.listEvents(h.db.pool, f.id, ['initiator_left'])).length, 1);
 });
 
 test('an unlisted roster is said out loud and whoever writes joins', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-partial', [ANNA], { partialRoster: true });
-  const answer = await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { conversation: conv });
+  const conv = h.kernel.chat('lc-partial', [ANNA], { partialRoster: true });
+  const answer = await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { chat: conv });
   assert.match(answer, /Tell the group: The channel could not list every member/);
-  await h.tool('facilitation_open', {}, { conversation: conv });
-  h.kernel.conversation(conv, [ANNA, BERT], { partialRoster: true });
+  await h.tool('facilitation_open', {}, { chat: conv });
+  h.kernel.chat(conv, [ANNA, BERT], { partialRoster: true });
   await h.kernel.say(conv, 'bert', 'hi, I am here too');
   await h.settle();
   const f = await h.facilitation(conv);
@@ -190,16 +190,16 @@ test('a second engine in the same process shares the hooks without doubling them
   // Another engine on another kernel and database: a replica, or a second activation.
   const other = await createHarness();
   try {
-    const conv = h.kernel.conversation('lc-two-engines', [ANNA, BERT]);
-    await h.tool('facilitation_start', { goal: 'Where to eat', definitionOfDone: 'A place is chosen', agenda: [{ kind: 'discuss', title: 'Talk' }, { kind: 'decide', title: 'Vote', method: 'single', options: ['Thai', 'Pizza'] }] }, { conversation: conv });
-    await h.tool('facilitation_open', {}, { conversation: conv });
+    const conv = h.kernel.chat('lc-two-engines', [ANNA, BERT]);
+    await h.tool('facilitation_start', { goal: 'Where to eat', definitionOfDone: 'A place is chosen', agenda: [{ kind: 'discuss', title: 'Talk' }, { kind: 'decide', title: 'Vote', method: 'single', options: ['Thai', 'Pizza'] }] }, { chat: conv });
+    await h.tool('facilitation_open', {}, { chat: conv });
     await h.kernel.say(conv, 'anna', 'what are the options?');
     await h.settle();
     const context = h.kernel.turns.at(-1)?.engineContext ?? '';
     assert.equal(context.split('# Agenda').length - 1, 1, 'each section of the turn context appears once');
     assert.equal(context.split('# Means in this session').length - 1, 1);
-    await h.tool('facilitation_step', { action: 'close' }, { conversation: conv });
-    await h.tool('facilitation_step', { action: 'close' }, { conversation: conv });
+    await h.tool('facilitation_step', { action: 'close' }, { chat: conv });
+    await h.tool('facilitation_step', { action: 'close' }, { chat: conv });
     await h.kernel.say(conv, 'anna', 'A');
     await h.kernel.say(conv, 'bert', 'A');
     await h.settle();
@@ -211,8 +211,8 @@ test('a second engine in the same process shares the hooks without doubling them
   }
 });
 
-test('review: a bot that is added to the conversation never becomes a participant', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lc-bot-joins', [ANNA, BERT]);
+test('review: a bot that is added to the chat never becomes a participant', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('lc-bot-joins', [ANNA, BERT]);
   const f = await startActive(h, conv, { method: 'single', options: ['Thai', 'Pizza'] });
   const before = h.kernel.groupPosts(conv).length;
   h.kernel.joinBot(conv, '28:other-bot', 'Jonas');
@@ -226,7 +226,7 @@ test('review: a bot that is added to the conversation never becomes a participan
 });
 
 test('review: the scheduler tick does not wait for a facilitator turn that is still running', { skip: PG_SKIP, timeout: 20_000 }, async () => {
-  const conv = h.kernel.conversation('lc-slow-turn', [ANNA, BERT]);
+  const conv = h.kernel.chat('lc-slow-turn', [ANNA, BERT]);
   await startActive(h, conv);
   let finish: (text: string) => void = () => undefined;
   h.kernel.onTurn = () => new Promise<string>((resolve) => (finish = resolve));

@@ -41,7 +41,7 @@ test('0005, the safety net: a trigger that came along with its table but still c
   assert.equal(await functionSchema(), h.db.schema);
   await h.db.admin.query(`DROP FUNCTION public.${fn}()`);
 
-  const conv = h.kernel.conversation('od-append-only', [ANNA, BERT]);
+  const conv = h.kernel.chat('od-append-only', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
   await assert.rejects(h.db.pool.query('UPDATE plg_idaria_agent_facilitator_events SET kind = $1 WHERE facilitation_id = $2', ['edited', f.id]), /append-only/);
 });

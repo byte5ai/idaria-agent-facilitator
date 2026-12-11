@@ -5,7 +5,7 @@
 // can name who said something. A contribution read from free text counts only
 // after its author confirmed the echo.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { insert, update } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -21,13 +21,13 @@ export const mention = (p: Pick<Participant, 'principalId' | 'displayName'>): { 
 });
 
 /**
- * Was the message written after the facilitation became active? What counts
+ * Was the message written after the moderation became active? What counts
  * is when the message was CREATED: an old message does not become current by
  * being edited. For anything but a 'created' record the engine looks up when
  * it saw the message being created; a message it never saw created predates
- * its reading of the conversation.
+ * its reading of the chat.
  */
-export async function writtenAfterStart(w: Pick<Work, 'tx' | 'f'>, record: ConversationMessageRecord): Promise<boolean> {
+export async function writtenAfterStart(w: Pick<Work, 'tx' | 'f'>, record: ChatMessageRecord): Promise<boolean> {
   if (!w.f.activatedAt) return false;
   // A card answer is its own event, not a revision of an older message.
   const created = record.kind === 'created' || record.kind === 'card_answer' ? new Date(record.occurredAt) : await store.writtenAt(w.tx, w.f.id, record.messageId);
@@ -35,29 +35,29 @@ export async function writtenAfterStart(w: Pick<Work, 'tx' | 'f'>, record: Conve
 }
 
 /** Who may contribute with this message, or why not. */
-export async function authorOf(w: Work, record: ConversationMessageRecord): Promise<Participant> {
-  if (record.channelType !== w.f.channelType || record.conversationId !== w.f.conversationId) {
-    throw new Refusal('foreign_message', 'That message belongs to another conversation.');
+export async function authorOf(w: Work, record: ChatMessageRecord): Promise<Participant> {
+  if (record.channelType !== w.f.channelType || record.chatId !== w.f.chatId) {
+    throw new Refusal('foreign_message', 'That message belongs to another chat.');
   }
   if (record.kind === 'deleted') throw new Refusal('deleted_message', 'That message was deleted.');
   if (w.f.phase !== 'active') {
-    throw new Refusal('not_active', `The facilitation is ${w.f.phase}; contributions are recorded only while it is active.`);
+    throw new Refusal('not_active', `The moderation is ${w.f.phase}; contributions are recorded only while it is active.`);
   }
   if (!(await writtenAfterStart(w, record))) {
-    throw new Refusal('before_start', 'That message was written before this facilitation started. It does not count here.');
+    throw new Refusal('before_start', 'That message was written before this moderation started. It does not count here.');
   }
   if (record.quoted === true || record.forwarded === true) {
     throw new Refusal('not_own_words', 'That message quotes or forwards somebody else. A person contributes only in their own message.');
   }
   const participant = await store.getParticipant(w.tx, w.f.id, principalKey(record.author));
   if (!participant || participant.status !== 'active') {
-    throw new Refusal('not_participant', 'The author of that message is not a participant of this facilitation.');
+    throw new Refusal('not_participant', 'The author of that message is not a participant of this moderation.');
   }
   return participant;
 }
 
 export interface RecordInput {
-  record: ConversationMessageRecord;
+  record: ChatMessageRecord;
   author: Participant;
   step: Step;
   kind: ContributionKind;
@@ -170,7 +170,7 @@ async function askToConfirm(w: Work, input: Pick<RecordInput, 'author' | 'source
  * Recording is quiet (spec 5.3, 5.14): a contribution in the announced
  * format is not echoed in the group. (A reaction on the message would be the
  * acknowledgement where the channel supports one; the kernel offers no
- * contract for the facilitator to react, so there is nothing.) Only a
+ * contract for the moderator to react, so there is nothing.) Only a
  * reading from free text gets a short question to its author.
  */
 export async function recordContribution(w: Work, input: RecordInput): Promise<Contribution> {
@@ -181,10 +181,10 @@ export async function recordContribution(w: Work, input: RecordInput): Promise<C
   return contribution;
 }
 
-/** The channel can set a reaction as the facilitator (kernel `react`, and
+/** The channel can set a reaction as the moderator (kernel `react`, and
  *  the channel declares `reactions`). */
 export function canReact(w: Pick<Work, 'engine' | 'f'>): boolean {
-  const sends = w.engine.deps.kernel.conversationSend();
+  const sends = w.engine.deps.kernel.chatSend();
   return typeof sends?.react === 'function' && sends.capabilities(w.f.channelType)?.reactions === true;
 }
 
@@ -193,7 +193,7 @@ export function canReact(w: Pick<Work, 'engine' | 'f'>): boolean {
  * gets a reaction on its message where the channel supports reactions, and
  * nothing otherwise. A card answer has no message of its own to react to.
  */
-export function acknowledge(w: Work, record: ConversationMessageRecord): void {
+export function acknowledge(w: Work, record: ChatMessageRecord): void {
   if (record.kind !== 'created' && record.kind !== 'edited') return;
   if (!canReact(w)) return;
   w.post({
@@ -322,7 +322,7 @@ export async function withdrawByMessage(w: Work, messageId: string): Promise<boo
 /** One clarifying question per message; the contribution stays out until resolved. */
 export async function askClarification(
   w: Work,
-  input: { record: ConversationMessageRecord; author: Participant; step: Step; question: string },
+  input: { record: ChatMessageRecord; author: Participant; step: Step; question: string },
 ): Promise<'asked' | 'already_asked'> {
   const [existing] = await ownLiveParts(w, input.record.messageId);
   if (existing && existing.sourceRevision === input.record.revision) {

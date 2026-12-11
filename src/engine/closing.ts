@@ -15,7 +15,7 @@
 //                 `not confirmed` with its reason
 //   dispatch      the final protocol to its recipients (<= 7 days)
 //
-// The result of `concluding` closes the facilitation when its result status
+// The result of `concluding` closes the moderation when its result status
 // is set. Moderation never re-opens. Session closings (F1, #2076) use the
 // same rows with kind `session`.
 
@@ -43,7 +43,7 @@ export const FINAL_CONFIRMATION = 'final_confirmation';
 
 // ── hooks ──────────────────────────────────────────────────────────────────
 
-/** What happens once the result is final: the facilitation closes (decide.ts). */
+/** What happens once the result is final: the moderation closes (decide.ts). */
 export type FinalHook = (w: Work, closing: Closing) => Promise<void>;
 let onResultFinal: FinalHook = async () => {};
 export function setResultFinal(hook: FinalHook): void {
@@ -155,7 +155,7 @@ async function delivered(w: Work, c: Closing, row: OutboxRow): Promise<void> {
 async function undelivered(w: Work, c: Closing, error: string): Promise<void> {
   const next = (await patchClosing(w.tx, c.id, { deliveryStatus: 'not_delivered' })) ?? c;
   await w.event('result_undelivered', 'engine', { closingId: c.id, error });
-  w.engine.log(`facilitation ${w.f.id}: closing document ${c.eventId} v${String(c.documentVersion)} not delivered (${error})`);
+  w.engine.log(`moderation ${w.f.id}: closing document ${c.eventId} v${String(c.documentVersion)} not delivered (${error})`);
   await finalize(w, next, markOf(next) ?? undeliveredMark(c.requiresConfirmation));
 }
 
@@ -229,7 +229,7 @@ export async function dropClosingSends(w: Work, c: Closing, reason: string): Pro
   );
   for (const row of dropped.rows) await w.event('closing_send_dropped', 'engine', { closingId: c.id, purpose: row.purpose, to: row.target_principal ?? 'group', reason });
   if ((mail.rowCount ?? 0) > 0) await w.event('protocol_mail', 'engine', { outcome: 'dropped', reason, closingId: c.id });
-  if (dropped.rows.length + (mail.rowCount ?? 0) > 0) w.engine.log(`facilitation ${w.f.id}: ${String(dropped.rows.length)} send(s) and ${String(mail.rowCount ?? 0)} mail job(s) of closing ${c.eventId} dropped (${reason})`);
+  if (dropped.rows.length + (mail.rowCount ?? 0) > 0) w.engine.log(`moderation ${w.f.id}: ${String(dropped.rows.length)} send(s) and ${String(mail.rowCount ?? 0)} mail job(s) of closing ${c.eventId} dropped (${reason})`);
 }
 
 /** The kernel ended the process while its result was closing (spec A
@@ -237,20 +237,20 @@ export async function dropClosingSends(w: Work, c: Closing, reason: string): Pro
 export async function endResultClosingForAbort(w: Work): Promise<void> {
   const c = await resultClosingOf(w.tx, w.f.id);
   if (!c || c.endedAt !== null) return;
-  await dropClosingSends(w, c, 'the facilitation was aborted');
+  await dropClosingSends(w, c, 'the moderation was aborted');
   await patchClosing(w.tx, c.id, { ...(c.resultStatus === null ? finalPatch({ status: 'aborted' }, w.now) : {}), part: 'done', partStartedAt: w.now, endedAt: w.now });
   await w.event('closing_ended', 'engine', { closingId: c.id, aborted: true });
 }
 
 const endHooks: Array<(w: Work, c: Closing) => Promise<void>> = [];
-/** What follows when a closing has ended (the facilitation's end, retention). */
+/** What follows when a closing has ended (the moderation's end, retention). */
 export function onClosingEnded(hook: (w: Work, c: Closing) => Promise<void>): void {
   if (!endHooks.includes(hook)) endHooks.push(hook);
 }
 
 /**
- * Move every open closing of a facilitation along. Runs after every
- * delivery, under the facilitation's lock, on the locked connection.
+ * Move every open closing of a moderation along. Runs after every
+ * delivery, under the moderation's lock, on the locked connection.
  */
 export async function advanceClosings(engine: EngineCore, client: Db, facilitationId: string): Promise<void> {
   await adoptLegacyResult(engine, client, facilitationId);
@@ -282,7 +282,7 @@ async function advanceOne(engine: EngineCore, client: Db, facilitationId: string
         if (!waitedOut && (await sessionClosingsPending(w.tx, w.f.id))) return;
         const next = (await patchClosing(w.tx, current.id, { part: 'delivery', partStartedAt: w.now })) ?? current;
         await w.event('closing_waited', 'engine', { closingId: current.id, waitedOut });
-        if (waitedOut) w.engine.log(`facilitation ${w.f.id}: the result stopped waiting for open session closings at its limit`);
+        if (waitedOut) w.engine.log(`moderation ${w.f.id}: the result stopped waiting for open session closings at its limit`);
         postDocument(w, next);
         return;
       }
@@ -328,7 +328,7 @@ async function advanceOne(engine: EngineCore, client: Db, facilitationId: string
   }
 }
 
-/** A facilitation that concluded before 1.6 has its result in the outbox
+/** A moderation that concluded before 1.6 has its result in the outbox
  *  but no closing: it gets one (published, as it was then), and its result
  *  rows become that closing's document. */
 async function adoptLegacyResult(engine: EngineCore, client: Db, facilitationId: string): Promise<void> {
@@ -351,12 +351,12 @@ async function legacyClosing(w: Work): Promise<Closing> {
 /**
  * Stop after `concluding` (spec 5.2, criterion 52): an open consent window
  * ends, no further answers count, the frozen result is delivered (again)
- * without a consent request, marked `not confirmed (facilitation stopped)`
+ * without a consent request, marked `not confirmed (moderation stopped)`
  * where confirmation was required and `published` otherwise. No separate
  * abort report. Returns the closing, or undefined when there is none.
  */
 export async function stopResultClosing(w: Work, actor: string): Promise<Closing> {
-  // A facilitation that concluded before 1.6 has no closing yet: it gets one.
+  // A moderation that concluded before 1.6 has no closing yet: it gets one.
   const c = (await resultClosingOf(w.tx, w.f.id)) ?? (await legacyClosing(w));
   if (c.resultStatus !== null) return c;
   const mark = stoppedMark(c.requiresConfirmation);
@@ -364,7 +364,7 @@ export async function stopResultClosing(w: Work, actor: string): Promise<Closing
   await w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'closing_window'`, [w.f.id, w.now]);
   // The version that asked for consent is not sent any more; the new one
   // carries the status instead of the request.
-  await dropClosingSends(w, c, 'replaced: the facilitation was stopped');
+  await dropClosingSends(w, c, 'replaced: the moderation was stopped');
   const redeliver = c.requiresConfirmation || c.deliveryStatus !== 'delivered';
   const next =
     (await patchClosing(w.tx, c.id, {

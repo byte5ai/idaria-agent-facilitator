@@ -23,7 +23,7 @@ import type { ToolDefinition } from './toolkit.js';
 const METHODS: readonly MethodId[] = ['ranked', 'single', 'approval', 'consent', 'assignment'];
 
 async function openStepOrRefuse(w: Work): Promise<Step> {
-  if (w.f.phase !== 'active') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+  if (w.f.phase !== 'active') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
   const step = await store.openStepOf(w.tx, w.f.id);
   if (!step) throw new Refusal('no_open_step', 'No step is open.');
   return step;
@@ -72,7 +72,7 @@ export function processTools(engine: FacilitationEngine): ToolDefinition[] {
             return `Extended by ${String(minutes)} minutes. That was said in the group.`;
           }
           if (isChoiceVote(step)) {
-            // Closing a vote early is the group's decision, never the facilitator's.
+            // Closing a vote early is the group's decision, never the moderator's.
             const closes = voteClosesLine(w.f, step);
             if ((await castBallots(w, step)).length === 0) throw new Refusal('no_votes', `Nobody has voted yet, so there is nothing to count. ${closes} Tell the group that, in your own words. Nothing was changed.`);
             if (await blockingProposal(w)) throw new Refusal('proposal_open', texts(w.f.language).proposalBusy());
@@ -87,14 +87,14 @@ export function processTools(engine: FacilitationEngine): ToolDefinition[] {
             return `Not closed yet: ${String(invited)} ${invited === 1 ? 'person has' : 'people have'} not contributed to this step. They were invited privately and a neutral line was posted in the group. Give them a moment, then call close again. Do not name them.`;
           }
           await closeStep(w, step, 'facilitator');
-          // The last step of a facilitation whose definition of done is free
+          // The last step of a moderation whose definition of done is free
           // text: nothing would close it now, so the close follows at once.
           const rest = (await store.listSteps(w.tx, w.f.id)).filter((s) => s.status !== 'closed');
           if (w.f.phase === 'active' && rest.length === 0 && !(await store.currentDod(w.tx, w.f.id))?.criteria && !(await blockingProposal(w))) {
             const how = await closeOnRequest(w, ctx.callerPrincipalId === undefined ? undefined : principalKey({ id: ctx.callerPrincipalId }));
             return how === 'concluded'
-              ? 'Closed, and it was the last step: the facilitation is concluded and the result was posted in the group. Do not repeat it and do not call facilitation_close.'
-              : 'Closed, and it was the last step: the facilitation is concluded and its closing summary was posted in the group for confirmation; it counts as confirmed when no objection stands at the end of its window. Do not repeat it and do not call facilitation_close.';
+              ? 'Closed, and it was the last step: the moderation is concluded and the result was posted in the group. Do not repeat it and do not call facilitation_close.'
+              : 'Closed, and it was the last step: the moderation is concluded and its closing summary was posted in the group for confirmation; it counts as confirmed when no objection stands at the end of its window. Do not repeat it and do not call facilitation_close.';
           }
           return 'Closed. That was announced in the group and what comes next was opened there.';
         });
@@ -142,7 +142,7 @@ export function processTools(engine: FacilitationEngine): ToolDefinition[] {
           const open = steps.find((s) => s.status === 'open');
           const target = open && (open.method !== null || ['decide', 'prioritise', 'assign'].includes(open.kind)) ? open : steps.find((s) => s.status === 'pending' && s.method !== null);
           if (!target) throw new Refusal('no_deciding_step', 'The agenda has no deciding step that is open or still to come.');
-          // Named here, else the step's own, else the facilitator's default.
+          // Named here, else the step's own, else the moderator's default.
           const finalMethod = method ?? target.method ?? w.f.settings.defaultDecisionMethod;
           if (!finalMethod) throw new Refusal('bad_input', "'method' is required for this step.");
           if (finalMethod !== 'consent' && (!options || options.length < (finalMethod === 'assignment' ? 1 : 2))) throw new Refusal('bad_options', 'Name the options (at least two; for an assignment at least one item).');
@@ -278,11 +278,11 @@ export function processTools(engine: FacilitationEngine): ToolDefinition[] {
         const dueDate = parseInstant(requiredString(args, 'dueDate'));
         if (!dueDate) throw new Refusal('bad_input', 'dueDate must be an ISO 8601 date-time with an offset.');
         return engine.core.work(f.id, async (w) => {
-          if (w.f.phase !== 'active') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+          if (w.f.phase !== 'active') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
           if (dueDate.getTime() <= w.now.getTime()) throw new Refusal('bad_input', 'The due date is in the past.');
           const active = (await store.listParticipants(w.tx, w.f.id)).filter((p) => p.status === 'active');
           const person = resolvePerson(ownerName, undefined, active.map((p) => ({ id: p.principalId, name: p.displayName })));
-          if (typeof person === 'string') throw new Refusal(person, `'${ownerName}' is ${person === 'ambiguous_person' ? 'more than one participant; use the full name' : 'not a participant of this facilitation'}.`);
+          if (typeof person === 'string') throw new Refusal(person, `'${ownerName}' is ${person === 'ambiguous_person' ? 'more than one participant; use the full name' : 'not a participant of this moderation'}.`);
           const owner = active.find((p) => p.principalId === person.id);
           if (!owner) throw new Refusal('unknown_person', `'${ownerName}' is not an active participant.`);
           const item = await proposeActionItem(w, { description, owner, dueDate });
@@ -303,7 +303,7 @@ export function processTools(engine: FacilitationEngine): ToolDefinition[] {
         const f = await liveFacilitation(engine, ctx);
         const topic = requiredString(args, 'topic');
         return engine.core.work(f.id, async (w) => {
-          if (w.f.phase !== 'active') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+          if (w.f.phase !== 'active') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
           await w.event('parked', 'facilitator', { topic });
           w.bump();
           w.post({ purpose: 'parked', key: `${String(w.now.getTime())}:${topic.slice(0, 40)}`, to: 'group', deliveryClass: 'droppable', versionBound: false, requiredPhases: ['active'], text: texts(w.f.language).parked(topic) });
@@ -316,7 +316,7 @@ export function processTools(engine: FacilitationEngine): ToolDefinition[] {
       engine,
       {
         name: 'facilitation_protocol',
-        description: 'The protocol of this facilitation as the engine keeps it: agenda, contributions, confirmed clusters and summaries, decisions with rationale, action items, open points.',
+        description: 'The protocol of this moderation as the engine keeps it: agenda, contributions, confirmed clusters and summaries, decisions with rationale, action items, open points.',
       },
       async (_args, ctx) => {
         const f = await liveFacilitation(engine, ctx);

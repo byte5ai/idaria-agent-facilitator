@@ -4,7 +4,7 @@
 // keeps time, knows who has not spoken yet, and never closes anything
 // silently.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { MINUTE_MS } from '../clock.js';
 import { insert, update } from '../db/sql.js';
@@ -190,7 +190,7 @@ export async function inviteSilentVoices(w: Work, step: Step): Promise<number> {
 
 // ── clusters ────────────────────────────────────────────────────────────────
 
-/** The contributions of a step as the facilitator refers to them: numbered. */
+/** The contributions of a step as the moderator refers to them: numbered. */
 export async function numberedContributions(w: Pick<Work, 'tx' | 'f'>, step: Step): Promise<{ number: number; contribution: Contribution }[]> {
   return (await store.listContributions(w.tx, w.f.id, step.id)).filter((c) => c.status === 'valid').map((contribution, i) => ({ number: i + 1, contribution }));
 }
@@ -251,7 +251,7 @@ async function timeboxEnded(w: Work, stepId: string): Promise<void> {
   await openProposal(w, { kind: 'step_close', summary: step.title, payload: { stepId: step.id }, proposedBy: 'engine', windowMinutes: w.f.settings.confirmWindowMinutes });
 }
 
-// ── set-up of a deciding step during the facilitation ───────────────────────
+// ── set-up of a deciding step during the moderation ───────────────────────
 
 export async function setDecision(w: Work, step: Step, patch: Partial<Pick<Step, 'method' | 'options' | 'methodConfig' | 'title'>>): Promise<Step> {
   const ballots = (await store.listContributions(w.tx, w.f.id, step.id)).filter((c) => c.status === 'valid' && c.payload['ballot'] !== undefined);
@@ -272,17 +272,17 @@ const MOVE_ON = /^(next|weiter|move on|next step|n[aä]chster schritt)$/u;
 
 /**
  * A message that is about the process, not a point to collect: it asks for
- * the vote, to move on or to skip, or it speaks to the facilitator. Such a
- * message is conversation and belongs to the facilitator's turn. A point that
+ * the vote, to move on or to skip, or it speaks to the moderator. Such a
+ * message is chat and belongs to the moderator's turn. A point that
  * happens to match costs its author one confirmation; a request that is
  * swallowed as a point costs the group its way forward.
  */
 const ABOUT_PROCESS =
   /(?<!\p{L})(abstimm\p{L}*|abstimmung|vote|voting|n[aä]chste[rnms]? (schritt|punkt)|next (step|item|point)|weitergehen|weitermachen|move on|[uü]berspring\p{L}*|skip|facilitator|moderator\p{L}*|moderation)(?!\p{L})/iu;
 
-function addressesProcess(record: ConversationMessageRecord, facilitator: string): boolean {
+function addressesProcess(record: ChatMessageRecord, facilitator: string): boolean {
   // The kernel's statement comes first: a message it marks as addressed to
-  // the facilitator is, whatever its wording, and always gets an answer.
+  // the moderator is, whatever its wording, and always gets an answer.
   if (record.addressedToBot === true) return true;
   const text = (record.text ?? '').trim();
   if (text.endsWith('?') || /^@\S+/u.test(text)) return true;
@@ -302,8 +302,8 @@ function addressesProcess(record: ConversationMessageRecord, facilitator: string
  * In a collecting step the announced format is "one point per message": a
  * participant's own message is their contribution, recorded at once and
  * without a model. "next" proposes to close the step (the group consents as
- * for every close). A question, a message addressed to the facilitator or one
- * about the process is conversation and goes to the facilitator's turn.
+ * for every close). A question, a message addressed to the moderator or one
+ * about the process is chat and goes to the moderator's turn.
  */
 /** Steps the group ends itself, with the announced word. */
 const ENDED_BY_THE_GROUP = new Set<Step['kind']>(['collect', 'discuss']);
@@ -343,8 +343,8 @@ const movingOn: InboundHandler = async ({ w, record, author, command }) => {
 /**
  * In a collecting step the announced format is "one point per message": a
  * participant's own message is their contribution, recorded at once and
- * without a model. A question, a message addressed to the facilitator or one
- * about the process is conversation and goes to the facilitator's turn.
+ * without a model. A question, a message addressed to the moderator or one
+ * about the process is chat and goes to the moderator's turn.
  */
 const collecting: InboundHandler = async ({ w, record, author, command, retired }) => {
   if (w.f.phase !== 'active' || !author) return undefined;
@@ -381,7 +381,7 @@ export function pointsOf(text: string): string[] {
 }
 
 /** Methods whose ballot is a choice between announced options. Consent and
- *  assignment are answered in free words, which the facilitator reads. */
+ *  assignment are answered in free words, which the moderator reads. */
 const CHOICE_METHODS = new Set<NonNullable<Step['method']>>(['ranked', 'single', 'approval']);
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -445,13 +445,13 @@ async function voteOpenHint(w: Work, step: Step, eventId: string, reason: 'no_vo
 }
 
 /**
- * In a vote between announced options the facilitator stays quiet (D19).
+ * In a vote between announced options the moderator stays quiet (D19).
  *
  * Ballots and commands were read before this handler, without a model. What
- * is left is conversation among the group: it gets a model turn only when it
- * is meant for the facilitator (a question, its name, something about the
+ * is left is chat among the group: it gets a model turn only when it
+ * is meant for the moderator (a question, its name, something about the
  * process) or may be a ballot in other words. Everything else is on record
- * and not answered: a facilitator that comments on small talk during a vote
+ * and not answered: a moderator that comments on small talk during a vote
  * is noise.
  */
 const quietInAVote: InboundHandler = async ({ w, record, author, command }) => {
@@ -542,7 +542,7 @@ export function installProcess(): void {
     },
   });
 
-  // What the facilitator needs to moderate the open step.
+  // What the moderator needs to moderate the open step.
   registerContextSection(async (q, f) => {
     const steps = await store.listSteps(q, f.id);
     if (steps.length <= 1) return undefined;

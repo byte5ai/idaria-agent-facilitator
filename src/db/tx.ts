@@ -1,6 +1,6 @@
-// The serialisation point of a facilitation (spec 5.6).
+// The serialisation point of a moderation (spec 5.6).
 //
-// Every state change and every send of one facilitation runs under ONE lock.
+// Every state change and every send of one moderation runs under ONE lock.
 // It stays held while a queued message goes to the channel, so a contribution
 // that arrives meanwhile waits and a reminder computed before the last vote is
 // never sent after it. No TRANSACTION is open during that call, and nothing
@@ -16,14 +16,14 @@
 // a statement and a transaction (`Db`), each on whatever server session a
 // pooler picks (transaction mode). Until 1.0.4 the lock was a session-level
 // advisory lock, which is not released when the release lands on another
-// session; it blocked a facilitation for minutes in production. Until 1.2.0
+// session; it blocked a moderation for minutes in production. Until 1.2.0
 // the lock held one pool connection for the whole unit of work; a connection
 // cannot be held any more, and the row never needed it.
 //
-// The database behind `Db` is small (the kernel's default for an archetype
+// The database behind `Db` is small (the kernel's default for a blueprint
 // plugin is four connections), so:
 //   - at most `lockLimits.maxConnections` units of locked work run at the
-//     same time, however many facilitations are busy; the rest queue in
+//     same time, however many moderations are busy; the rest queue in
 //     memory. Each uses one connection at a time (its transaction, or one
 //     statement), the lease renewal one more for a moment;
 //   - a lock is tried with a deadline, never with a blocking wait.
@@ -34,13 +34,13 @@ import type { Db } from './pool.js';
 
 const LOCKS = 'plg_idaria_agent_facilitator_locks';
 
-/** Bounds of the lock. Mutable so an operator-facing setting or a test can
+/** Bounds of the lock. Mutable so an administrator-facing setting or a test can
  *  tighten them; the defaults sit well below four connections. */
 export const lockLimits = {
   /** Units of locked work that may run at the same time; each uses one
    *  connection at a time. */
   maxConnections: 2,
-  /** How long to wait for a facilitation's lock before giving up. */
+  /** How long to wait for a moderation's lock before giving up. */
   acquireTimeoutMs: 15_000,
   pollMs: 20,
   /** How long a lock stays taken without a sign of life from its holder.
@@ -50,19 +50,19 @@ export const lockLimits = {
   renewMs: 5_000,
 };
 
-/** What the lock tells an operator (the engine's log). */
+/** What the lock tells an administrator (the engine's log). */
 export const lockLog: { write: (message: string) => void } = { write: () => undefined };
 
 export class LockTimeoutError extends Error {
   constructor(facilitationId: string, waitedMs: number) {
-    super(`facilitation ${facilitationId}: its lock was not free within ${String(waitedMs)} ms`);
+    super(`moderation ${facilitationId}: its lock was not free within ${String(waitedMs)} ms`);
     this.name = 'LockTimeoutError';
   }
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-// One queue per facilitation keeps its work in order without a connection.
+// One queue per moderation keeps its work in order without a connection.
 const queues = new Map<string, Promise<unknown>>();
 
 async function serialised<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -115,7 +115,7 @@ async function tryTake(q: Db, facilitationId: string, owner: string): Promise<bo
 }
 
 /**
- * Run `fn` holding the facilitation's lock. `fn` gets the database: a
+ * Run `fn` holding the moderation's lock. `fn` gets the database: a
  * transaction for what belongs together, single statements for the rest.
  */
 export async function withFacilitationLock<T>(db: Db, facilitationId: string, fn: (db: Db) => Promise<T>): Promise<T> {
@@ -136,10 +136,10 @@ export async function withFacilitationLock<T>(db: Db, facilitationId: string, fn
           .then((renewed) => {
             if (renewed.rowCount === 0 && !lost) {
               lost = true;
-              lockLog.write(`facilitation ${facilitationId}: the lock was taken over while its work was still running (no renewal within a lease)`);
+              lockLog.write(`moderation ${facilitationId}: the lock was taken over while its work was still running (no renewal within a lease)`);
             }
           })
-          .catch((err: unknown) => lockLog.write(`facilitation ${facilitationId}: the lock's lease could not be renewed: ${err instanceof Error ? err.message : String(err)}`));
+          .catch((err: unknown) => lockLog.write(`moderation ${facilitationId}: the lock's lease could not be renewed: ${err instanceof Error ? err.message : String(err)}`));
       }, lockLimits.renewMs);
       try {
         return await fn(db);
@@ -149,7 +149,7 @@ export async function withFacilitationLock<T>(db: Db, facilitationId: string, fn
           await db.query(`DELETE FROM ${LOCKS} WHERE facilitation_id = $1 AND owner = $2`, [facilitationId, owner]);
         } catch (err) {
           // Not released: nobody waits longer than the rest of the lease.
-          lockLog.write(`facilitation ${facilitationId}: the lock could not be released and runs out with its lease: ${err instanceof Error ? err.message : String(err)}`);
+          lockLog.write(`moderation ${facilitationId}: the lock could not be released and runs out with its lease: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
     }),

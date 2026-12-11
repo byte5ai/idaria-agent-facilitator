@@ -48,7 +48,7 @@ test('the engine works as a role that owns nothing: no attribute, no membership,
 });
 
 test('a whole facilitation runs as that role: start, votes, result, protocol, retention', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('od-whole', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('od-whole', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, VOTE);
   for (const who of ['anna', 'bert', 'cara']) await h.kernel.say(conv, who, 'A');
   await h.settle();
@@ -67,7 +67,7 @@ test('a whole facilitation runs as that role: start, votes, result, protocol, re
 });
 
 test('nothing holds a connection: more facilitations busy at once than the database has connections', { skip: PG_SKIP, timeout: 60_000 }, async () => {
-  const convs = Array.from({ length: 3 * KERNEL_RUNTIME_POOL_MAX }, (_v, i) => h.kernel.conversation(`od-busy-${String(i)}`, [ANNA, BERT]));
+  const convs = Array.from({ length: 3 * KERNEL_RUNTIME_POOL_MAX }, (_v, i) => h.kernel.chat(`od-busy-${String(i)}`, [ANNA, BERT]));
   for (const conv of convs) {
     await startActive(h, conv, VOTE);
     await h.kernel.say(conv, 'anna', 'A');
@@ -78,7 +78,7 @@ test('nothing holds a connection: more facilitations busy at once than the datab
     most = Math.max(most, heldLockConnections());
   }, 1);
   try {
-    await Promise.all([...convs.map((conv) => h.kernel.say(conv, 'bert', 'A')), h.engine.tick(), ...convs.map((conv) => h.tool('facilitation_status', {}, { conversation: conv }))]);
+    await Promise.all([...convs.map((conv) => h.kernel.say(conv, 'bert', 'A')), h.engine.tick(), ...convs.map((conv) => h.tool('facilitation_status', {}, { chat: conv }))]);
     await h.settle();
   } finally {
     clearInterval(watch);
@@ -94,7 +94,7 @@ test('a lock is held across a long channel send without any connection, and its 
   const before = { ...lockLimits };
   Object.assign(lockLimits, { leaseMs: 300, renewMs: 60 });
   try {
-    const conv = h.kernel.conversation('od-lease', [ANNA, BERT]);
+    const conv = h.kernel.chat('od-lease', [ANNA, BERT]);
     const f = await startActive(h, conv, VOTE);
     let idleWhileLocked = -1;
     let leaseAhead = false;
@@ -116,7 +116,7 @@ test('a lock is held across a long channel send without any connection, and its 
 });
 
 test('a transaction commits when its work resolves, rolls back when it throws, and its handle is dead afterwards', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('od-tx', [ANNA, BERT]);
+  const conv = h.kernel.chat('od-tx', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
   const version = (await store.getFacilitation(h.db.pool, f.id))?.stateVersion ?? -1;
   await assert.rejects(

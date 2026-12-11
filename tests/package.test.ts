@@ -1,6 +1,6 @@
 // The artifact that is published, checked the way a kernel will check it.
 //
-// 1.0.0 declared `compat.core >=1.0`: the Hub offered it to kernels that
+// 1.0.0 declared `compat.core >=1.0`: the idaria Hub offered it to kernels that
 // cannot run it, where it would have replaced a working 0.7.3. And a sibling
 // package was refused at install for one file the kernel's zip ingest does
 // not accept. Both are properties of the built package, so this suite builds
@@ -20,7 +20,7 @@ const manifest = readFileSync(join(root, 'manifest.yaml'), 'utf8');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { name: string; version: string; peerDependencies: Record<string, string> };
 const zipPath = join(root, 'out', `${pkg.name.replace(/^@/, '').replace(/\//g, '-')}-${pkg.version}.zip`);
 /** The lowest host contract the plugin runs on: the SDK version it is built against (ADR 0405 §8). */
-const FLOOR = '1.137.0';
+const FLOOR = '2.0.0';
 const FILE = 0o100644;
 
 let entries: ZipEntry[] = [];
@@ -36,7 +36,7 @@ before(() => {
 
 test('compat.core has the real floor: the package is not offered to a kernel that cannot run it', () => {
   const core = /^compat:\n(?:\s+.*\n)*?\s+core:\s*"([^"]+)"/m.exec(manifest)?.[1];
-  assert.equal(core, `>=${FLOOR} <2.0`);
+  assert.equal(core, `>=${FLOOR} <3.0`);
 });
 
 test('the peer requirement states the same floor as compat.core', () => {
@@ -46,7 +46,7 @@ test('the peer requirement states the same floor as compat.core', () => {
 test('the zip carries the manifest with that range and the version of package.json', () => {
   const unzip = spawnSync('unzip', ['-p', zipPath, 'manifest.yaml'], { encoding: 'utf8' });
   assert.equal(unzip.status, 0, unzip.stderr);
-  assert.match(unzip.stdout, new RegExp(`core: ">=${FLOOR.replace(/\./g, '\\.')} <2\\.0"`));
+  assert.match(unzip.stdout, new RegExp(`core: ">=${FLOOR.replace(/\./g, '\\.')} <3\\.0"`));
   assert.match(unzip.stdout, new RegExp(`^\\s{2}version: "${pkg.version.replace(/\./g, '\\.')}"`, 'm'));
 });
 

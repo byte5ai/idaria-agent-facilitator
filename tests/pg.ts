@@ -1,5 +1,5 @@
 // Postgres for tests, set up the way the kernel sets up the database of an
-// archetype plugin (kernel #2088):
+// blueprint plugin (kernel #2088):
 //
 //   - one SCHEMA per test database;
 //   - a MIGRATION role that owns the schema and runs the migration files
@@ -32,7 +32,7 @@ export const PG_SKIP: string | false = url ? false : 'needs Postgres (FACILITATO
 
 export const MIGRATIONS_DIR = join(process.cwd(), 'migrations');
 export const LEDGER = 'plg_idaria_agent_facilitator_migrations';
-/** The kernel's default for the runtime pool of an archetype plugin. */
+/** The kernel's default for the runtime pool of a blueprint plugin. */
 export const KERNEL_RUNTIME_POOL_MAX = 4;
 
 export interface MigrationRun {

@@ -42,7 +42,7 @@ async function at(deadline: Date, hoursBefore: number, plusMs = 1000): Promise<v
 }
 
 test('deadline scenario: one reminder at -24 h and one at -2 h, neutral in the group and private to the missing person, honest close at the deadline', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-deadline', FOUR);
+  const conv = h.kernel.chat('sc-deadline', FOUR);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   const deadline = f.deadline as Date;
   assert.deepEqual((await jobs(conv)).map((j) => [j.kind, j.status]), [['reminder', 'pending'], ['reminder', 'pending'], ['deadline', 'pending']]);
@@ -78,11 +78,11 @@ test('deadline scenario: one reminder at -24 h and one at -2 h, neutral in the g
   assert.match(result, /- Pick a venue: Harbour \(Harbour 8, Old Town 5, Castle Hill 0\)/);
   assert.match(result, /The deadline has passed; 3 of 4 contributed/);
   assert.equal(count(conv, 'Result for'), 1);
-  assert.equal(count(conv, 'This facilitation ends without'), 0);
+  assert.equal(count(conv, 'This moderation ends without'), 0);
 });
 
 test('no reminder after completion: concluding cancels every job in the same transaction', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-done', FOUR);
+  const conv = h.kernel.chat('sc-done', FOUR);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   for (const who of ['anna', 'bert', 'cara', 'dave']) await say(conv, who, 'A');
   assert.equal((await h.facilitation(conv)).phase, 'closed');
@@ -96,7 +96,7 @@ test('no reminder after completion: concluding cancels every job in the same tra
 });
 
 test('race: the last vote lands between "reminder is due" and "reminder runs": no reminder is delivered', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-race', FOUR);
+  const conv = h.kernel.chat('sc-race', FOUR);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A');
   h.clock.set(new Date((f.deadline as Date).getTime() - 24 * HOUR_MS + 1000));
@@ -116,7 +116,7 @@ test('race: the last vote lands between "reminder is due" and "reminder runs": n
 });
 
 test('race: a reminder already written to the outbox is not sent after the vote that made it stale', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-stale', FOUR);
+  const conv = h.kernel.chat('sc-stale', FOUR);
   const f = await startActive(h, conv, VOTE);
   // Commit a reminder without delivering it: the moment between commit and send.
   await withFacilitationLock(h.db.pool, f.id, (client) =>
@@ -132,7 +132,7 @@ test('race: a reminder already written to the outbox is not sent after the vote 
 });
 
 test('crash after commit and before send: after the restart the essential message is sent, the reminder is not', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-crash', FOUR);
+  const conv = h.kernel.chat('sc-crash', FOUR);
   const f = await startActive(h, conv, VOTE);
   await withFacilitationLock(h.db.pool, f.id, (client) =>
     h.engine.core.workOn(client, f.id, async (w) => {
@@ -149,7 +149,7 @@ test('crash after commit and before send: after the restart the essential messag
 });
 
 test('crash during the channel call: unknown outcome is retried for an essential message, never for a reminder', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-midcall', FOUR);
+  const conv = h.kernel.chat('sc-midcall', FOUR);
   const f = await startActive(h, conv, VOTE);
   h.hooks.afterChannelCall = () => {
     throw new Error('process killed');
@@ -175,7 +175,7 @@ test('crash during the channel call: unknown outcome is retried for an essential
 });
 
 test('lost send confirmation: the result is retried, a reminder is not', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-lost', FOUR);
+  const conv = h.kernel.chat('sc-lost', FOUR);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A');
   h.kernel.sendFaults.push('lost');
@@ -199,7 +199,7 @@ test('lost send confirmation: the result is retried, a reminder is not', { skip:
 });
 
 test('last vote and deadline at the same time: one evaluation, one report', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-same', FOUR);
+  const conv = h.kernel.chat('sc-same', FOUR);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A');
   h.clock.set(new Date((f.deadline as Date).getTime()));
@@ -209,12 +209,12 @@ test('last vote and deadline at the same time: one evaluation, one report', { sk
   h.kernel.tickMs = 1000;
   assert.equal((await h.facilitation(conv)).phase, 'closed');
   assert.equal(count(conv, 'Result for'), 1);
-  assert.equal(count(conv, 'This facilitation ends without'), 0);
+  assert.equal(count(conv, 'This moderation ends without'), 0);
   assert.equal((await store.listDecisions(h.db.pool, f.id)).length, 1);
 });
 
 test('two replicas tick at once: the lease lets one of them send the reminder', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-lease', FOUR);
+  const conv = h.kernel.chat('sc-lease', FOUR);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   await say(conv, 'anna', 'A');
   h.clock.set(new Date((f.deadline as Date).getTime() - 24 * HOUR_MS + 1000));
@@ -229,7 +229,7 @@ test('two replicas tick at once: the lease lets one of them send the reminder', 
 });
 
 test('a private reminder that cannot be delivered: the group is told once, without a name', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-dm', FOUR);
+  const conv = h.kernel.chat('sc-dm', FOUR);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A');
   h.kernel.dmBlocked.set('user:dave', 'app_not_installed');
@@ -243,7 +243,7 @@ test('a private reminder that cannot be delivered: the group is told once, witho
 });
 
 test('runoff timeout: the facilitation ends with a report that names the tie', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-runoff', FOUR);
+  const conv = h.kernel.chat('sc-runoff', FOUR);
   await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'B');
@@ -257,7 +257,7 @@ test('runoff timeout: the facilitation ends with a report that names the tie', {
   assert.equal(f.phase, 'closed', 'one vote in the runoff decides it at the timeout');
   assert.match(posts(conv).at(-1) ?? '', /Harbour \(Harbour 3, Old Town 0\)/);
 
-  const tied = h.kernel.conversation('sc-runoff-tied', FOUR);
+  const tied = h.kernel.chat('sc-runoff-tied', FOUR);
   await startActive(h, tied, VOTE);
   for (const [who, vote] of [['anna', 'A'], ['bert', 'B'], ['cara', 'A'], ['dave', 'B']] as const) await say(tied, who, vote);
   h.clock.advance(12 * HOUR_MS + 5000);
@@ -267,7 +267,7 @@ test('runoff timeout: the facilitation ends with a report that names the tie', {
 });
 
 test('no silent end: a job that keeps failing ends the facilitation with an abort report', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-jobfail', FOUR);
+  const conv = h.kernel.chat('sc-jobfail', FOUR);
   const f = await startActive(h, conv, VOTE);
   await h.db.pool.query(
     `INSERT INTO plg_idaria_agent_facilitator_jobs (facilitation_id, kind, dedupe_key, due_at, created_at) VALUES ($1, 'no_such_kind', $2, $3, $3)`,
@@ -285,7 +285,7 @@ test('no silent end: a job that keeps failing ends the facilitation with an abor
 });
 
 test('a deadline without a result: honest abort report, and the deadline of a facilitation still being set up ends it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-nothing', FOUR);
+  const conv = h.kernel.chat('sc-nothing', FOUR);
   const f = await startActive(h, conv, { deadline: inHours(5) });
   h.clock.set(new Date((f.deadline as Date).getTime() + 1000));
   await h.tick();
@@ -294,7 +294,7 @@ test('a deadline without a result: honest abort report, and the deadline of a fa
 });
 
 test('review 2: a result that cannot be posted does not leave the facilitation concluding forever', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-giveup', FOUR);
+  const conv = h.kernel.chat('sc-giveup', FOUR);
   const f = await startActive(h, conv, VOTE);
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A');
   for (let i = 0; i < MAX_ESSENTIAL_ATTEMPTS + 2; i += 1) h.kernel.sendFaults.push({ code: 'throttled', message: 'try later' });
@@ -323,12 +323,12 @@ test('review 2: a result that cannot be posted does not leave the facilitation c
   assert.ok(ended.purgeAfter, 'retention is scheduled');
   assert.ok(ended.result, 'the result itself is kept');
   assert.equal((await store.listEvents(h.db.pool, f.id, ['result_undelivered'])).length, 1);
-  assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false, 'the conversation is released');
-  assert.match(await h.tool('facilitation_start', { goal: 'again', definitionOfDone: 'd' }, { conversation: conv }), /^Facilitation created/, 'a new facilitation can start there');
+  assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false, 'the chat is released');
+  assert.match(await h.tool('facilitation_start', { goal: 'again', definitionOfDone: 'd' }, { chat: conv }), /^Moderation created/, 'a new moderation can start there');
 });
 
 test('review 2: a crash between "result sent" and the close is finished by the next tick', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-close-crash', FOUR);
+  const conv = h.kernel.chat('sc-close-crash', FOUR);
   await startActive(h, conv, VOTE);
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A');
   h.hooks.beforeClose = () => {
@@ -346,7 +346,7 @@ test('review 2: a crash between "result sent" and the close is finished by the n
 });
 
 test('review 6: after downtime overdue reminders are not sent late, and never after the deadline', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-burst', FOUR);
+  const conv = h.kernel.chat('sc-burst', FOUR);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   const deadline = f.deadline as Date;
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A');
@@ -364,7 +364,7 @@ test('review 6: after downtime overdue reminders are not sent late, and never af
   assert.equal((await store.listEvents(h.db.pool, f.id, ['reminder_skipped'])).length, 1);
 
   // Down across the whole end: both reminders and the deadline are overdue at once.
-  const late = h.kernel.conversation('sc-burst-late', FOUR);
+  const late = h.kernel.chat('sc-burst-late', FOUR);
   const g = await startActive(h, late, { ...VOTE, deadline: inHours(72) });
   for (const who of ['anna', 'bert', 'cara']) await say(late, who, 'A');
   h.clock.set(new Date((g.deadline as Date).getTime() + HOUR_MS));
@@ -376,17 +376,17 @@ test('review 6: after downtime overdue reminders are not sent late, and never af
 });
 
 test('review: a deadline without a single vote says that nobody voted, not that every option is level', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-nobody', FOUR);
+  const conv = h.kernel.chat('sc-nobody', FOUR);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(5) });
   h.clock.set(new Date((f.deadline as Date).getTime() + 1000));
   await h.tick();
   assert.equal((await h.facilitation(conv)).phase, 'aborted');
-  assert.equal(posts(conv).at(-1), 'This facilitation ends without a result. Reason: the deadline passed and nobody voted');
+  assert.equal(posts(conv).at(-1), 'This moderation ends without a result. Reason: the deadline passed and nobody voted');
 
-  const abstained = h.kernel.conversation('sc-abstained', FOUR);
+  const abstained = h.kernel.chat('sc-abstained', FOUR);
   const g = await startActive(h, abstained, { ...VOTE, deadline: inHours(5) });
   await say(abstained, 'anna', 'abstain');
   h.clock.set(new Date((g.deadline as Date).getTime() + 1000));
   await h.tick();
-  assert.equal(posts(abstained).at(-1), 'This facilitation ends without a result. Reason: the deadline passed and nobody voted for an option');
+  assert.equal(posts(abstained).at(-1), 'This moderation ends without a result. Reason: the deadline passed and nobody voted for an option');
 });

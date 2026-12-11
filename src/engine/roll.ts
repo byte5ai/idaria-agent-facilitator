@@ -81,7 +81,7 @@ const personOf = (member: RosterParticipant): Person => {
 };
 
 /**
- * The participants of a new facilitation.
+ * The participants of a new moderation.
  *
  * The initiator always takes part. Participants named in the request are the
  * list: each is matched to exactly one listed member (or to the initiator),

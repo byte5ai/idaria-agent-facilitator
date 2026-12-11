@@ -1,7 +1,7 @@
 // Result status and delivery status of closing documents (spec 5.2, 5.11).
 //
 // One model for both kinds of protocol: a session protocol (F1, #2076) and
-// the facilitation protocol (#2064, #2078). A closing event is one row in
+// the moderation protocol (#2064, #2078). A closing event is one row in
 // `plg_idaria_agent_facilitator_closings`; its document is frozen with a
 // version, and the closing procedure sets exactly one result status:
 //
@@ -50,7 +50,7 @@ export function markOf(c: Pick<Closing, 'resultStatus' | 'resultReason'>): Resul
 }
 
 /** The status of a document that went out without its consent request
- *  because the facilitation was stopped (criteria 43, 52). */
+ *  because the moderation was stopped (criteria 43, 52). */
 export const stoppedMark = (requiresConfirmation: boolean): ResultMark =>
   requiresConfirmation ? { status: 'not_confirmed', reason: 'stopped' } : { status: 'published' };
 
@@ -59,7 +59,7 @@ export const stoppedMark = (requiresConfirmation: boolean): ResultMark =>
 export const undeliveredMark = (requiresConfirmation: boolean): ResultMark =>
   requiresConfirmation ? { status: 'not_confirmed', reason: 'not_delivered' } : { status: 'published' };
 
-/** "not confirmed (facilitation stopped)", in the facilitation's language. */
+/** "not confirmed (moderation stopped)", in the moderation's language. */
 export function resultStatusWords(language: 'de' | 'en', mark: ResultMark): string {
   const t = texts(language).resultStatus;
   const word = t[mark.status];
@@ -115,7 +115,7 @@ export async function openClosing(q: Queryable, input: NewClosing): Promise<Clos
   }, '(facilitation_id, event_id)');
   if (inserted) return inserted;
   const raced = await getClosingByEvent(q, input.facilitationId, eventId);
-  if (!raced) throw new Error(`closing ${eventId} of facilitation ${input.facilitationId} could not be opened`);
+  if (!raced) throw new Error(`closing ${eventId} of moderation ${input.facilitationId} could not be opened`);
   return raced;
 }
 

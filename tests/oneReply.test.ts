@@ -1,10 +1,10 @@
 // One mention, one reply, on a kernel that does not ask the engine (1.4.1).
 //
 // In follow-up the kernel delivers a mention to the engine as an event AND
-// lets the facilitator's ordinary turn answer it. The engine leaves the
+// lets the moderator's ordinary turn answer it. The engine leaves the
 // mention to that turn; the turn closes an action item through a tool. Where
 // no turn runs (a reply without a mention, a card button, another
-// facilitation of the facilitator live in the conversation) the engine answers.
+// moderation of the moderator live in the chat) the engine answers.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -38,10 +38,10 @@ const statuses = async (facilitationId: string): Promise<string[]> => (await sto
 const outcomes = async (facilitationId: string): Promise<string[]> =>
   (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY processed_at', [facilitationId])).rows.map((r) => r.outcome);
 
-/** A facilitation of `agent` that closed with action items of Anna in follow-up. */
+/** A moderation of `agent` that closed with action items of Anna in follow-up. */
 async function followUp(agent: string, conv: string, count: number) {
-  h.kernel.conversation(conv, [ANNA, BERT]);
-  const at = { agent, conversation: conv };
+  h.kernel.chat(conv, [ANNA, BERT]);
+  const at = { agent, chat: conv };
   await h.tool('facilitation_start', { goal: `Next steps ${conv}`, followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true }, at);
   for (let n = 1; n <= count; n += 1) {
     await h.tool('facilitation_record_action_item', { description: `Task ${String(n)}`, owner: 'Anna', dueDate: inHours(48) }, at);
@@ -71,19 +71,19 @@ test('in follow-up a mention is left to the ordinary turn: the engine posts noth
   assert.deepEqual(await statuses(f.id), ['confirmed'], 'nothing changes behind the back of the turn that answers');
 
   // The ordinary turn answers the mention, and closes the item for its author.
-  const answer = await h.tool('facilitation_action_done', { number: 1 }, { conversation: conv, caller: 'anna' });
+  const answer = await h.tool('facilitation_action_done', { number: 1 }, { chat: conv, caller: 'anna' });
   assert.match(answer, /^Action item 1 is closed and that was said in the group\. Do not repeat it\. Answer \[silent\] now\.$/);
   assert.deepEqual(await statuses(f.id), ['done']);
   // One reply in the group: the tool's line (the kernel drops the turn's own
   // text when the engine posted in that turn), then the end of the follow-up.
-  assert.deepEqual(posts(conv).slice(before), ['Done, thank you Anna: #1 Task 1', 'The follow-up of the action items has ended. I am no longer reading this conversation.']);
+  assert.deepEqual(posts(conv).slice(before), ['Done, thank you Anna: #1 Task 1', 'The follow-up of the action items has ended. I am no longer reading this chat.']);
   assert.equal(mention.kind, 'created');
 });
 
 test('the tool closes an item only for its owner, and never on a guess', { skip: PG_SKIP }, async () => {
   const conv = 'or1-tool';
   const f = await followUp('nora', conv, 2);
-  const at = (caller: string) => ({ agent: 'nora', conversation: conv, caller });
+  const at = (caller: string) => ({ agent: 'nora', chat: conv, caller });
   const before = posts(conv).length;
 
   assert.match(await h.tool('facilitation_action_done', { number: 2 }, at('bert')), /^Refused \(not_owner\): Action item 2 is not theirs to close/);
@@ -102,11 +102,11 @@ test('the tool closes an item only for its owner, and never on a guess', { skip:
   assert.equal((await h.facilitation(conv)).followupState, 'ended');
 
   // Where nothing is followed up the tool says so.
-  const idle = h.kernel.conversation('or1-idle', [ANNA, BERT]);
-  assert.match(await h.tool('facilitation_action_done', {}, { agent: 'nora', conversation: idle, caller: 'anna' }), /^Refused \(no_followup\)/);
+  const idle = h.kernel.chat('or1-idle', [ANNA, BERT]);
+  assert.match(await h.tool('facilitation_action_done', {}, { agent: 'nora', chat: idle, caller: 'anna' }), /^Refused \(no_followup\)/);
   // And the status is there for the turn that answers a mention in follow-up.
   const third = await followUp('nora', 'or1-status', 1);
-  assert.match(await h.tool('facilitation_status', {}, { agent: 'nora', conversation: 'or1-status' }), /closed, action items are being followed up/);
+  assert.match(await h.tool('facilitation_status', {}, { agent: 'nora', chat: 'or1-status' }), /closed, action items are being followed up/);
   assert.equal(third.followupState, 'active');
 });
 

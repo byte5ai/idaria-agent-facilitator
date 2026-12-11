@@ -1,8 +1,8 @@
-// Who answers a message that addresses the facilitator during a follow-up
+// Who answers a message that addresses the moderator during a follow-up
 // (kernel #2089, `onAddressedMessage`).
 //
-// In follow-up a facilitation hears only what is addressed to the
-// facilitator, and a mention also starts the facilitator's ordinary turn.
+// In follow-up a moderation hears only what is addressed to the
+// moderator, and a mention also starts the moderator's ordinary turn.
 // The kernel asks the engine first. The engine takes what it answers without
 // a model, "done 2" of an owner and "status" of a participant, and declines
 // everything else, which the ordinary turn then answers.
@@ -16,7 +16,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import type { AddressedMessageRequest, ProcessConversationMessageRecord } from '@idaria/plugin-api';
+import type { AddressedMessageRequest, ProcessChatMessageRecord } from '@idaria/plugin-api';
 
 import * as store from '../db/store.js';
 import type { Facilitation } from '../model.js';
@@ -24,14 +24,14 @@ import { readDone } from './actionItems.js';
 import { namesOf } from './addressing.js';
 import type { EngineCore } from './core.js';
 import { normaliseCommand, processRecord } from './inbound.js';
-import { sessionOfConversation } from './sessionLinks.js';
+import { sessionOfChat } from './sessionLinks.js';
 
 const STATUS = /^(status|stand|zwischenstand)$/u;
 
 export type AddressedDecision =
   | { handled: false }
-  /** `work` returns the record and whether it wants a facilitator turn. */
-  | { handled: true; facilitationId: string; work: () => Promise<{ record: ProcessConversationMessageRecord; modelTurn: boolean } | void> };
+  /** `work` returns the record and whether it wants a moderator turn. */
+  | { handled: true; facilitationId: string; work: () => Promise<{ record: ProcessChatMessageRecord; modelTurn: boolean } | void> };
 
 /** The follow-up this message is for, decided from the state alone. */
 async function meant(engine: EngineCore, request: AddressedMessageRequest): Promise<Facilitation | undefined> {
@@ -40,10 +40,10 @@ async function meant(engine: EngineCore, request: AddressedMessageRequest): Prom
   const following: Facilitation[] = [];
   for (const processId of request.processIds) {
     const f = await store.getFacilitation(db, processId);
-    if (f && f.facilitatorAgent === request.agentSlug && f.channelType === request.channelType && f.conversationId === request.conversationId && f.followupState === 'active') following.push(f);
+    if (f && f.facilitatorAgent === request.agentSlug && f.channelType === request.channelType && f.chatId === request.chatId && f.followupState === 'active') following.push(f);
   }
   // The kernel's question is the statement that the message addresses the
-  // facilitator: the mention it starts with, as the channel wrote it (the
+  // moderator: the mention it starts with, as the channel wrote it (the
   // display name, a part of it, a tag), is taken off before it is read.
   const command = normaliseCommand(request.text, { names: [...new Set([...following.flatMap(namesOf), request.agentSlug])], addressed: true });
   const status = STATUS.test(command);
@@ -66,14 +66,14 @@ async function meant(engine: EngineCore, request: AddressedMessageRequest): Prom
   return named;
 }
 
-/** The running facilitation whose scheduled session runs in the request's
- *  conversation, if one of the listening processes has one. */
+/** The running moderation whose scheduled session runs in the request's
+ *  chat, if one of the listening processes has one. */
 async function scheduledSessionTaking(engine: EngineCore, request: AddressedMessageRequest): Promise<Facilitation | undefined> {
   for (const processId of request.processIds) {
     const f = await store.getFacilitation(engine.db(), processId);
-    if (!f || f.facilitatorAgent !== request.agentSlug || f.conversationId === request.conversationId) continue;
+    if (!f || f.facilitatorAgent !== request.agentSlug || f.chatId === request.chatId) continue;
     if (f.phase !== 'configuring' && f.phase !== 'active') continue;
-    const session = await sessionOfConversation(engine.db(), f.id, request.conversationId);
+    const session = await sessionOfChat(engine.db(), f.id, request.chatId);
     if (session?.status === 'scheduled') return f;
   }
   return undefined;
@@ -81,15 +81,15 @@ async function scheduledSessionTaking(engine: EngineCore, request: AddressedMess
 
 /** The record the inbound path works on: the kernel's stored event when
  *  there is one, otherwise one built from the question. */
-async function recordFor(engine: EngineCore, f: Facilitation, request: AddressedMessageRequest, conversationId = f.conversationId): Promise<{ record: ProcessConversationMessageRecord; stored: boolean }> {
-  const scope = { agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId, processId: f.id };
+async function recordFor(engine: EngineCore, f: Facilitation, request: AddressedMessageRequest, chatId = f.chatId): Promise<{ record: ProcessChatMessageRecord; stored: boolean }> {
+  const scope = { agentSlug: f.facilitatorAgent, channelType: f.channelType, chatId, processId: f.id };
   const messages = engine.deps.kernel.messages();
   try {
     const stored =
       (request.eventId !== undefined ? await messages?.getEventById(scope, request.eventId) : undefined) ?? (request.messageId !== undefined ? await messages?.getEvent(scope, request.messageId) : undefined);
     if (stored && stored.kind !== 'deleted') return { record: { ...stored, processId: f.id }, stored: true };
   } catch (err) {
-    engine.log(`facilitation ${f.id}: the stored event of an addressed message could not be read: ${err instanceof Error ? err.message : String(err)}`);
+    engine.log(`moderation ${f.id}: the stored event of an addressed message could not be read: ${err instanceof Error ? err.message : String(err)}`);
   }
   const at = engine.now().toISOString();
   const id = request.messageId ?? randomUUID();
@@ -99,7 +99,7 @@ async function recordFor(engine: EngineCore, f: Facilitation, request: Addressed
       eventId: `addressed:${id}`,
       processId: f.id,
       channelType: f.channelType,
-      conversationId,
+      chatId,
       messageId: request.messageId ?? `addressed:${id}`,
       revision: 0,
       kind: 'created',
@@ -121,16 +121,16 @@ async function recordFor(engine: EngineCore, f: Facilitation, request: Addressed
  */
 export async function decideAddressed(engine: EngineCore, request: AddressedMessageRequest): Promise<AddressedDecision> {
   try {
-    // A linked session conversation before its session (spec 5.3): what is
-    // addressed to the facilitator there (questions, preparation) belongs to
-    // the facilitation and is answered there.
+    // A linked session chat before its session (spec 5.3): what is
+    // addressed to the moderator there (questions, preparation) belongs to
+    // the moderation and is answered there.
     const linked = await scheduledSessionTaking(engine, request);
     if (linked) {
       return {
         handled: true,
         facilitationId: linked.id,
         work: async () => {
-          const { record, stored } = await recordFor(engine, linked, request, request.conversationId);
+          const { record, stored } = await recordFor(engine, linked, request, request.chatId);
           if (!stored && request.messageId !== undefined) engine.noteTakenByHook(request.messageId);
           const done = await processRecord(engine, linked.facilitatorAgent, record, { fromHook: true, keepCursor: !stored });
           return { record, modelTurn: done?.result.modelTurn === true };

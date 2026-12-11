@@ -1,8 +1,8 @@
 // Stakeholders named in a start request (spec 5.2 Prepare, 5.7 group consent).
 // The model keeps no memory between messages, so a stakeholder the request
-// names is recorded in the same call that sets the facilitation up; otherwise
+// names is recorded in the same call that sets the moderation up; otherwise
 // it was lost (live finding 2026-11-21). It is put to the group once the
-// facilitation is open.
+// moderation is open.
 
 import * as store from '../db/store.js';
 import type { StakeholderRole } from '../model.js';
@@ -33,10 +33,10 @@ export function stakeholderList(args: Record<string, unknown>): StakeholderInput
  * Record the named stakeholders the group has not seen yet. In `configuring`
  * they wait for the opening (nothing is posted before it, spec 5.2); once
  * active they go to the group as one proposal, or wait for an open one.
- * Read and write happen in one unit of work, under the facilitation's lock,
+ * Read and write happen in one unit of work, under the moderation's lock,
  * so a repeated or concurrent call never records the same person twice.
  * Every entry is checked on its own: one bad address does not hold up the
- * others, and each one left out gets its own note for the facilitator.
+ * others, and each one left out gets its own note for the moderator.
  * Never fails the start.
  */
 export async function proposeNamedStakeholders(
@@ -55,7 +55,7 @@ export async function proposeNamedStakeholders(
       for (const s of fresh) {
         const problem = stakeholderProblem(s, participants);
         if (problem === 'bad_address') notes.push(`Not noted as a stakeholder: ${s.displayName}. "${s.address ?? ''}" is not a mail address. Ask for the correct address, then call facilitation_stakeholder.`);
-        else if (problem === 'needs_address') notes.push(`Not noted as a stakeholder: ${s.displayName}. Not in this conversation and no mail address given. Ask for the address, then call facilitation_stakeholder.`);
+        else if (problem === 'needs_address') notes.push(`Not noted as a stakeholder: ${s.displayName}. Not in this chat and no mail address given. Ask for the address, then call facilitation_stakeholder.`);
         else ready.push(s);
       }
       if (ready.length === 0) return { notes, posted: false };
@@ -65,7 +65,7 @@ export async function proposeNamedStakeholders(
         proposed
           ? `Stakeholders put to the group as one proposal: ${names}. That proposal is already in the group; do not repeat it.`
           : w.f.phase === 'configuring'
-            ? `Stakeholders noted: ${names}. Nothing was posted about them yet: they are put to the group as one proposal once the facilitation is open. Do not propose them yourself.`
+            ? `Stakeholders noted: ${names}. Nothing was posted about them yet: they are put to the group as one proposal once the moderation is open. Do not propose them yourself.`
             : `Stakeholders noted: ${names}. Another proposal is being decided; they are put to the group as one proposal afterwards. Do not propose them yourself.`,
       );
       return { notes, posted: proposed };

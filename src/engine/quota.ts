@@ -1,7 +1,7 @@
 import type { EngineConfig, FacilitatorLimits } from '../config.js';
 import type { Facilitation } from '../model.js';
 
-/** The limits of one facilitator: its own where the operator set them
+/** The limits of one moderator: its own where the administrator set them
  *  (`facilitator_limits`), otherwise the instance's defaults (spec 5.10). */
 export function limitsOf(config: EngineConfig, facilitatorAgent: string): Required<FacilitatorLimits> {
   const own = config.facilitatorLimits[facilitatorAgent] ?? {};
@@ -12,5 +12,5 @@ export function limitsOf(config: EngineConfig, facilitatorAgent: string): Requir
   };
 }
 
-/** The facilitator has posted as much as one facilitation allows. */
+/** The moderator has posted as much as one moderation allows. */
 export const messageQuotaReached = (f: Pick<Facilitation, 'messagesSent'>, max: number): boolean => f.messagesSent >= max;

@@ -5,7 +5,7 @@
 // every item is done or past its due date.
 
 import { correlate } from './correlation.js';
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../clock.js';
 import { insert, one, update } from '../db/sql.js';
@@ -86,11 +86,11 @@ export function followupEnd(w: Pick<Work, 'config' | 'now'>, lastDue: Date): Dat
  *  grace period, counted from now (the close is not earlier than now). */
 export const latestDueDate = (w: Pick<Work, 'config' | 'now'>): Date => new Date(w.now.getTime() + (w.config.followupHorizonDays - w.config.followupGraceDays) * DAY_MS);
 
-/** Follow-up starts when the facilitation closed with confirmed items and
+/** Follow-up starts when the moderation closed with confirmed items and
  *  the group agreed to it. */
 async function startFollowup(w: Work): Promise<void> {
   if (!w.f.followupPolicy.actionItems) return;
-  // A stopped facilitation never enters `following_up` (spec 5.2, crit. 56).
+  // A stopped moderation never enters `following_up` (spec 5.2, crit. 56).
   if (w.f.closeReason === 'stopped') return;
   const items = (await store.listActionItems(w.tx, w.f.id)).filter((a) => a.status === 'confirmed');
   if (items.length === 0) return;
@@ -160,14 +160,14 @@ export async function markActionDone(w: Work, item: ActionItem, owner: Pick<Part
 }
 
 /**
- * "done" with a mention, in a conversation where this facilitation runs next
+ * "done" with a mention, in a chat where this moderation runs next
  * to the follow-up of an earlier one: the kernel gave the message to both.
- * When it is not about an item of this facilitation and its author owns an
+ * When it is not about an item of this moderation and its author owns an
  * item of that follow-up (open, or closed by this very message a moment
- * ago), the follow-up answers it; this facilitation
+ * ago), the follow-up answers it; this moderation
  * does not start a turn for it as well.
  */
-async function meantForFollowup(w: Work, record: ConversationMessageRecord, principal: string): Promise<boolean> {
+async function meantForFollowup(w: Work, record: ChatMessageRecord, principal: string): Promise<boolean> {
   if (record.addressedToBot !== true || w.f.phase !== 'active') return false;
   // The follow-up may have handled the message first: the item is done by
   // then, and with the last item the follow-up itself has ended.
@@ -176,7 +176,7 @@ async function meantForFollowup(w: Work, record: ConversationMessageRecord, prin
       WHERE f.id <> $1 AND f.facilitator_agent = $2 AND f.channel_type = $3 AND f.conversation_id = $4 AND a.owner_principal = $5
         AND ((a.status = 'confirmed' AND f.followup_state = 'active') OR (a.status = 'done' AND a.done_at > $6))
       LIMIT 1`,
-    [w.f.id, w.f.facilitatorAgent, w.f.channelType, w.f.conversationId, principal, new Date(w.now.getTime() - MINUTE_MS)],
+    [w.f.id, w.f.facilitatorAgent, w.f.channelType, w.f.chatId, principal, new Date(w.now.getTime() - MINUTE_MS)],
   );
   return theirs.rows.length > 0;
 }
@@ -194,7 +194,7 @@ async function remindedItemOf(w: Work, messageId: string): Promise<string | unde
   return hit?.itemId;
 }
 
-/** "done 2" from the owner, during the facilitation or its follow-up. */
+/** "done 2" from the owner, during the moderation or its follow-up. */
 const doneMessages: InboundHandler = async ({ w, record, author, command }) => {
   if (!author || record.kind !== 'created') return undefined;
   if (w.f.phase !== 'active' && w.f.followupState !== 'active') return undefined;
@@ -243,7 +243,7 @@ const doneMessages: InboundHandler = async ({ w, record, author, command }) => {
 /**
  * A "yes" to a nomination after the result was frozen at `concluding` (spec
  * 5.4, criterion 37): it changes nothing, the item stays an open point, and
- * the facilitator says so once. Only a reply to (or a reaction on) the
+ * the moderator says so once. Only a reply to (or a reaction on) the
  * nomination's own message counts as that "yes", or a free-standing one when
  * nothing else is open that it could answer.
  */
@@ -255,7 +255,7 @@ async function somethingElseWaits(w: Work, principal: string): Promise<boolean> 
         AND (EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_acks k WHERE k.facilitation_id = f.id AND k.status = 'pending' AND k.principal = $4)
              OR EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_proposals p WHERE p.facilitation_id = f.id AND p.status = 'open'))
       LIMIT 1`,
-    [w.f.id, w.f.channelType, w.f.conversationId, principal],
+    [w.f.id, w.f.channelType, w.f.chatId, principal],
   );
   return other.rows.length > 0;
 }
@@ -275,8 +275,8 @@ const lateAcceptance: InboundHandler = async ({ w, record, author, command }) =>
   const bound = late.rows.filter((r) => r.prompt !== null && r.prompt === target);
   // Free-standing means a new message that replies to nothing: a reaction or
   // a reply elsewhere is about that other message. Nor is it free-standing
-  // while anything else waits for this person's yes in this conversation
-  // (another facilitation's nomination, an open proposal here).
+  // while anything else waits for this person's yes in this chat
+  // (another moderation's nomination, an open proposal here).
   const freeStanding = bound.length === 0 && !reaction && record.replyToMessageId === undefined && late.rows.length === 1 && !(await somethingElseWaits(w, author.principalId));
   const hit = freeStanding ? late.rows[0] : bound[0];
   if (!hit) return undefined;
@@ -328,7 +328,7 @@ export function installActionItems(): void {
     // The group's reminder names its item in its key, so that a reply to it
     // is bound to that item (remindedItemOf).
     const inGroup = { purpose: 'action_reminder', key: `${item.id}:${job.id}`, text: t.actionReminderGroup(owner.displayName, item.number, item.description, due(w, item)), mentions: [mention(owner)] };
-    if (w.engine.deps.kernel.conversationSend() === undefined) {
+    if (w.engine.deps.kernel.chatSend() === undefined) {
       w.post({ ...inGroup, to: 'group', deliveryClass: 'droppable', versionBound: false });
     } else {
       w.post({

@@ -43,13 +43,13 @@ export const en = {
     `${name}, ${by} recorded this for you from ${origin}: ${summary}. It counts only once you confirm it yourself: reply "yes" to this message, or "no".`,
   echoWithdrawn: (name: string): string => `${name}, you deleted your message, so I withdrew the contribution it carried.`,
   whichProcess: (name: string, processes: readonly string[]): string =>
-    `${name}, several facilitations run here, and I cannot tell which one you mean. Please reply directly to a message of that one:\n${processes.map((p) => `- ${p}`).join('\n')}`,
+    `${name}, several moderations run here, and I cannot tell which one you mean. Please reply directly to a message of that one:\n${processes.map((p) => `- ${p}`).join('\n')}`,
   whichConfirmation: (name: string, open: readonly string[]): string =>
     `${name}, several things wait for your confirmation. Please reply directly to the one you mean:\n${open.map((o) => `- ${o}`).join('\n')}`,
 
   stopped: (name: string): string =>
-    `${name} asked to stop. The facilitation ends here without a result. Nothing further will be sent.`,
-  aborted: (reason: string): string => `This facilitation ends without a result. Reason: ${reason}`,
+    `${name} asked to stop. The moderation ends here without a result. Nothing further will be sent.`,
+  aborted: (reason: string): string => `This moderation ends without a result. Reason: ${reason}`,
 
   /** What a question card says (the channel words its own buttons). */
   card: {
@@ -80,13 +80,13 @@ export const en = {
   someone: 'someone here',
 
   joined: (name: string, goal: string): string =>
-    `Welcome, ${name}. This conversation is being facilitated. Goal: ${goal}. You count as a participant from now on; ask "status" for where we are.`,
-  left: (name: string): string => `${name} has left the conversation. Their contributions so far stay counted.`,
+    `Welcome, ${name}. This chat is being moderated. Goal: ${goal}. You count as a participant from now on; ask "status" for where we are.`,
+  left: (name: string): string => `${name} has left the chat. Their contributions so far stay counted.`,
   initiatorLeft: (name: string): string =>
-    `${name} started this facilitation and has left the conversation. From now on ${name} receives neither further contributions nor the report.`,
+    `${name} started this moderation and has left the chat. From now on ${name} receives neither further contributions nor the report.`,
   /** The fresh member list is not complete: nothing is decided automatically. */
   electorateUnverified: (): string =>
-    'I cannot verify right now who belongs to this conversation, so I decide nothing automatically for the moment. I check again with the next contribution or reminder.',
+    'I cannot verify right now who belongs to this chat, so I decide nothing automatically for the moment. I check again with the next contribution or reminder.',
   /** Somebody put a missing person on the list; that person confirms by writing. */
   participantNamed: (name: string, by: string): string =>
     `${by} named ${name} as a participant. ${name}, please write here once; from then on you count.`,
@@ -147,9 +147,9 @@ export const en = {
       ...(r.actions && r.actions.length > 0 ? ['Next steps:', ...r.actions.map((a) => `- ${a}`)] : []),
       ...(r.open && r.open.length > 0 ? ['Open points:', ...r.open.map((o) => `- ${o}`)] : []),
       ...(r.atDeadline ? [`The deadline has passed; ${String(r.atDeadline.contributed)} of ${String(r.atDeadline.of)} contributed, and this is the result of what was contributed.`] : []),
-      'This facilitation is complete. Thank you.',
+      'This moderation is complete. Thank you.',
     ].join('\n'),
-  abortElectorateUnverified: (): string => 'participants could not be verified: the channel could not confirm who belongs to this conversation, so consent could not be established',
+  abortElectorateUnverified: (): string => 'participants could not be verified: the channel could not confirm who belongs to this chat, so consent could not be established',
   abortTie: (tied: string): string => `the deadline passed with the vote level between ${tied}`,
   abortObjection: (objections: string): string => `the deadline passed with an objection standing (${objections})`,
   abortOpenItems: (items: string): string => `the deadline passed with these still open: ${items}`,
@@ -167,9 +167,9 @@ export const en = {
   directUnreachable: (): string =>
     'I cannot reach everybody privately here (my app is not installed for everyone). Reminders therefore stay in this group, without names.',
   abortJobFailed: (): string => 'an internal step failed repeatedly and could not be completed',
-  abortNoSubscription: (): string => 'I can no longer read this conversation',
+  abortNoSubscription: (): string => 'I can no longer read this chat',
   resumed: (): string =>
-    'I could not read this conversation for a while. The facilitation continues. If you wrote something in the meantime that should count, please post it again.',
+    'I could not read this chat for a while. The moderation continues. If you wrote something in the meantime that should count, please post it again.',
 
   // ── process ──────────────────────────────────────────────────────────────
   stepKinds: {
@@ -213,7 +213,7 @@ export const en = {
     clusters: (lines: readonly string[]): string => `group what was collected like this:\n${lines.map((l) => `- ${l}`).join('\n')}`,
     summary: (text: string): string => `take this summary into the record:\n${text}`,
     decision: (statement: string): string => `record this decision: ${statement}`,
-    close: (summary: string): string => `close the facilitation with this summary:\n${summary}`,
+    close: (summary: string): string => `close the moderation with this summary:\n${summary}`,
     media_consent: (what: string): string => what,
   },
   proposalAnnounce: (what: string, until: string, extendable: boolean, mustReply: boolean): string =>
@@ -253,7 +253,7 @@ export const en = {
   actionDone: (owner: string, number: number, description: string): string => `Done, thank you ${owner}: #${String(number)} ${description}`,
   actionDoneWhich: (name: string, numbers: readonly number[]): string => `${name}, which one is done? Reply with ${numbers.map((n) => `"done ${String(n)}"`).join(' or ')}.`,
   actionNotYours: (name: string, number: number): string => `${name}, action item #${String(number)} is not yours to close.`,
-  /** The status of a facilitation that has ended: what it reached and what
+  /** The status of a moderation that has ended: what it reached and what
    *  is still followed up. Nothing about an open step; there is none. */
   statusAfterClose: (s: { phase: string; goal: string; reason?: string; resultStatus?: string; decisions: readonly string[]; contributed: readonly string[]; actions: readonly string[]; open: number; notAccepted?: readonly string[]; until?: string }): string =>
     [
@@ -274,8 +274,8 @@ export const en = {
   notAccepted: (number: number, description: string, owner: string): string => `#${String(number)} ${description}: proposed for ${owner}, not accepted`,
   /** A "yes" to a nomination after the result was frozen: said once. */
   lateAcceptance: (owner: string, number: number, description: string): string =>
-    `Thank you, ${owner}. The result was already final when you said yes, so #${String(number)} ${description} stays an open point in the protocol and is not followed up. You can start a new facilitation for it.`,
-  followupEnded: (): string => 'The follow-up of the action items has ended. I am no longer reading this conversation.',
+    `Thank you, ${owner}. The result was already final when you said yes, so #${String(number)} ${description} stays an open point in the protocol and is not followed up. You can start a new moderation for it.`,
+  followupEnded: (): string => 'The follow-up of the action items has ended. I am no longer reading this chat.',
 
   closeSummary: (s: { decisions: readonly string[]; actions: readonly string[]; open: readonly string[] }): string =>
     [
@@ -289,7 +289,7 @@ export const en = {
 
   protocol: {
     title: (goal: string): string => `Protocol: ${goal}`,
-    facilitator: 'Facilitator',
+    facilitator: 'Moderator',
     initiator: 'Started by',
     participants: 'Participants',
     left: 'left',
@@ -324,7 +324,7 @@ export const en = {
       objection: 'objection',
       electorate_unverified: 'participants could not be verified',
       not_delivered: 'not delivered',
-      stopped: 'facilitation stopped',
+      stopped: 'moderation stopped',
     } as Record<string, string>,
     delivery: 'Delivery',
     awaiting: 'waiting for the group to confirm',
@@ -380,7 +380,7 @@ export const en = {
     notes: string[];
   }): string =>
     [
-      `Hello, I am ${h.facilitator} and I facilitate this conversation from now on. I am neutral: I structure the way, you decide. I never vote and I treat every contribution the same.`,
+      `Hello, I am ${h.facilitator} and I moderate this chat from now on. I am neutral: I structure the way, you decide. I never vote and I treat every contribution the same.`,
       `Started by: ${h.initiator ?? 'the person who asked me just now'}`,
       `Goal: ${h.goal}`,
       `Done when (version 1): ${h.definitionOfDone}`,
@@ -388,10 +388,10 @@ export const en = {
       ...(h.agenda.length > 0 ? ['Agenda:', ...h.agenda] : []),
       ...h.rules,
       h.participants.length === 0
-        ? 'Participants: I could not get the member list of this conversation. Whoever writes here takes part.'
+        ? 'Participants: I could not get the member list of this chat. Whoever writes here takes part.'
         : `Participants: ${h.participants.join(', ')}${h.rosterOpen ? ' (I could not get the complete member list; whoever writes here takes part)' : ''}`,
       ...(h.unmatched.length > 0 ? [`I do not know yet who of you ${h.unmatched.length === 1 ? `${h.unmatched[0] ?? ''} is` : `${h.unmatched.join(', ')} are`}: please write here once.`] : []),
-      ...(h.atDeadlineOnly ? ['I cannot see who belongs to this conversation, so I cannot tell when everybody has voted. I evaluate at the deadline.'] : []),
+      ...(h.atDeadlineOnly ? ['I cannot see who belongs to this chat, so I cannot tell when everybody has voted. I evaluate at the deadline.'] : []),
       h.deadline ? `Deadline: ${h.deadline}` : 'Deadline: none agreed',
       ...(h.reminders ? [`Reminders: ${h.reminders} before the deadline, only while contributions are open; in the group without names, and privately to the people concerned where I can reach them.`] : []),
       ...(h.noReminders !== undefined ? [h.noReminders === null ? 'Reminders: none.' : `Reminders: none, the deadline is in ${String(h.noReminders)} minute${h.noReminders === 1 ? '' : 's'}.`] : []),
@@ -404,8 +404,8 @@ export const en = {
       ...h.notes,
       h.initiator
         ? `Report: the result goes to this group first, then to ${h.initiator} with the protocol. ${h.initiator} receives nothing you were not told about. If I cannot write to them privately, the protocol goes here instead.`
-        : 'Report: the result goes to this group first, then with the protocol to the person who started this facilitation. They receive nothing you were not told about. If I cannot write to them privately, the protocol goes here instead.',
-      'Ask "status" at any time. "stop" ends the facilitation.',
+        : 'Report: the result goes to this group first, then with the protocol to the person who started this moderation. They receive nothing you were not told about. If I cannot write to them privately, the protocol goes here instead.',
+      'Ask "status" at any time. "stop" ends the moderation.',
     ].join('\n'),
   reminderTimes: (hours: readonly number[]): string =>
     // Whole hours in hours, everything else in minutes.
@@ -448,7 +448,7 @@ export const en = {
     ].join('\n'),
 
   initiatorReport: (name: string, outcome: string, protocol: string): string =>
-    `Hello ${name}, you started this facilitation, so here is the report. It contains nothing the group was not told.\n\n${outcome}\n\n${protocol}`,
+    `Hello ${name}, you started this moderation, so here is the report. It contains nothing the group was not told.\n\n${outcome}\n\n${protocol}`,
   /** A report or protocol could not arrive privately: said once, with what is owed. */
   protocolInGroup: (protocol: string): string => `I could not send the report with the protocol to everybody privately, so here it is:\n\n${protocol}`,
 
@@ -480,16 +480,16 @@ export const en = {
     holds ? `The repeat of "${title}" closed with the same result. What followed from it still holds.` : `The repeat of "${title}" closed with a different result, which replaces the earlier one. What followed from the earlier result no longer holds.`,
   actionVoid: (owner: string, number: number, description: string): string => `${owner}, action item #${String(number)} (${description}) no longer holds after the repeat.`,
 
-  // ── operator, quotas, retention ──────────────────────────────────────────
+  // ── administrator, quotas, retention ──────────────────────────────────────────
   system: {
     messageQuota: (max: number): string =>
-      `System notice: this facilitation has reached its limit of ${String(max)} messages from the facilitator. From now on only the result or an abort report will be posted. An operator can raise the limit.`,
+      `System notice: this moderation has reached its limit of ${String(max)} messages from the moderator. From now on only the result or an abort report will be posted. An administrator can raise the limit.`,
     activeQuota: (max: number): string =>
-      `System notice: this facilitator already runs ${String(max)} facilitations, which is its limit. It cannot start another one until one of them has ended. An operator can raise the limit.`,
+      `System notice: this moderator already runs ${String(max)} moderations, which is its limit. It cannot start another one until one of them has ended. An administrator can raise the limit.`,
     instanceQuota: (max: number): string =>
-      `System notice: this instance already runs ${String(max)} facilitations, which is its limit. No further facilitation can be started right now.`,
+      `System notice: this instance already runs ${String(max)} moderations, which is its limit. No further moderation can be started right now.`,
     startQuota: (max: number): string =>
-      `System notice: this facilitator has started ${String(max)} facilitations within the last hour, which is its limit. Please try again later.`,
+      `System notice: this moderator has started ${String(max)} moderations within the last hour, which is its limit. Please try again later.`,
   },
   abortResultUndelivered: (error: string): string => `the result could not be posted to the group (${error})`,
   resultUndeliveredReport: (result: string): string => `I could not post the result in the group. This is what was reached:\n\n${result}`,
@@ -497,7 +497,7 @@ export const en = {
   defaultDod: (goal: string, decision: boolean): string => (decision ? `A decision is made on: ${goal}` : `The group has reached: ${goal}`),
   notEverybodyYet: (): string => 'Not everybody has contributed yet. I do not name anybody here; reminders go to the people concerned.',
   stillOpen: (title: string, deadline: string | undefined): string => `"${title}" is still open${deadline ? ` until ${deadline}` : ''}. Ask "status" for where we stand.`,
-  /** What the group reads when a tool refused and the facilitator said nothing. */
+  /** What the group reads when a tool refused and the moderator said nothing. */
   refusals: {
     generic: 'I could not do that just now. Ask "status" for where we stand.',
     deciding_step: 'This step is decided by its vote. It closes when the result is in: once everybody has contributed, or at the deadline if that is what was agreed.',
@@ -509,13 +509,13 @@ export const en = {
     ballots_exist: 'People have already voted in this step. Changing it now needs a proposal that you all consent to.',
   } as Record<string, string>,
   guardFallback: (): string => 'I could not put my answer into words just now. Ask "status" for where we stand.',
-  abortConfiguringExpired: (): string => 'it was not opened within the time a facilitation may take to be set up',
+  abortConfiguringExpired: (): string => 'it was not opened within the time a moderation may take to be set up',
   abortLifetime: (days: number): string => `the maximum duration of ${String(days)} days was reached`,
-  abortOperator: (reason: string): string => `an operator ended it (${reason})`,
-  abortAgentDisabled: (): string => 'this facilitator was disabled by an operator and can no longer moderate',
-  abortAgentDeleted: (): string => 'this facilitator is being deleted by an operator',
-  abortArchetypeRemoved: (): string => 'the facilitator archetype is being removed from this instance, so no facilitator can moderate here any more',
-  notVisible: (): string => 'You are not a participant of this facilitation, so its protocol is not available to you.',
+  abortAdmin: (reason: string): string => `an administrator ended it (${reason})`,
+  abortAgentDisabled: (): string => 'this moderator was disabled by an administrator and can no longer moderate',
+  abortAgentDeleted: (): string => 'this moderator is being deleted by an administrator',
+  abortBlueprintRemoved: (): string => 'the moderator blueprint is being removed from this instance, so no moderator can moderate here any more',
+  notVisible: (): string => 'You are not a participant of this moderation, so its protocol is not available to you.',
 
   // ── sessions and media ───────────────────────────────────────────────────
   perceive: {
@@ -546,9 +546,9 @@ export const en = {
   sessionStarted: (title: string, until: string | undefined, perception: string): string =>
     [`"${title}" starts now.${until ? ` We have until ${until}.` : ''}`, perception].join('\n'),
   /** A meeting nobody scheduled here is running, and it offers something else
-   *  than the chat: what changes for what the facilitator perceives. */
+   *  than the chat: what changes for what the moderator perceives. */
   meetingDiffers: (gained: readonly string[], lost: readonly string[]): string =>
-    ['A meeting is running in this conversation.', ...(gained.length > 0 ? [`In it I also perceive: ${gained.join(', ')}.`] : []), ...(lost.length > 0 ? [`I no longer perceive: ${lost.join(', ')}.`] : [])].join(' '),
+    ['A meeting is running in this chat.', ...(gained.length > 0 ? [`In it I also perceive: ${gained.join(', ')}.`] : []), ...(lost.length > 0 ? [`I no longer perceive: ${lost.join(', ')}.`] : [])].join(' '),
   sessionEnded: (title: string): string => `"${title}" has ended. What is still open continues here in the chat.`,
   timeNotice: (title: string, minutes: number): string => `Time check: ${String(minutes)} minutes left for "${title}".`,
   speakingOrder: (names: readonly string[], remoteFirst: boolean): string =>
@@ -582,7 +582,7 @@ export const en = {
     grantRevoked: (reason: 'followup_ended' | 'period_ended'): string => `grant revoked: ${reason === 'followup_ended' ? 'the follow-up ended' : 'the follow-up period ended'}`,
     protocolSent: (participants: number): string => `protocol sent privately to ${String(participants)} participant${participants === 1 ? '' : 's'}`,
   },
-  protocolDirect: (name: string, protocol: string): string => `Hello ${name}, here is the protocol of the facilitation you took part in.\n\n${protocol}`,
+  protocolDirect: (name: string, protocol: string): string => `Hello ${name}, here is the protocol of the moderation you took part in.\n\n${protocol}`,
   stakeholderPartsWithheld: (): string => 'Some parts of this protocol are not shared with you (contributions and parts you may not know). Ask the initiator if you need them.',
   protocolMailSubject: (goal: string): string => `Protocol: ${goal}`,
   protocolSent: (channel: number, mail: number): string => {
@@ -607,9 +607,9 @@ export const en = {
     no_service: 'no calendar integration is installed',
     recipient_not_allowed: 'somebody on the list was not confirmed by the group',
     provider_error: 'the calendar service reported an error',
-    grant_revoked: 'the follow-up of this facilitation has ended',
-    grant_refused: 'the instance did not grant this (the facilitation was stopped, or its time for it has passed)',
-    no_grant_service: 'this instance cannot grant a facilitation mail or calendar access',
+    grant_revoked: 'the follow-up of this moderation has ended',
+    grant_refused: 'the instance did not grant this (the moderation was stopped, or its time for it has passed)',
+    no_grant_service: 'this instance cannot grant a moderation mail or calendar access',
     unknown_outcome: 'the service did not answer',
     no_addresses: 'this channel does not give me the mail addresses of the participants, and I do not collect addresses in the chat',
   },
@@ -627,16 +627,16 @@ export const en = {
   /** What the group or a person reads when the instance refused an action. */
   execution: {
     turnLimit: (): string => 'I could not answer the last message: the limit for a single answer of mine was reached. Votes, "status" and "stop" work as before.',
-    turnBudget: (): string => 'The budget for answers of my own is used up for this part of the facilitation. Votes, "status" and "stop" work as before, and the result is still evaluated.',
+    turnBudget: (): string => 'The budget for answers of my own is used up for this part of the moderation. Votes, "status" and "stop" work as before, and the result is still evaluated.',
   },
   /** Private status requests of participants (answered in the private chat). */
   privateStatus: {
     which: (goals: readonly string[]): string =>
-      `You take part in several facilitations of mine. Which one do you mean? Answer with "status" and its number:\n${goals.map((goal, i) => `${String(i + 1)}. ${goal}`).join('\n')}`,
+      `You take part in several moderations of mine. Which one do you mean? Answer with "status" and its number:\n${goals.map((goal, i) => `${String(i + 1)}. ${goal}`).join('\n')}`,
     doneWhich: (items: readonly string[]): string => `Which of your action items is done? Answer with "done" and its number:\n${items.join('\n')}`,
     done: (number: number, description: string): string => `Noted: action item ${String(number)} ("${description}") is done. I tell the group.`,
-    nothingOpen: (): string => 'You have no open action item in a facilitation of mine.',
-    followupStopped: (goal: string): string => `Done: I no longer follow up the action items of "${goal}". Your other facilitations are not affected.`,
+    nothingOpen: (): string => 'You have no open action item in a moderation of mine.',
+    followupStopped: (goal: string): string => `Done: I no longer follow up the action items of "${goal}". Your other moderations are not affected.`,
   },
 };
 

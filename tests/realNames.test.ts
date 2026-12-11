@@ -27,7 +27,7 @@ after(async () => {
   if (!PG_SKIP) await h.close();
 });
 
-const tool = (conv: string, name: string, args: Record<string, unknown>, caller: FakeUser = JUERGEN): Promise<string> => h.tool(name, args, { conversation: conv, caller: caller.id });
+const tool = (conv: string, name: string, args: Record<string, unknown>, caller: FakeUser = JUERGEN): Promise<string> => h.tool(name, args, { chat: conv, caller: caller.id });
 async function say(conv: string, who: FakeUser, text: string) {
   const record = await h.kernel.say(conv, who.id, text);
   await h.settle();
@@ -42,7 +42,7 @@ const valid = async (conv: string, who: FakeUser) => {
 const FORBIDDEN = [/\b(?:PLATZHALTER|PLACEHOLDER)-[A-Z0-9_]+-\d+\b/, /\buser:[0-9a-f]{8}-/i, /[{}]/, /\bfacilitation_[a-z_]+\b/, /\[\s*silent\s*\]/i];
 
 test('real names: umlauts and a shared first name; an imported vote counts after its own person confirmed it, with its origin', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('rn-names', PEOPLE);
+  const conv = h.kernel.chat('rn-names', PEOPLE);
   await tool(conv, 'facilitation_start', { goal: 'Ort für das Teamessen', method: 'single', options: ['Hafen', 'Garten'], language: 'de', open: true });
   const handshake = h.kernel.groupPosts(conv)[0]?.text ?? '';
   for (const person of PEOPLE) assert.ok(handshake.includes(person.displayName), `the handshake names ${person.displayName}`);

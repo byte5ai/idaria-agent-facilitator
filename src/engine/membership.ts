@@ -4,7 +4,7 @@
 
 import * as store from '../db/store.js';
 import { principalKey } from '../kernel.js';
-import type { ConversationMembershipEvent } from '../kernel.js';
+import type { ChatMembershipEvent } from '../kernel.js';
 import { texts } from '../texts/index.js';
 import { nameOrPlaceholder } from './names.js';
 import type { EngineCore, Work } from './core.js';
@@ -23,7 +23,7 @@ export function onMembershipChange(hook: MembershipHook): void {
 export const isBot = (member: { kind: string; id: string; isBot?: boolean }): boolean =>
   member.isBot === true || /bot/i.test(member.kind) || member.id.startsWith('28:');
 
-async function applyMembership(w: Work, event: ConversationMembershipEvent): Promise<void> {
+async function applyMembership(w: Work, event: ChatMembershipEvent): Promise<void> {
   const t = texts(w.f.language);
   const key = `${event.kind}:${event.occurredAt}`;
   let changed = false;
@@ -68,7 +68,7 @@ async function applyMembership(w: Work, event: ConversationMembershipEvent): Pro
   }
   if (!changed) return;
   // Session members follow the home membership: one who joined or left the
-  // home conversation is (no longer) a home participant there too (5.5).
+  // home chat is (no longer) a home participant there too (5.5).
   for (const raw of event.members) {
     if (isBot(raw)) continue;
     await w.tx.query(`UPDATE plg_idaria_agent_facilitator_session_participants SET home = $3 WHERE facilitation_id = $1 AND principal_id = $2`, [w.f.id, principalKey(raw), event.kind === 'members_added']);
@@ -77,26 +77,26 @@ async function applyMembership(w: Work, event: ConversationMembershipEvent): Pro
   for (const hook of hooks) await hook(w);
 }
 
-export async function processMembership(engine: EngineCore, event: ConversationMembershipEvent): Promise<void> {
+export async function processMembership(engine: EngineCore, event: ChatMembershipEvent): Promise<void> {
   if (event.kind !== 'members_added' && event.kind !== 'members_removed') return;
   const db = engine.db();
   const candidates = (await store.listSubscribed(db)).filter(
-    (f) => f.conversationId === event.conversationId && (event.channelType === undefined || event.channelType === f.channelType),
+    (f) => f.chatId === event.chatId && (event.channelType === undefined || event.channelType === f.channelType),
   );
   for (const f of candidates) {
     if (f.phase !== 'configuring' && f.phase !== 'active') continue;
     await engine.work(f.id, (w) => applyMembership(w, event));
   }
-  // A linked session conversation (5.5): leaving it ends only the session
+  // A linked session chat (5.5): leaving it ends only the session
   // membership, never the home membership; joining it adds nobody at home.
   const sessions = await db.query<{ facilitation_id: string; id: string }>(
     `SELECT facilitation_id, id FROM plg_idaria_agent_facilitator_sessions WHERE conversation_id = $1 AND status IN ('scheduled', 'live', 'confirming')`,
-    [event.conversationId],
+    [event.chatId],
   );
   for (const row of sessions.rows) await engine.work(row.facilitation_id, (w) => applySessionMembership(w, row.id, event));
 }
 
-async function applySessionMembership(w: Work, sessionId: string, event: ConversationMembershipEvent): Promise<void> {
+async function applySessionMembership(w: Work, sessionId: string, event: ChatMembershipEvent): Promise<void> {
   for (const raw of event.members) {
     if (isBot(raw)) continue;
     const principal = principalKey(raw);

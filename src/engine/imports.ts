@@ -6,7 +6,7 @@
 // `pending_import` for that person, keeps who imported it and from where,
 // and the person is asked once. Status and protocol show the origin.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { insert, update } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -49,7 +49,7 @@ export function personNamed(participants: readonly Participant[], name: string):
 }
 
 export interface ImportInput {
-  record: ConversationMessageRecord;
+  record: ChatMessageRecord;
   importer: Participant;
   step: Step;
   person: string;

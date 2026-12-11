@@ -9,7 +9,7 @@ import type { ToolDefinition } from './toolkit.js';
 
 export type { ToolDefinition } from './toolkit.js';
 
-/** Every tool a facilitator has. */
+/** Every tool a moderator has. */
 export function buildTools(engine: FacilitationEngine): ToolDefinition[] {
   return [...lifecycleTools(engine), ...processTools(engine), ...transparencyTools(engine), ...sessionTools(engine), ...followupTools(engine), ...cardTools(engine)];
 }

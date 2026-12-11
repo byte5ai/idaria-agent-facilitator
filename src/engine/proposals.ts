@@ -1,15 +1,15 @@
-// Consent decisions the facilitator puts to the group (spec 5.4, 5.7).
+// Consent decisions the moderator puts to the group (spec 5.4, 5.7).
 //
 // A proposal holds when no active participant objects within its window, or
 // at once when every active participant agreed. An objection keeps it from
 // holding while it stands; the objector lifts it by agreeing. There is one
-// open proposal per facilitation, so "agreed" and "objection" never have to be
+// open proposal per moderation, so "agreed" and "objection" never have to be
 // matched to anything.
 //
 // What a proposal does when it is accepted is registered per kind: closing a
 // step, confirming clusters, a rule change.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 import { HOUR_MS, MINUTE_MS } from '../clock.js';
 import { CONFIG_DEFAULTS } from '../config.js';
 import { insert } from '../db/sql.js';
@@ -51,8 +51,8 @@ export interface ProposalKind {
    *  (instead of the home electorate's check). */
   verifyElectorate?(w: Work, proposal: Proposal): Promise<boolean>;
   /** Who answers this message when it is no home participant (a session
-   *  participant in the session's own conversation). */
-  answerer?(w: Work, proposal: Proposal, record: ConversationMessageRecord): Promise<Participant | undefined>;
+   *  participant in the session's own chat). */
+  answerer?(w: Work, proposal: Proposal, record: ChatMessageRecord): Promise<Participant | undefined>;
   /** Gives way to any other kind of proposal: while it is open, another one
    *  is not refused; this one is withdrawn and this hook puts it back in the
    *  queue (stakeholders never hold up the engine's own proposals). */
@@ -78,8 +78,8 @@ export interface NewProposal {
   proposedBy: string;
   proposalMessageId?: string;
   windowMinutes: number;
-  /** Put to the people of a linked session conversation (5.3); absent: home. */
-  conversationId?: string;
+  /** Put to the people of a linked session chat (5.3); absent: home. */
+  chatId?: string;
 }
 
 /** The open proposal that holds up another one: one that yields is not. */
@@ -133,7 +133,7 @@ export async function openProposal(w: Work, input: NewProposal): Promise<Proposa
     purpose: 'proposal',
     key: proposal.id,
     to: 'group',
-    ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+    ...(input.chatId ? { chatId: input.chatId } : {}),
     deliveryClass: 'essential',
     requiredPhases: ['configuring', 'active'],
     text: t.proposalAnnounce(await definition.describe(w, proposal), formatWhen(windowEndsAt, w.f.timezone, w.f.language), definition.extend !== undefined, mustReply),
@@ -352,7 +352,7 @@ const proposalAnswers: InboundHandler = async ({ w, record, author: homeAuthor, 
   w.bump();
   await w.event('proposal_objection', author.principalId, { proposalId: proposal.id, reason, messageId: record.messageId });
   // A session's own proposal (its electorate is the session's) is answered in the session's chat.
-  const there = kindOf(proposal).electorate !== undefined && w.within !== undefined ? { conversationId: w.within } : {};
+  const there = kindOf(proposal).electorate !== undefined && w.within !== undefined ? { chatId: w.within } : {};
   w.post({ purpose: 'proposal_objection', key: `${proposal.id}:${record.eventId}`, to: 'group', ...there, deliveryClass: 'droppable', versionBound: false, text: t.proposalObjection(author.displayName, reason) });
   return { outcome: 'proposal_objection' };
 };

@@ -15,7 +15,7 @@ after(async () => {
 });
 
 const record = (conv: string, messageId: string, summary = 'prefers the old town', kind = 'position') =>
-  h.tool('facilitation_record_contribution', { messageId, kind, summary }, { conversation: conv });
+  h.tool('facilitation_record_contribution', { messageId, kind, summary }, { chat: conv });
 
 async function contributionsOf(conv: string) {
   const f = await h.facilitation(conv);
@@ -23,12 +23,12 @@ async function contributionsOf(conv: string) {
 }
 
 test('authorship is copied from the kernel record: author, revision, time, event', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('co-author', FOUR);
+  const conv = h.kernel.chat('co-author', FOUR);
   await startActive(h, conv);
   const said = await h.kernel.say(conv, 'bert', 'I would rather go to the old town');
   await h.settle();
   // A model argument naming somebody else has no effect: there is no such parameter.
-  const answer = await h.tool('facilitation_record_contribution', { messageId: said.messageId, kind: 'position', summary: 'prefers the old town', participant: 'anna', author: 'Anna' }, { conversation: conv, caller: 'anna' });
+  const answer = await h.tool('facilitation_record_contribution', { messageId: said.messageId, kind: 'position', summary: 'prefers the old town', participant: 'anna', author: 'Anna' }, { chat: conv, caller: 'anna' });
   assert.match(answer, /^Recorded for Bert as unconfirmed/);
   const [c] = await contributionsOf(conv);
   assert.equal(c?.participantPrincipal, 'user:bert');
@@ -40,7 +40,7 @@ test('authorship is copied from the kernel record: author, revision, time, event
 });
 
 test('a contribution read from free text counts only after its author confirmed the echo', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('co-confirm', FOUR);
+  const conv = h.kernel.chat('co-confirm', FOUR);
   await startActive(h, conv);
   const said = await h.kernel.say(conv, 'bert', 'old town I guess');
   await h.settle();
@@ -48,7 +48,7 @@ test('a contribution read from free text counts only after its author confirmed 
   const echo = h.kernel.groupPosts(conv).at(-1);
   assert.match(echo?.text ?? '', /^Bert, I read your message as: prefers the old town\. Reply "yes"/);
   assert.deepEqual(echo?.mentions, [{ user: 'user:bert', text: 'Bert' }]);
-  assert.match(await h.tool('facilitation_status', {}, { conversation: conv }), /Contributed: 0 of \d+/);
+  assert.match(await h.tool('facilitation_status', {}, { chat: conv }), /Contributed: 0 of \d+/);
 
   // Somebody else's "yes" confirms nothing.
   await h.kernel.say(conv, 'anna', 'yes');
@@ -60,11 +60,11 @@ test('a contribution read from free text counts only after its author confirmed 
   await h.settle();
   assert.equal((await contributionsOf(conv))[0]?.status, 'valid');
   assert.equal(h.kernel.groupPosts(conv).length, quiet, 'the confirmation needs no answer (quiet recording)');
-  assert.match(await h.tool('facilitation_status', {}, { conversation: conv }), /Contributed: 1 of \d+/);
+  assert.match(await h.tool('facilitation_status', {}, { chat: conv }), /Contributed: 1 of \d+/);
 });
 
 test('a reaction on the echo confirms; "no" withdraws the reading', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('co-react', FOUR);
+  const conv = h.kernel.chat('co-react', FOUR);
   await startActive(h, conv);
   const a = await h.kernel.say(conv, 'anna', 'harbour maybe');
   await h.settle();
@@ -88,22 +88,22 @@ test('a reaction on the echo confirms; "no" withdraws the reading', { skip: PG_S
 });
 
 test('refused: foreign message, message from before the start, non-participant, quoted, forwarded, after the end', { skip: PG_SKIP }, async () => {
-  const other = h.kernel.conversation('co-foreign', FOUR);
+  const other = h.kernel.chat('co-foreign', FOUR);
   await startActive(h, other);
   const foreign = await h.kernel.say(other, 'anna', 'a vote in another chat');
 
-  const conv = h.kernel.conversation('co-refuse', [ANNA, BERT]);
-  await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { conversation: conv });
+  const conv = h.kernel.chat('co-refuse', [ANNA, BERT]);
+  await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { chat: conv });
   const early = await h.kernel.say(conv, 'anna', 'my opinion from before the start');
   h.clock.advance(60_000);
-  await h.tool('facilitation_open', {}, { conversation: conv });
+  await h.tool('facilitation_open', {}, { chat: conv });
   await h.settle();
 
   assert.match(await record(conv, foreign.messageId), /^Refused \(unknown_message\)/);
   assert.match(await record(conv, 'msg-does-not-exist'), /^Refused \(unknown_message\)/);
   assert.match(await record(conv, early.messageId), /^Refused \(before_start\)/);
 
-  h.kernel.conversation(conv, [ANNA, BERT, { id: 'guest', displayName: 'Guest' }]);
+  h.kernel.chat(conv, [ANNA, BERT, { id: 'guest', displayName: 'Guest' }]);
   const guest = await h.kernel.say(conv, 'guest', 'I vote for the harbour');
   assert.match(await record(conv, guest.messageId), /^Refused \(not_participant\)/);
 
@@ -114,13 +114,13 @@ test('refused: foreign message, message from before the start, non-participant, 
 
   const late = await h.kernel.say(conv, 'anna', 'one more thing');
   await h.settle();
-  await h.tool('facilitation_stop', { reason: 'test' }, { conversation: conv });
+  await h.tool('facilitation_stop', { reason: 'test' }, { chat: conv });
   assert.match(await record(conv, late.messageId), /^Refused \(no_facilitation\)/);
   assert.equal((await contributionsOf(conv)).length, 0);
 });
 
 test('"Anna agrees too" from Bert records nothing for Anna', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('co-proxy', FOUR);
+  const conv = h.kernel.chat('co-proxy', FOUR);
   await startActive(h, conv);
   const said = await h.kernel.say(conv, 'bert', 'Anna agrees too');
   await h.settle();
@@ -131,11 +131,11 @@ test('"Anna agrees too" from Bert records nothing for Anna', { skip: PG_SKIP }, 
   await h.kernel.say(conv, 'anna', 'yes');
   await h.settle();
   assert.equal((await contributionsOf(conv))[0]?.status, 'unconfirmed');
-  assert.doesNotMatch(await h.tool('facilitation_status', {}, { conversation: conv }), /Contributed: .*Anna/);
+  assert.doesNotMatch(await h.tool('facilitation_status', {}, { chat: conv }), /Contributed: .*Anna/);
 });
 
 test('an edit retires the older revision; a deleted message withdraws what it carried', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('co-edit', FOUR);
+  const conv = h.kernel.chat('co-edit', FOUR);
   await startActive(h, conv);
   const said = await h.kernel.say(conv, 'anna', 'harbour');
   await h.settle();
@@ -167,22 +167,22 @@ test('an edit retires the older revision; a deleted message withdraws what it ca
 });
 
 test('an unclear message gets exactly one clarifying question and does not count', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('co-clarify', FOUR);
+  const conv = h.kernel.chat('co-clarify', FOUR);
   await startActive(h, conv);
   const said = await h.kernel.say(conv, 'cara', 'the first one or maybe the other');
   await h.settle();
   const before = h.kernel.groupPosts(conv).length;
-  const ask = () => h.tool('facilitation_clarify', { messageId: said.messageId, question: 'which one do you mean?' }, { conversation: conv });
+  const ask = () => h.tool('facilitation_clarify', { messageId: said.messageId, question: 'which one do you mean?' }, { chat: conv });
   assert.match(await ask(), /^Asked Cara/);
   assert.match(await ask(), /already asked/);
   const posts = h.kernel.groupPosts(conv).slice(before);
   assert.deepEqual(posts.map((p) => p.text), ['Cara, which one do you mean?']);
   assert.equal((await contributionsOf(conv))[0]?.status, 'ambiguous');
-  assert.match(await h.tool('facilitation_status', {}, { conversation: conv }), /Still open: 4 contributions/);
+  assert.match(await h.tool('facilitation_status', {}, { chat: conv }), /Still open: 4 contributions/);
 });
 
 test('several things waiting for one person: a bare "yes" asks which, a reply settles it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('co-which', FOUR);
+  const conv = h.kernel.chat('co-which', FOUR);
   await startActive(h, conv);
   const one = await h.kernel.say(conv, 'dave', 'cheap would be good');
   const two = await h.kernel.say(conv, 'dave', 'and close to the station');
@@ -200,12 +200,12 @@ test('several things waiting for one person: a bare "yes" asks which, a reply se
 });
 
 test('review 9: after the conclusion an edit or a deletion changes nothing that was counted; it is only recorded', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('co-frozen', [ANNA, BERT]);
+  const conv = h.kernel.chat('co-frozen', [ANNA, BERT]);
   await startActive(h, conv, { method: 'single', options: ['Thai', 'Pizza'] });
   const a = await h.kernel.say(conv, 'anna', 'A');
   const b = await h.kernel.say(conv, 'bert', 'A');
   await h.settle();
-  // Follow-up keeps the conversation readable after the close in real life; here the
+  // Follow-up keeps the chat readable after the close in real life; here the
   // late events are delivered directly.
   const f = await h.facilitation(conv);
   assert.equal(f.phase, 'closed');
@@ -222,12 +222,12 @@ test('review 9: after the conclusion an edit or a deletion changes nothing that 
 });
 
 test('review: a message written before the start does not become a contribution by being edited after it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('co-old-edit', [ANNA, BERT]);
-  await h.tool('facilitation_start', { goal: 'Where to eat', definitionOfDone: 'd', method: 'single', options: ['Thai', 'Pizza'] }, { conversation: conv });
+  const conv = h.kernel.chat('co-old-edit', [ANNA, BERT]);
+  await h.tool('facilitation_start', { goal: 'Where to eat', definitionOfDone: 'd', method: 'single', options: ['Thai', 'Pizza'] }, { chat: conv });
   const early = await h.kernel.say(conv, 'anna', 'I am hungry');
   await h.settle();
   h.clock.advance(60_000);
-  await h.tool('facilitation_open', {}, { conversation: conv });
+  await h.tool('facilitation_open', {}, { chat: conv });
   const f = await h.facilitation(conv);
 
   // Edited after the start into a perfect ballot.

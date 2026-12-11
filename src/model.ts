@@ -13,14 +13,14 @@ export const TERMINAL_PHASES: readonly Phase[] = ['closed', 'aborted'];
  *   invited -> configuring -> active -> concluding -> closed -> following_up -> ended
  *                                    \-> aborted
  *
- * `invited` is not stored: before somebody asks the facilitator to start there
+ * `invited` is not stored: before somebody asks the moderator to start there
  * is nothing to keep. `phase` holds the stored part up to `closed`; what comes
  * after the close follows from the follow-up of the action items.
  */
 export type LifecycleState = Phase | 'following_up' | 'ended';
 
-/** Where a facilitation is in the lifecycle of the specification. A closed
- *  facilitation follows up its action items, or it has ended. */
+/** Where a moderation is in the lifecycle of the specification. A closed
+ *  moderation follows up its action items, or it has ended. */
 export function lifecycleOf(f: Pick<Facilitation, 'phase' | 'followupState'>): LifecycleState {
   if (f.phase !== 'closed') return f.phase;
   return f.followupState === 'active' ? 'following_up' : 'ended';
@@ -70,7 +70,7 @@ export type Disclosure = 'full' | 'existence' | 'none';
 // ── closing events, result status and delivery status (spec 5.2, 5.11) ─────
 
 /**
- * The result status of a final document (session protocol or facilitation
+ * The result status of a final document (session protocol or moderation
  * protocol): `published` needed no confirmation, `confirmed` passed its
  * consent window without a standing objection and with a verified
  * electorate, `not_confirmed` carries its reason, `aborted` is an abort
@@ -130,7 +130,7 @@ export interface ReminderPolicy {
   offsetsHours: number[];
   /** The group asked for these; otherwise they follow from the deadline. */
   asked?: boolean;
-  /** The offsets the derived ones come from: the facilitator's own default,
+  /** The offsets the derived ones come from: the moderator's own default,
    *  else the instance setting, as at the start. A deadline change derives
    *  from them again. Absent before 1.6: the instance setting. */
   baseHours?: number[];
@@ -142,7 +142,7 @@ export interface FollowupPolicy {
   leadHours: number;
   /** ISO time at which the status of the action items is posted to the group. */
   statusAt?: string;
-  /** The facilitation was set up so that the closing protocol also goes out
+  /** The moderation was set up so that the closing protocol also goes out
    *  by mail (the request asked for it). */
   protocolMail?: boolean;
   /** A follow-up meeting the group agreed on; scheduled after the close. */
@@ -159,21 +159,21 @@ export interface FollowupMeetingPlan {
 }
 
 export interface FacilitationSettings {
-  /** The questionnaire card the facilitation is for: once everybody answered
-   *  it, the engine closes the facilitation with the answers as its result. */
+  /** The questionnaire card the moderation is for: once everybody answered
+   *  it, the engine closes the moderation with the answers as its result. */
   questionnaireCloses?: string;
   changeWindowHours: number;
   runoffWindowHours: number;
   confirmWindowMinutes: number;
   /** The window of a proposal while a live session runs (spec 5.7). Absent
-   *  in facilitations started before 1.8.0: the default applies. */
+   *  in moderations started before 1.8.0: the default applies. */
   liveConfirmWindowMinutes?: number;
   /** Points per rank for a ranked vote set later, as at the start (the
-   *  facilitator's default, else the instance setting). */
+   *  moderator's default, else the instance setting). */
   rankedPoints?: number[];
-  /** The facilitator's default method for a vote that names none. */
+  /** The moderator's default method for a vote that names none. */
   defaultDecisionMethod?: MethodId;
-  /** The facilitator's display name, from the kernel's profile at start. */
+  /** The moderator's display name, from the kernel's profile at start. */
   facilitatorName?: string;
   /** The initiator's name as the kernel stated it with the starting call,
    *  for as long as they are not a participant with a name. */
@@ -196,9 +196,9 @@ export interface FacilitationSettings {
   directNoticeSent?: boolean;
   /** People a private message could not reach; not tried again. */
   unreachable?: string[];
-  /** The facilitation-scoped grant for protocol dispatch and scheduling. */
+  /** The moderation-scoped grant for protocol dispatch and scheduling. */
   followupGrant?: 'active' | 'revoked';
-  /** This facilitation no longer needs the conversation to be read. */
+  /** This moderation no longer needs the chat to be read. */
   released?: boolean;
   /** The group was told that a message could not be processed. */
   unprocessedNoticeSent?: boolean;
@@ -208,15 +208,15 @@ export interface FacilitationSettings {
   subscribedAt?: string;
   /** ISO time since which the kernel refuses the subscription. */
   refusedSince?: string;
-  /** The facilitation runs under execution scopes of the kernel. Absent for
+  /** The moderation runs under execution scopes of the kernel. Absent for
    *  one that began before 1.4.0 and was not taken over yet. */
   scoped?: boolean;
-  /** How the kernel was last told to deliver the conversation's messages. */
+  /** How the kernel was last told to deliver the chat's messages. */
   readMode?: 'all' | 'addressed' | 'none';
   /** The deadline passed and the evaluation waits for session closings that
    *  require confirmation (spec 5.6). */
   deadlineWait?: boolean;
-  /** Refusals of the execution authorization the group or the operator was
+  /** Refusals of the execution authorization the group or the administrator was
    *  told about, by code: each is said once. */
   refusalsSaid?: string[];
 }
@@ -225,7 +225,7 @@ export interface Facilitation {
   id: string;
   facilitatorAgent: string;
   channelType: string;
-  conversationId: string;
+  chatId: string;
   tenantId: string | null;
   initiatorPrincipal: string;
   initiatorParticipant: string | null;
@@ -274,22 +274,22 @@ export interface Session {
   startedAt: Date | null;
   endedAt: Date | null;
   createdAt: Date;
-  /** A linked session conversation (5.3); null: the session runs in the
-   *  home conversation. */
-  conversationId: string | null;
+  /** A linked session chat (5.3); null: the session runs in the
+   *  home chat. */
+  chatId: string | null;
   linkedBy: string | null;
   linkedAt: Date | null;
-  /** Where the reading of the session conversation stands. */
+  /** Where the reading of the session chat stands. */
   inboundCursor: string | null;
-  /** The last readiness check of the session conversation (criterion 60). */
+  /** The last readiness check of the session chat (criterion 60). */
   readiness: 'ready' | 'not_ready' | null;
   readinessDetail: string | null;
   /** Where the session's member list comes from, fixed when it is linked
-   *  (spec 5.5); null for a session in the home conversation. */
+   *  (spec 5.5); null for a session in the home chat. */
   electorateSource: 'platform_roster' | 'declared_list' | null;
 }
 
-/** A person of a session conversation who is not a home participant (5.3). */
+/** A person of a session chat who is not a home participant (5.3). */
 export interface SessionParticipant {
   facilitationId: string;
   sessionId: string;
@@ -298,7 +298,7 @@ export interface SessionParticipant {
   status: 'active' | 'left';
   joinedAt: Date;
   leftAt: Date | null;
-  /** A home participant who is also in the session conversation. */
+  /** A home participant who is also in the session chat. */
   home: boolean;
 }
 
@@ -487,9 +487,9 @@ export interface CardRow {
 
 export interface OutboxPayload {
   text: string;
-  /** A linked session conversation the post goes to (5.3); absent: the home
-   *  conversation. */
-  conversationId?: string;
+  /** A linked session chat the post goes to (5.3); absent: the home
+   *  chat. */
+  chatId?: string;
   /** The closing event whose `closing` scope authorizes the post (a session
    *  protocol: `session:<id>`); absent: the scope of the moment. */
   closingEvent?: string;

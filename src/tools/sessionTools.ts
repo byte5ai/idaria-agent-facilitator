@@ -20,7 +20,7 @@ export function sessionTools(engine: FacilitationEngine): ToolDefinition[] {
       {
         name: 'facilitation_session',
         description:
-          'Schedule, start or end a live session (a meeting) inside this facilitation. The engine sends the agenda before the meeting, says at the start what it perceives in that session, and keeps time. Preparation and follow-up stay in the chat.',
+          'Schedule, start or end a live session (a meeting) inside this moderation. The engine sends the agenda before the meeting, says at the start what it perceives in that session, and keeps time. Preparation and follow-up stay in the chat.',
         properties: {
           action: { type: 'string', enum: ['schedule', 'start', 'end'] },
           title: { type: 'string' },
@@ -72,7 +72,7 @@ export function sessionTools(engine: FacilitationEngine): ToolDefinition[] {
           const running = sessions.find((s) => s.status === 'live');
           if (!running) throw new Refusal('no_session', 'No session is running.');
           await endSession(w, running);
-          return 'The session has ended. Its summary went out in its conversation; where it needs the group\'s confirmation it waits for it.';
+          return 'The session has ended. Its summary went out in its chat; where it needs the group\'s confirmation it waits for it.';
         });
       },
     ),
@@ -82,7 +82,7 @@ export function sessionTools(engine: FacilitationEngine): ToolDefinition[] {
       {
         name: 'facilitation_step_electorate',
         description:
-          'Who decides the open step: "session" = the participants of the session that runs in its linked meeting chat right now (people only in that chat count, people only at home do not), or "home" = the participants of the main conversation (the default). Only before anybody contributed to the step. Use "session" when the group wants a step decided by the people in the meeting.',
+          'Who decides the open step: "session" = the participants of the session that runs in its linked meeting chat right now (people only in that chat count, people only at home do not), or "home" = the participants of the main chat (the default). Only before anybody contributed to the step. Use "session" when the group wants a step decided by the people in the meeting.',
         properties: { scope: { type: 'string', enum: ['session', 'home'] } },
         required: ['scope'],
       },
@@ -94,7 +94,7 @@ export function sessionTools(engine: FacilitationEngine): ToolDefinition[] {
           const declared = await declareStepElectorate(w, scope);
           return scope === 'session'
             ? `"${declared.step.title}" is now decided by the participants of the session${declared.session?.title ? ` "${declared.session.title}"` : ''}. That was said in the meeting chat.`
-            : `"${declared.step.title}" is decided by the participants of the main conversation.`;
+            : `"${declared.step.title}" is decided by the participants of the main chat.`;
         });
       },
     ),
@@ -108,7 +108,7 @@ export function sessionTools(engine: FacilitationEngine): ToolDefinition[] {
       async (_args, ctx) => {
         const f = await liveFacilitation(engine, ctx);
         return engine.core.work(f.id, async (w) => {
-          if (w.f.phase !== 'active') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+          if (w.f.phase !== 'active') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
           const order = await speakingOrder(w);
           return `Posted: ${order.names.join(', ')}${order.remoteFirst ? ' (remote first)' : ''}.`;
         });

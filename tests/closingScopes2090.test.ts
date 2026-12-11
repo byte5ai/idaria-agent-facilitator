@@ -31,7 +31,7 @@ after(async () => {
 const THREE = [ANNA, BERT, CARA];
 const FREE = { goal: 'Align on the roadmap', definitionOfDone: 'Everybody can live with the roadmap' };
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 const say = async (conv: string, who: string, text: string): Promise<void> => {
   await h.kernel.say(conv, who, text);
   await h.settle();
@@ -43,15 +43,15 @@ const closingByEvent = async (facilitationId: string, eventId: string): Promise<
 /** ADR 0030: the closing scope was opened with the time of its closing event. */
 function assertOpenedAtEvent(closing: Closing | undefined): void {
   assert.ok(closing, 'the closing exists');
-  // The record is shared by every facilitation of the harness ('result' and
+  // The record is shared by every moderation of the harness ('result' and
   // 'abort' repeat across them): one of them is this closing's, with its time.
   const opened = h.kernel.openedWithEventAt.filter((o) => o.kind === 'closing' && o.eventId === closing.eventId);
   assert.ok(opened.every((o) => o.eventAt !== undefined), 'every closing scope names its event time');
   assert.ok(opened.some((o) => o.eventAt === closing.startedAt.toISOString()), 'eventAt is the closing event, not the moment the scope was opened');
 }
 
-test('criterion 27: an abort without action items still delivers its report to the home conversation under its closing scope after a failed send and a restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cs-27-abort', FOUR);
+test('criterion 27: an abort without action items still delivers its report to the home chat under its closing scope after a failed send and a restart', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('cs-27-abort', FOUR);
   const f = await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] });
   for (let i = 0; i < 3; i += 1) h.kernel.sendFaults.push({ code: 'throttled', message: 'try later' });
   await say(conv, 'anna', 'stop');
@@ -70,8 +70,8 @@ test('criterion 27: an abort without action items still delivers its report to t
 });
 
 test('criterion 27: a session summary that needs consent is confirmed in its linked chat after the slot ended while the facilitation stays active; a late vote there is refused', { skip: PG_SKIP }, async () => {
-  const home = h.kernel.conversation('cs-27-home', THREE);
-  const chat = h.kernel.conversation('cs-27-chat', THREE);
+  const home = h.kernel.chat('cs-27-home', THREE);
+  const chat = h.kernel.chat('cs-27-chat', THREE);
   const goal = 'Offsite plan cs-27';
   // A free-text definition of done: a session summary needs the group's consent.
   await tool(home, 'facilitation_start', { goal, definitionOfDone: 'Everybody can live with the plan', agenda: [{ kind: 'collect', title: 'Values' }, { kind: 'discuss', title: 'Discuss' }] });
@@ -104,7 +104,7 @@ test('criterion 27: a session summary that needs consent is confirmed in its lin
   await h.tick();
   const confirmed = await closingByEvent(f.id, closing?.eventId ?? '');
   assert.equal(confirmed?.resultStatus, 'confirmed');
-  assert.equal((await h.facilitation(home)).phase, 'active', 'the facilitation stays active');
+  assert.equal((await h.facilitation(home)).phase, 'active', 'the moderation stays active');
   // A late vote on the summary, after its window, changes nothing.
   await say(chat, 'bert', 'objection: I missed the window');
   const late = await closingByEvent(f.id, closing?.eventId ?? '');
@@ -116,7 +116,7 @@ test('criterion 27: a session summary that needs consent is confirmed in its lin
 });
 
 test('criterion 32: a result whose send fails shortly before the deadline, restart after it: published once, no moderation re-opens, no abort', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cs-32', FOUR);
+  const conv = h.kernel.chat('cs-32', FOUR);
   const deadline = new Date(h.clock.now().getTime() + 72 * HOUR_MS);
   const f = await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'], deadline: deadline.toISOString() });
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A');
@@ -137,16 +137,16 @@ test('criterion 32: a result whose send fails shortly before the deadline, resta
   const g = await h.facilitation(conv);
   assert.equal(g.phase, 'closed');
   assert.equal(posts(conv).filter((t) => t.startsWith('Result for')).length, 1, 'published once');
-  assert.equal(posts(conv).filter((t) => t.startsWith('This facilitation ends without')).length, 0, 'no abort');
+  assert.equal(posts(conv).filter((t) => t.startsWith('This moderation ends without')).length, 0, 'no abort');
   const later = h.kernel.authorizations.slice(mark).filter((a) => a.processId === f.id);
   assert.ok(!later.some((a) => a.purpose === 'moderation' || a.action === 'model_turn'), JSON.stringify(later.map((a) => [a.kind, a.action, a.purpose])));
-  assert.equal(h.kernel.turns.length, turns, 'no facilitator turn after the deadline');
+  assert.equal(h.kernel.turns.length, turns, 'no moderator turn after the deadline');
   assert.equal((await resultClosingOf(h.db.pool, f.id))?.resultStatus, 'published');
   assertOpenedAtEvent(await resultClosingOf(h.db.pool, f.id));
 });
 
 test('criterion 34: a delivery confirmed one hour before the 7-day limit still gets its full window; the dispatch after the window runs, with a failed first send and a restart in between', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cs-34-late', THREE);
+  const conv = h.kernel.chat('cs-34-late', THREE);
   const f = await startActive(h, conv, FREE);
   for (let i = 0; i < 400; i += 1) h.kernel.sendFaults.push({ code: 'throttled', message: 'try later' });
   await tool(conv, 'facilitation_close');

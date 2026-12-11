@@ -1,4 +1,4 @@
-// The roster is read as the facilitator, and the initiator is named from the
+// The roster is read as the moderator, and the initiator is named from the
 // tool call (kernel with plugin-api 1.57.0). Both are optional: an older
 // kernel ignores the agent and states no name, and the 1.0.2 fallbacks hold.
 
@@ -22,16 +22,16 @@ after(async () => {
   if (!PG_SKIP) await h.close();
 });
 
-/** A meeting chat only the facilitator's own bot is in. */
+/** A meeting chat only the moderator's own bot is in. */
 function meetingChat(id: string): string {
-  const conv = h.kernel.conversation(id, [MARCEL, TESS]);
+  const conv = h.kernel.chat(id, [MARCEL, TESS]);
   h.kernel.ownBotOnly.add(conv);
   return conv;
 }
 async function handshakeOf(conv: string, kernel: { rosterAsAgent: boolean; statesCallerName: boolean }, agent = 'mira'): Promise<string> {
   Object.assign(h.kernel, kernel);
   try {
-    await h.tool('facilitation_start', VOTE, { conversation: conv, caller: MARCEL.id, agent });
+    await h.tool('facilitation_start', VOTE, { chat: conv, caller: MARCEL.id, agent });
   } finally {
     Object.assign(h.kernel, { rosterAsAgent: false, statesCallerName: false });
   }
@@ -41,7 +41,7 @@ async function handshakeOf(conv: string, kernel: { rosterAsAgent: boolean; state
 test('the roster is asked for as the facilitator of the facilitation', { skip: PG_SKIP }, async () => {
   const conv = meetingChat('rf-asks');
   await handshakeOf(conv, { rosterAsAgent: true, statesCallerName: false });
-  assert.deepEqual(h.kernel.rosterAsks.filter((a) => a.conversationId === conv), [{ conversationId: conv, agentSlug: 'mira', fresh: true }]);
+  assert.deepEqual(h.kernel.rosterAsks.filter((a) => a.chatId === conv), [{ chatId: conv, agentSlug: 'mira', fresh: true }]);
 });
 
 test('new kernel: the members are listed through the own bot and the initiator is named', { skip: PG_SKIP }, async () => {
@@ -68,7 +68,7 @@ test('older kernel: neither is there and the 1.0.2 wording holds', { skip: PG_SK
   const conv = meetingChat('rf-old');
   const handshake = await handshakeOf(conv, { rosterAsAgent: false, statesCallerName: false });
   assert.match(handshake, /Gestartet von: der Person, die mich gerade darum gebeten hat/);
-  assert.match(handshake, /Teilnehmende: Die Mitgliederliste dieser Unterhaltung konnte ich nicht abrufen\. Wer hier schreibt, nimmt teil\./);
+  assert.match(handshake, /Teilnehmende: Die Mitgliederliste dieses Chats konnte ich nicht abrufen\. Wer hier schreibt, nimmt teil\./);
   assert.doesNotMatch(handshake, /user:|328d16de/);
   assert.equal((await h.facilitation(conv)).settings.openRoster, true);
 });

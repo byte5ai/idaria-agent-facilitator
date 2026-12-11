@@ -1,4 +1,4 @@
-// The binding close of a session and sessions at the end of a facilitation
+// The binding close of a session and sessions at the end of a moderation
 // (spec 5.2, 5.3, 6.3; #2076; criteria 3, 38, 49, 51).
 
 import assert from 'node:assert/strict';
@@ -21,7 +21,7 @@ after(async () => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string, opts = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
   await h.settle();
@@ -29,22 +29,22 @@ async function say(conv: string, who: string, text: string, opts = {}) {
 }
 const inMinutes = (minutes: number): string => new Date(h.clock.now().getTime() + minutes * MINUTE_MS).toISOString();
 const sessionNamed = async (facilitationId: string, title: string): Promise<Session | undefined> => (await store.listSessions(h.db.pool, facilitationId)).find((s) => s.title === title);
-const held = (conversationId: string): boolean => h.kernel.reservations.some((r) => r.conversationId === conversationId && r.releasedAt === undefined);
+const held = (chatId: string): boolean => h.kernel.reservations.some((r) => r.chatId === chatId && r.releasedAt === undefined);
 
 /**
- * A facilitation whose definition of done is free text (so a session
+ * A moderation whose definition of done is free text (so a session
  * summary needs the group's confirmation), with three sessions in three
  * linked meeting chats: Alpha (later), Beta (next) and Gamma (first).
  */
 async function threeSessions(name: string) {
-  const home = h.kernel.conversation(`${name}-home`, [ANNA, BERT, CARA]);
+  const home = h.kernel.chat(`${name}-home`, [ANNA, BERT, CARA]);
   const goal = `Team charter ${name}`;
   await tool(home, 'facilitation_start', { goal, definitionOfDone: 'Everybody can live with the charter', agenda: [{ kind: 'collect', title: 'Values' }, { kind: 'discuss', title: 'Discuss' }] });
   await tool(home, 'facilitation_open');
   const chats: Record<string, string> = {};
   for (const [title, start] of [['Alpha call', 300], ['Beta call', 120], ['Gamma call', 60]] as const) {
     await tool(home, 'facilitation_session', { action: 'schedule', title, start: inMinutes(start), modality: 'online' });
-    const chat = h.kernel.conversation(`${name}-${title.split(' ')[0]?.toLowerCase() ?? ''}`, [ANNA, BERT, CARA]);
+    const chat = h.kernel.chat(`${name}-${title.split(' ')[0]?.toLowerCase() ?? ''}`, [ANNA, BERT, CARA]);
     chats[title] = chat;
     await h.kernel.linkRequest(chat, 'anna', `@mira link this chat to ${goal} for ${title}`);
     await h.settle();
@@ -97,7 +97,7 @@ test('criterion 51 and 49 (regular close): a summary that awaits confirmation ou
   await h.tick();
   assert.equal((await sessionNamed(f.id, 'Beta call'))?.status, 'live');
 
-  // The facilitation concludes: the scheduled session is cancelled with a
+  // The moderation concludes: the scheduled session is cancelled with a
   // note in its chat, the live one closes with its summary, the confirming
   // one keeps its window.
   const proposed = (): boolean => /^Proposal: /.test(posts(home).at(-1) ?? '');
@@ -169,8 +169,8 @@ test('criterion 49 (stop): scheduled sessions are cancelled, a live one closes w
 test('criterion 59: at the deadline the last session closes and the evaluation waits for its confirmation; an objection ends it with an abort report naming it, also across a restart; both orders of the two jobs due at the deadline', { skip: PG_SKIP }, async () => {
   for (const [outcome, order] of [['objection', 'deadline first'], ['consent', 'deadline first'], ['objection', 'session end first'], ['consent', 'session end first']] as const) {
     const name = `sc59-${outcome}-${order.split(' ')[0] ?? ''}`;
-    const home = h.kernel.conversation(`${name}-home`, [ANNA, BERT, CARA]);
-    const chat = h.kernel.conversation(`${name}-chat`, [ANNA, BERT, CARA]);
+    const home = h.kernel.chat(`${name}-home`, [ANNA, BERT, CARA]);
+    const chat = h.kernel.chat(`${name}-chat`, [ANNA, BERT, CARA]);
     const goal = `Charter ${name}`;
     const deadline = inMinutes(180);
     await tool(home, 'facilitation_start', { goal, definitionOfDone: 'Everybody can live with the charter', deadline, agenda: [{ kind: 'collect', title: 'Values' }, { kind: 'discuss', title: 'Discuss' }] });
@@ -231,7 +231,7 @@ test('criterion 59: at the deadline the last session closes and the evaluation w
 });
 
 test('#60: a topic parked during the session is an open point of its summary; one parked before it is not', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sc-parked', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('sc-parked', [ANNA, BERT, CARA]);
   h.kernel.capabilities(conv, ['text'], ['text', 'private_messages'], { sessionRef: 'meet-parked', modality: 'online' });
   await tool(conv, 'facilitation_start', { goal: 'Tooling', definitionOfDone: 'A tool is chosen', agenda: [{ kind: 'collect', title: 'Topics' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');

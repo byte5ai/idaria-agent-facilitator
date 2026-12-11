@@ -34,7 +34,7 @@ after(async () => {
 
 const THREE = [ANNA, BERT, CARA];
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, caller });
 async function say(conv: string, who: string, text: string, opts: { replyTo?: string } = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
   await h.settle();
@@ -56,7 +56,7 @@ async function toBindingClose(conv: string): Promise<void> {
   assert.ok(proposed(), JSON.stringify(posts(conv).slice(-3)));
 }
 
-/** Close the remaining steps and the facilitation with the group's consent. */
+/** Close the remaining steps and the moderation with the group's consent. */
 async function closeAll(conv: string, who = ['anna', 'bert', 'cara']): Promise<Facilitation> {
   await toBindingClose(conv);
   await all(conv, 'agreed', who);
@@ -66,7 +66,7 @@ async function closeAll(conv: string, who = ['anna', 'bert', 'cara']): Promise<F
 // ── 20: the scheduling grant ends when the date passed ──────────────────────
 
 test('20. the scheduling grant ends when the agreed dates passed without invitations: after a restart nothing is asked of the calendar and no invitation goes out', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('af-20-date', THREE);
+  const conv = h.kernel.chat('af-20-date', THREE);
   for (const who of ['anna', 'bert', 'cara']) followup.calendars.set(`${who}@example.com`, []);
   await tool(conv, 'facilitation_start', { goal: 'Offsite plan', definitionOfDone: 'Plan agreed', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
@@ -75,18 +75,18 @@ test('20. the scheduling grant ends when the agreed dates passed without invitat
   await all(conv, 'agreed');
   const f = await h.facilitation(conv);
   assert.equal(h.kernel.scopeOf(f.id, 'scheduling', 'followup_meeting')?.state, 'open', 'the scheduling scope is opened once the meeting is agreed');
-  // The group agrees to close; the middleware is down while the window and
+  // The group agrees to close; the kernel is down while the window and
   // the agreed dates pass, and comes back after them.
   await toBindingClose(conv);
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'agreed');
-  const calls = followup.calls.filter((c) => c.grant.facilitationId === f.id).length;
+  const calls = followup.calls.filter((c) => c.grant.moderationId === f.id).length;
   await h.engine.stop();
   h.clock.set(inDays(3));
   await h.restart();
   await h.tick();
   await h.tick();
   assert.equal((await h.facilitation(conv)).phase, 'closed');
-  const after = followup.calls.filter((c) => c.grant.facilitationId === f.id);
+  const after = followup.calls.filter((c) => c.grant.moderationId === f.id);
   assert.ok(!after.slice(calls).some((c) => c.method === 'freeBusy' || c.method === 'createInvitation'), 'no calendar call after the agreed dates');
   assert.equal(followup.invitations.filter((i) => i.subject === 'Offsite follow-up').length, 0);
   // Whatever scheduling grant exists is no longer live, and none can be drawn.
@@ -94,7 +94,7 @@ test('20. the scheduling grant ends when the agreed dates passed without invitat
   assert.ok(grants.filter((g) => g.kind === 'followup_scheduling').every((g) => !g.live));
   const late = await (await scoped(h.engine.core, f.id)).freeBusy(['anna@example.com'], inDays(1), inDays(2));
   assert.equal(late.ok, false);
-  assert.equal(followup.calls.filter((c) => c.grant.facilitationId === f.id).length, after.length, 'the integration is not even asked');
+  assert.equal(followup.calls.filter((c) => c.grant.moderationId === f.id).length, after.length, 'the integration is not even asked');
   assert.notEqual(h.kernel.scopeOf(f.id, 'scheduling', 'followup_meeting')?.state, 'open');
 });
 
@@ -102,7 +102,7 @@ test('20. the scheduling grant ends when the agreed dates passed without invitat
 
 /**
  * A prioritisation step that closes with a winner, then an assignment step
- * on the agenda, then the close: the facilitation goes on to the assignment
+ * on the agenda, then the close: the moderation goes on to the assignment
  * instead of concluding.
  */
 async function prioritiseThenAssign(conv: string, statusAt?: Date): Promise<Facilitation> {
@@ -128,8 +128,8 @@ async function prioritiseThenAssign(conv: string, statusAt?: Date): Promise<Faci
   return now;
 }
 
-test('21. multi-step and follow-up: a prioritisation closes with a winner and the agenda continues to the assignment; after the close, a restart and the owner\'s completion in the home conversation, the pending reminder is not sent and the status post shows the item done', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('af-21', THREE);
+test('21. multi-step and follow-up: a prioritisation closes with a winner and the agenda continues to the assignment; after the close, a restart and the owner\'s completion in the home chat, the pending reminder is not sent and the status post shows the item done', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('af-21', THREE);
   const statusAt = inDays(4);
   const f = await prioritiseThenAssign(conv, statusAt);
   await tool(conv, 'facilitation_record_action_item', { description: 'Write the onboarding guide', owner: 'Bert', dueDate: inDays(6).toISOString() });
@@ -142,8 +142,8 @@ test('21. multi-step and follow-up: a prioritisation closes with a winner and th
   assert.equal(lifecycleOf(closed), 'following_up');
 
   await h.restart();
-  // Bert reports his item done in the home conversation, by a reply to the
-  // facilitator's message (in follow-up it hears what is addressed to it).
+  // Bert reports his item done in the home chat, by a reply to the
+  // moderator's message (in follow-up it hears what is addressed to it).
   const own = h.kernel.groupPosts(conv).filter((p) => p.processId === f.id).at(-1);
   await say(conv, 'bert', 'done 1', { replyTo: own?.messageId ?? '' });
   assert.deepEqual(await items(f.id), ['done', 'confirmed']);
@@ -162,7 +162,7 @@ test('21. multi-step and follow-up: a prioritisation closes with a winner and th
 });
 
 test('20. the reminder grant ends at `ended`, also across a restart: no reminder after it, nothing drawn from the follow-up scope', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('af-20-reminder', THREE);
+  const conv = h.kernel.chat('af-20-reminder', THREE);
   const f = await prioritiseThenAssign(conv);
   await tool(conv, 'facilitation_record_action_item', { description: 'Write the onboarding guide', owner: 'Bert', dueDate: inDays(6).toISOString() });
   await say(conv, 'bert', 'yes');
@@ -181,13 +181,13 @@ test('20. the reminder grant ends at `ended`, also across a restart: no reminder
   h.clock.set(inDays(7));
   await h.tick();
   assert.equal(reminderDmsTo('user:bert', dms).length, 0);
-  assert.equal(authorized(f.id).length, drawn, 'nothing more is drawn for this facilitation');
+  assert.equal(authorized(f.id).length, drawn, 'nothing more is drawn for this moderation');
 });
 
 // ── 25: execution scopes ────────────────────────────────────────────────────
 
 test('25. after the deadline no moderation action runs, the abort report is delivered within `closing` also after a restart during its delivery, and a later follow-up reminder runs within `follow_up`', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('af-25', THREE);
+  const conv = h.kernel.chat('af-25', THREE);
   const deadline = new Date(h.clock.now().getTime() + 3 * HOUR_MS);
   await tool(conv, 'facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', method: 'single', options: ['Harbour', 'Garden'], deadline: deadline.toISOString(), reminderMinutesBefore: [] });
   await tool(conv, 'facilitation_open');
@@ -220,14 +220,14 @@ test('25. after the deadline no moderation action runs, the abort report is deli
   } finally {
     h.kernel.onTurn = () => '[silent]';
   }
-  assert.equal(h.kernel.turns.filter((t) => t.processId === f.id).length, h.kernel.turns.slice(0, turns).filter((t) => t.processId === f.id).length, 'no turn of this facilitation');
+  assert.equal(h.kernel.turns.filter((t) => t.processId === f.id).length, h.kernel.turns.slice(0, turns).filter((t) => t.processId === f.id).length, 'no turn of this moderation');
   assert.equal(posts(conv).length, before);
   assert.deepEqual(await store.listContributions(h.db.pool, f.id), [], 'the late vote is not recorded');
-  assert.equal(authorized(f.id).length, drawnBefore, 'nothing is drawn for this facilitation after its closing');
+  assert.equal(authorized(f.id).length, drawnBefore, 'nothing is drawn for this moderation after its closing');
   assert.match(await tool(conv, 'facilitation_step', { action: 'close' }), /^Refused/);
 
-  // A follow-up reminder of another facilitation runs within `follow_up`.
-  const other = h.kernel.conversation('af-25-followup', THREE);
+  // A follow-up reminder of another moderation runs within `follow_up`.
+  const other = h.kernel.chat('af-25-followup', THREE);
   const g = await prioritiseThenAssign(other);
   await tool(other, 'facilitation_record_action_item', { description: 'Book the room', owner: 'Cara', dueDate: inDays(3).toISOString() }, 'anna');
   await say(other, 'cara', 'yes');
@@ -243,8 +243,8 @@ test('25. after the deadline no moderation action runs, the abort report is deli
 
 // ── 27: closing and session confirmation ────────────────────────────────────
 
-test('27. an abort without action items still delivers its report to the home conversation within `closing`, also when its first send fails and the middleware restarts', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('af-27-abort', THREE);
+test('27. an abort without action items still delivers its report to the home chat within `closing`, also when its first send fails and the middleware restarts', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('af-27-abort', THREE);
   await tool(conv, 'facilitation_start', { goal: 'Team rules', definitionOfDone: 'Rules agreed', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }], followUp: true });
   await tool(conv, 'facilitation_open');
   const f = await h.facilitation(conv);
@@ -267,9 +267,9 @@ test('27. an abort without action items still delivers its report to the home co
   assert.deepEqual(h.kernel.openScopesOf(f.id), [], 'the closing scope ends once its report is out');
 });
 
-test('27. a session summary that needs consent is confirmed in its linked conversation after the slot ended while the facilitation stays `active`; a late vote there is refused', { skip: PG_SKIP }, async () => {
-  const home = h.kernel.conversation('af-27-home', THREE);
-  const chat = h.kernel.conversation('af-27-chat', THREE);
+test('27. a session summary that needs consent is confirmed in its linked chat after the slot ended while the facilitation stays `active`; a late vote there is refused', { skip: PG_SKIP }, async () => {
+  const home = h.kernel.chat('af-27-home', THREE);
+  const chat = h.kernel.chat('af-27-chat', THREE);
   const goal = 'Charter af-27';
   await tool(home, 'facilitation_start', { goal, definitionOfDone: 'Everybody can live with the charter', agenda: [{ kind: 'decide', title: 'Pick the motto' }, { kind: 'discuss', title: 'Discuss' }] });
   await tool(home, 'facilitation_open');
@@ -290,7 +290,7 @@ test('27. a session summary that needs consent is confirmed in its linked conver
   const during = (await store.listContributions(h.db.pool, f.id)).filter((c) => c.status === 'valid');
   assert.deepEqual(during.map((c) => c.participantPrincipal), ['user:anna'], 'a vote in the session counts during the session');
 
-  // The slot ends: the summary needs consent, the facilitation stays active.
+  // The slot ends: the summary needs consent, the moderation stays active.
   h.clock.set(new Date(end.getTime() + MINUTE_MS));
   await h.tick();
   await h.tick();
@@ -298,7 +298,7 @@ test('27. a session summary that needs consent is confirmed in its linked conver
   assert.match(posts(chat).find((t) => t.startsWith('Summary of the session "Motto call"')) ?? '', /Please confirm this summary/);
   assert.equal((await h.facilitation(home)).phase, 'active');
 
-  // A late vote in the session conversation is refused: nothing recorded.
+  // A late vote in the session chat is refused: nothing recorded.
   await say(chat, 'bert', 'B');
   const valid = (await store.listContributions(h.db.pool, f.id)).filter((c) => c.status === 'valid');
   assert.deepEqual(valid.map((c) => c.participantPrincipal), ['user:anna'], 'the late vote does not count');
@@ -315,13 +315,13 @@ test('27. a session summary that needs consent is confirmed in its linked conver
   assert.equal(closed?.status, 'closed');
   const closing = (await listClosings(h.db.pool, f.id)).find((c) => c.sessionId === closed?.id);
   assert.deepEqual([closing?.resultStatus, closing?.objections], ['confirmed', []], "Cara's agreement lifted her objection");
-  assert.equal((await h.facilitation(home)).phase, 'active', 'the facilitation goes on');
+  assert.equal((await h.facilitation(home)).phase, 'active', 'the moderation goes on');
   await tool(home, 'facilitation_stop', { reason: 'test over' });
 });
 
 // ── 28: follow-up replies ───────────────────────────────────────────────────
 
-/** A facilitation in `conv` that closed with action items of Anna, in follow-up. */
+/** A moderation in `conv` that closed with action items of Anna, in follow-up. */
 async function annasFollowUp(conv: string, goal: string, tasks: readonly string[]): Promise<Facilitation> {
   await tool(conv, 'facilitation_start', { goal, definitionOfDone: 'Owners agreed', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true });
   for (const task of tasks) {
@@ -334,7 +334,7 @@ async function annasFollowUp(conv: string, goal: string, tasks: readonly string[
 }
 
 test('28. one facilitator follows up three facilitations for the same person: each direct reply completes only the item of its reminder, and a stop in reply to one reminder ends only that follow-up', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('af-28', [ANNA, BERT]);
+  const conv = h.kernel.chat('af-28', [ANNA, BERT]);
   const offsite = await annasFollowUp(conv, 'Offsite', ['Book the boat']);
   const budget = await annasFollowUp(conv, 'Budget', ['Ask finance', 'Draft the budget']);
   const party = await annasFollowUp(conv, 'Party', ['Order drinks']);
@@ -357,14 +357,14 @@ test('28. one facilitator follows up three facilitations for the same person: ea
     // "stop" in reply to the reminder of Party ends only Party's follow-up.
     await say(conv, 'anna', 'stop', { replyTo: reminderOf(party, 'Order drinks')?.messageId ?? '' });
     assert.deepEqual(await state(), [['ended', ['done']], ['active', ['confirmed', 'done']], ['ended', ['confirmed']]]);
-    assert.equal(h.kernel.groupPosts(conv).filter((p) => /several facilitations/i.test(p.text)).length, 0, 'no question was needed');
+    assert.equal(h.kernel.groupPosts(conv).filter((p) => /several moderations/i.test(p.text)).length, 0, 'no question was needed');
   } finally {
     h.kernel.dmBlocked.delete('user:anna');
   }
 });
 
 test('28. a reminder posted before its key carried the item: a bare "done" in reply still closes the only open item of its owner', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('af-28-old', [ANNA, BERT]);
+  const conv = h.kernel.chat('af-28-old', [ANNA, BERT]);
   const f = await annasFollowUp(conv, 'Kiosk', ['Order the sign']);
   h.kernel.dmBlocked.set('user:anna', 'blocked');
   try {

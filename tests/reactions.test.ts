@@ -30,7 +30,7 @@ test('a channel with reactions: a ballot gets a thumbs-up on its own message, an
     await h.settle();
     assert.equal(h.kernel.groupPosts(conv).length, posts, 'no echo');
     assert.deepEqual(h.kernel.reactions.filter((r) => r.conversationId === conv), [{ as: 'mira', conversationId: conv, messageId: ballot.messageId, reaction: 'acknowledge' }]);
-    // A reaction is no message of the facilitation.
+    // A reaction is no message of the moderation.
     const f = await h.facilitation(conv);
     assert.equal(f.messagesSent, (await store.listEvents(h.db.pool, f.id, ['message_sent'])).filter((e) => e.payload['purpose'] !== 'reaction').length);
     // Free text still gets its one question, and no reaction.

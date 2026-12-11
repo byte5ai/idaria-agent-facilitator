@@ -29,7 +29,7 @@ test('S7: "open until the deadline" together with "done when everybody has voted
   }
   assert.equal((await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv])).rows.length, 0, 'nothing was created');
   // Each of the two alone is fine.
-  assert.match(await h.tool('facilitation_start', { ...SETUP, definitionOfDone: 'Done when everybody has voted or the deadline is reached', deadline }, { conversation: conv }), /^Facilitation created/);
+  assert.match(await h.tool('facilitation_start', { ...SETUP, definitionOfDone: 'Done when everybody has voted or the deadline is reached', deadline }, { conversation: conv }), /^Moderation created/);
   const other = h.kernel.conversation('tr-rule-deadline', FOUR);
-  assert.match(await h.tool('facilitation_start', { ...SETUP, deadline, closeRule: 'at_deadline' }, { conversation: other }), /^Facilitation created/);
+  assert.match(await h.tool('facilitation_start', { ...SETUP, deadline, closeRule: 'at_deadline' }, { conversation: other }), /^Moderation created/);
 });

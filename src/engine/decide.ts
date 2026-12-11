@@ -347,7 +347,7 @@ export async function conclude(w: Work, ctx: ConcludeContext): Promise<void> {
   await w.patch({ phase: 'concluding', concludedAt: w.now, result: { text, decisions: decisions.map((d) => d.statement), ...(answers.length > 0 ? { answers } : {}), atDeadline: ctx.atDeadline, requiresConfirmation } });
   // Nothing time-based survives the conclusion: no reminder after completion.
   // Only the maximum duration stays, so a result that cannot be posted does
-  // not keep the facilitation open forever.
+  // not keep the moderation open forever.
   // A session summary that waits for its confirmation keeps its window: it
   // continues its closing after the conclusion (criterion 51).
   await w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind NOT IN ('lifetime', 'session_confirmation')`, [w.f.id, w.now]);
@@ -361,14 +361,14 @@ export async function conclude(w: Work, ctx: ConcludeContext): Promise<void> {
 
 const atConclusion: Array<(w: Work) => Promise<void>> = [];
 /** What happens in the same transaction as entering `concluding` (the
- *  sessions of the facilitation, spec 5.2). */
+ *  sessions of the moderation, spec 5.2). */
 export function onConcluding(hook: (w: Work) => Promise<void>): void {
   if (!atConclusion.includes(hook)) atConclusion.push(hook);
 }
 
 export type AfterClose = (w: Work) => Promise<void>;
 const afterClose: AfterClose[] = [];
-/** Work that starts when a facilitation closed with a result (the report to
+/** Work that starts when a moderation closed with a result (the report to
  *  the initiator, the protocol dispatch, the follow-up of action items). */
 export function onClosed(hook: AfterClose): void {
   if (!afterClose.includes(hook)) afterClose.push(hook);
@@ -390,7 +390,7 @@ async function closeWithResult(w: Work, closing: Closing): Promise<void> {
 }
 
 /**
- * Stop after `concluding` (spec 5.2, criterion 52). The facilitation becomes
+ * Stop after `concluding` (spec 5.2, criterion 52). The moderation becomes
  * `closed`; the frozen result goes out without a consent request, marked by
  * its status; it never enters `following_up`; agreed invitations are not
  * sent. No abort report.
@@ -403,7 +403,7 @@ export async function stopAfterConcluding(w: Work, actor: string): Promise<void>
   await stopResultClosing(w, actor);
 }
 
-/** After the lock is released: stop reading a conversation whose facilitation
+/** After the lock is released: stop reading a chat whose moderation
  *  has ended. Runs outside the lock because it queries the db and calls the
  *  kernel. */
 export async function releaseWhenEnded(engine: EngineCore, facilitationId: string): Promise<void> {
@@ -640,7 +640,7 @@ export function installDecisionMethods(): void {
   onHeldDecisionRetry(async (w) => {
     await advance(w, 'contribution');
   });
-  // A facilitation of one consent step opens that step with the handshake,
+  // A moderation of one consent step opens that step with the handshake,
   // not through the agenda: its window starts there too.
   onOpened(async (w) => {
     const step = await store.openStepOf(w.tx, w.f.id);

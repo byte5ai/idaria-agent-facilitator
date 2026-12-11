@@ -1,6 +1,6 @@
 // D26 (live, 1.0.5): the engine did nothing with a meeting that started in a
 // moderated chat unless a session had been scheduled through it. And the
-// session rows of ended facilitations stayed "running".
+// session rows of ended moderations stayed "running".
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -44,7 +44,7 @@ test('a meeting that starts in a moderated chat opens a session with a fresh sna
   assert.equal(live?.modality, 'online');
   assert.deepEqual((live?.capabilitySnapshot as { inputs: string[] }).inputs, ['text', 'card_answers']);
   // One line, and only because the meeting offers something the chat did not.
-  assert.equal(posts(conv).at(-1), 'A meeting is running in this conversation. In it I also perceive: the polls.');
+  assert.equal(posts(conv).at(-1), 'A meeting is running in this chat. In it I also perceive: the polls.');
   assert.ok(!posts(conv).some((p) => p.startsWith('Agenda for')), 'no agenda mail-out for a meeting nobody scheduled here');
   assert.equal((await currentSession(h.db.pool, (await h.facilitation(conv)).id))?.id, live?.id);
 
@@ -103,13 +103,13 @@ test('no session stays open when its facilitation has ended', { skip: PG_SKIP },
   await say(aborted, 'anna', 'stop');
   assert.deepEqual((await sessionsOf(aborted)).map((s) => [s.kind, s.status]), [['async', 'closed']]);
 
-  // A meeting event for a conversation whose facilitation is over changes nothing.
+  // A meeting event for a chat whose moderation is over changes nothing.
   await h.kernel.sessionEvent('mira', aborted, 'meeting-10', 'session_started');
   await h.settle();
   assert.equal((await sessionsOf(aborted)).length, 1);
 });
 
-// 1.1.2: the facilitator states what it perceives; it does not narrate meetings.
+// 1.1.2: the moderator states what it perceives; it does not narrate meetings.
 test('a meeting that offers what the chat offers starts and ends without a word', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('me-silent', [ANNA, BERT]);
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls']);
@@ -132,12 +132,12 @@ test('a meeting that offers what the chat offers starts and ends without a word'
   await tool(less, 'facilitation_start', TALK);
   await h.kernel.sessionEvent('mira', less, 'meeting-21', 'session_started');
   await h.settle();
-  assert.equal(posts(less).at(-1), 'A meeting is running in this conversation. In it I also perceive: who joins and leaves. I no longer perceive: edited messages.');
+  assert.equal(posts(less).at(-1), 'A meeting is running in this chat. In it I also perceive: who joins and leaves. I no longer perceive: edited messages.');
 });
 
 test('a facilitation that starts while a meeting already runs knows the meeting from the start', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('me-already', [ANNA, BERT]);
-  // The conversation's own snapshot says that a meeting is on.
+  // The chat's own snapshot says that a meeting is on.
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls'], { modality: 'online' });
   await tool(conv, 'facilitation_start', { goal: 'Pick', method: 'single', options: ['Alpha', 'Bravo'], open: true });
   const rows = await sessionsOf(conv);
@@ -186,6 +186,6 @@ test('the one-time cleanup ends the sessions that facilitations before 1.1.1 lef
   }
   const rows = await sessionsOf(ended);
   assert.deepEqual(rows.map((s) => [s.kind, s.status]).sort(), [['async', 'closed'], ['live', 'cancelled']]);
-  assert.equal(rows.find((s) => s.kind === 'async')?.endedAt?.getTime(), f.closedAt?.getTime(), 'ended when its facilitation ended');
-  assert.deepEqual((await sessionsOf(running)).map((s) => [s.kind, s.status]), [['async', 'live']], 'a facilitation that is going on is not touched');
+  assert.equal(rows.find((s) => s.kind === 'async')?.endedAt?.getTime(), f.closedAt?.getTime(), 'ended when its moderation ended');
+  assert.deepEqual((await sessionsOf(running)).map((s) => [s.kind, s.status]), [['async', 'live']], 'a moderation that is going on is not touched');
 });

@@ -79,7 +79,7 @@ test('criterion 50: three ideas in one message are three contributions in differ
 test('criterion 50: points read from free text are confirmed in one question and count together', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('pt-free', FOUR);
   await startActive(h, conv, { goal: 'Ideas for the offsite', format: 'ideas' });
-  // Addressed to the facilitator, so the collecting step leaves it to the
+  // Addressed to the moderator, so the collecting step leaves it to the
   // model, which reads two points from it.
   const said = await say(conv, 'cara', '@mira maybe a boat trip, and a cooking class would be fun too?');
   const answer = await tool(conv, 'facilitation_record_contribution', { messageId: said.messageId, parts: [{ kind: 'idea', summary: 'a boat trip' }, { kind: 'idea', summary: 'a cooking class' }] });

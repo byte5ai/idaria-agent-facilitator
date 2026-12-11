@@ -1,4 +1,4 @@
-// The facilitation lock behind a transaction-mode pooler (1.0.5).
+// The moderation lock behind a transaction-mode pooler (1.0.5).
 //
 // Live, a mention was not processed: "its lock was not free within 15015 ms",
 // for minutes, while the engine was doing nothing. The instance reaches

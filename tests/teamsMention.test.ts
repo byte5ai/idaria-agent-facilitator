@@ -1,6 +1,6 @@
 // D36: a mention as Teams writes it. The stored text carries the mentioned
 // display name without an "@", several words and parentheses included
-// ("Mona (Test) erledigt 1"); that the message addresses the facilitator is
+// ("Mona (Test) erledigt 1"); that the message addresses the moderator is
 // the kernel's statement on the record, not something read from the text.
 
 import assert from 'node:assert/strict';
@@ -35,10 +35,10 @@ test('the mention at the start of a text is taken off as the channel wrote it', 
   assert.equal(addressed('@Bert Mona (Test) status'), 'status', 'more than one mention');
   // What follows the name is kept as it is.
   assert.equal(withoutMention('Mona (Test) halte bitte als Aufgabe fest: Raum buchen.', NAMES, true), 'halte bitte als Aufgabe fest: Raum buchen.');
-  // The kernel knows the facilitator as "Mona", Teams shows "Mona (Test)".
+  // The kernel knows the moderator as "Mona", Teams shows "Mona (Test)".
   assert.equal(normaliseCommand('Mona (Test) erledigt 1', { names: ['Mona', 'mona'], addressed: true }), 'erledigt 1');
   assert.equal(normaliseCommand('Mona (bitte) erledigt 1', { names: ['Mona'], addressed: false }), 'mona (bitte) erledigt 1');
-  // A name that only begins like the facilitator's is no mention.
+  // A name that only begins like the moderator's is no mention.
   assert.equal(addressed('Monalisa status'), 'monalisa status');
 
   // Without the kernel's statement only the whole name is a mention: a

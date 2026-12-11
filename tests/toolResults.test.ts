@@ -21,7 +21,7 @@ after(async () => {
 test('facilitation_start says unmistakably that nothing is open yet', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('tr-start', FOUR);
   const answer = await h.tool('facilitation_start', SETUP, { conversation: conv });
-  assert.match(answer, /^Facilitation created/);
+  assert.match(answer, /^Moderation created/);
   assert.match(answer, /NOT open/);
   assert.match(answer, /Do not tell the group that it started/);
   assert.match(answer, /facilitation_open/);
@@ -34,7 +34,7 @@ test('facilitation_start says unmistakably that nothing is open yet', { skip: PG
 test('facilitation_start with open: true opens in the same call when the request fixed everything', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('tr-open', FOUR);
   const answer = await h.tool('facilitation_start', { ...SETUP, open: true }, { conversation: conv });
-  assert.match(answer, /^Facilitation created and opened/);
+  assert.match(answer, /^Moderation created and opened/);
   assert.doesNotMatch(answer, /NOT open/);
   assert.equal((await h.facilitation(conv)).phase, 'active');
   const posts = h.kernel.groupPosts(conv);
@@ -106,7 +106,7 @@ test('the tool descriptions tell a rule change from moving on', async () => {
   assert.match(describe('facilitation_step'), /move on|skip/);
 });
 
-// ── what a turn says after a tool already made the facilitator post ─────────
+// ── what a turn says after a tool already made the moderator post ─────────
 
 test('when a tool of the turn posted in the group, the text of the turn is dropped, whatever the model wrote', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('tr-turn-drop', FOUR);
@@ -116,7 +116,7 @@ test('when a tool of the turn posted in the group, the text of the turn is dropp
     const open = buildTools(h.engine).find((t) => t.spec.name === 'facilitation_open');
     await open?.handler({}, h.kernel.context('mira', conv, 'anna', request.inboundEventId));
     // The model does not answer [silent], and it talks about the machinery.
-    return 'The facilitation is open. The engine posted the opening handshake. We start now.';
+    return 'The moderation is open. The engine posted the opening handshake. We start now.';
   };
   try {
     await h.kernel.say(conv, 'anna', 'Fits, please open it');
@@ -171,7 +171,7 @@ test('a tool that cannot work says so without naming the machinery', async () =>
 test('S2: facilitation_start can be called with what is known so far, so that a setup is stored before anything is asked', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('tr-draft', FOUR);
   const answer = await h.tool('facilitation_start', { goal: 'Pick a venue', method: 'single', options: ['Harbour', 'Garden'] }, { conversation: conv });
-  assert.match(answer, /^Facilitation created/);
+  assert.match(answer, /^Moderation created/);
   assert.match(answer, /No definition of done was given/);
   assert.match(answer, /"A decision is made on: Pick a venue"/);
   const f = await h.facilitation(conv);

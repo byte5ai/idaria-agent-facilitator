@@ -69,7 +69,7 @@ async function runFor(ms: number, step = 6 * HOUR_MS): Promise<void> {
   await h.tick();
 }
 
-/** A facilitation in `home` with sessions in linked meeting chats, scheduled
+/** A moderation in `home` with sessions in linked meeting chats, scheduled
  *  at the given minutes from now (each 60 minutes long unless `end`). */
 async function withSessions(name: string, setup: Record<string, unknown>, sessions: Array<{ title: string; start: number; end?: string }>) {
   const home = h.kernel.conversation(`${name}-home`, THREE);
@@ -120,7 +120,7 @@ test('31. two sessions close during the same active facilitation: each summary u
   // Six days later Gamma is still within its own delivery limit.
   await runFor(6 * DAY_MS - 3 * HOUR_MS);
   assert.equal((await sessionClosing(f.id, 'Gamma call'))?.deliveryStatus, 'pending');
-  // Its limit counts from its own start, not from Beta's or the facilitation's.
+  // Its limit counts from its own start, not from Beta's or the moderation's.
   const limit = (gammaClosing?.partStartedAt.getTime() ?? 0) + CLOSING_LIMITS.deliveryMs;
   h.clock.set(new Date(limit + MINUTE_MS));
   await h.tick();
@@ -133,7 +133,7 @@ test('31. two sessions close during the same active facilitation: each summary u
   h.clock.advance(HOUR_MS);
   await h.tick();
   assert.equal(posts(gamma).filter((t) => t.includes('Summary of the session "Gamma call"')).length, 0);
-  assert.equal((await h.facilitation(home)).phase, 'active', 'the facilitation runs on');
+  assert.equal((await h.facilitation(home)).phase, 'active', 'the moderation runs on');
 });
 
 test('32. a valid result evaluated exactly at the deadline is published: no abort, no moderation re-opens', { skip: PG_SKIP }, async () => {
@@ -263,7 +263,7 @@ test('42. a session summary delivered one hour before its 7-day limit while the 
   await tool(home, 'facilitation_session', { action: 'end' });
   const opened = await sessionClosing(f.id, 'Gamma call');
   assert.deepEqual([opened?.requiresConfirmation, opened?.deliveryStatus], [true, 'pending']);
-  // The facilitation concludes meanwhile: its result waits for the session.
+  // The moderation concludes meanwhile: its result waits for the session.
   await tool(home, 'facilitation_close');
   assert.equal((await h.facilitation(home)).phase, 'concluding');
   assert.equal((await resultClosing(home)).part, 'waiting');
@@ -331,7 +331,7 @@ test('43. session close, failed send, stop, restart: with confirmation it goes o
   const plain = await stopDuringSessionClosing('al43-plain', { goal: 'Team charter 43b', definitionOfDone: 'Ideas are collected', agenda: [{ kind: 'collect', title: 'Values' }, { kind: 'close', title: 'Close' }] });
   const summaries = (chat: string): string[] => posts(chat).filter((t) => t.includes('Summary of the session "Gamma call"'));
   assert.equal(summaries(needs.gamma).length, 1);
-  assert.match(summaries(needs.gamma)[0] ?? '', /^Result status: not confirmed \(facilitation stopped\)/);
+  assert.match(summaries(needs.gamma)[0] ?? '', /^Result status: not confirmed \(moderation stopped\)/);
   assert.doesNotMatch(summaries(needs.gamma)[0] ?? '', /Please confirm/);
   assert.equal(summaries(plain.gamma).length, 1);
   assert.match(summaries(plain.gamma)[0] ?? '', /^Result status: published/);
@@ -414,7 +414,7 @@ test('59. the last session ends at the deadline and the roster stays partial: af
   const { home, f } = await lastSessionAtDeadline('al59-roster', () => undefined);
   const delivered = await sessionClosing(f.id, 'Last call');
   assert.deepEqual([delivered?.deliveryStatus, delivered?.part], ['delivered', 'confirmation']);
-  // From now on the home conversation's member list is only a lower bound.
+  // From now on the home chat's member list is only a lower bound.
   h.kernel.conversation(home, THREE, { partialRoster: true });
   h.clock.set(new Date((delivered?.windowEndsAt?.getTime() ?? 0) + MINUTE_MS));
   await h.tick();

@@ -1,5 +1,5 @@
 // O1 of the rollout: during a vote a participant asked which options there
-// are, and the facilitator answered that its state holds only the goal.
+// are, and the moderator answered that its state holds only the goal.
 // What is asked in a step (the question, every option with its key, until
 // when, how to answer) is part of the state the turn gets, and the status
 // lists the options.
@@ -59,7 +59,7 @@ test('the deadline stands next to the question and its options', { skip: PG_SKIP
 test('before the opening the turn knows what is set up to be asked', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('sq-configuring', FOUR);
   const started = await h.tool('facilitation_start', WEEKEND, { conversation: conv });
-  assert.match(started, /^Facilitation created/);
+  assert.match(started, /^Moderation created/);
   await ask(conv, 'anna', 'worüber stimmen wir gleich ab?');
   assert.match(context(), /Set up to be asked once opened: "Samstag oder Sonntag\?" \(decided by: single\)/);
   assert.match(context(), /Options, each with its key: A = Samstag, B = Sonntag/);

@@ -107,22 +107,22 @@ test('without a database the tools still exist and say that the engine is not av
     { goal: 'g', definitionOfDone: 'd' },
     { agentSlug: 'mira', channelType: 'teams', conversationId: 'c1', callerPrincipalId: 'user:anna' },
   );
-  assert.match(textOf(answer), /^Not available: facilitation is not set up completely/);
+  assert.match(textOf(answer), /^Not available: moderation is not set up completely/);
   const noContext = await start?.handler({ goal: 'g', definitionOfDone: 'd' });
-  assert.match(textOf(noContext), /a facilitation is never guessed/);
+  assert.match(textOf(noContext), /a moderation is never guessed/);
 });
 
 test('the operator API is mounted and the facilitations view is in the navigation with English and German labels', async () => {
   const { ctx, routes, ui, nav } = bareContext();
   await activate(ctx);
   assert.deepEqual(routes, ['/api/v1/facilitation']);
-  assert.deepEqual(nav, [{ navId: 'facilitations', pluginUi: true, order: 40, label: { en: 'Facilitations', de: 'Moderationen' } }]);
+  assert.deepEqual(nav, [{ navId: 'facilitations', pluginUi: true, order: 40, label: { en: 'Moderations', de: 'Moderationen' } }]);
   assert.equal((ui[0] as { path: string }).path, '/ui/');
 });
 
 type OperatorHandler = (req: Record<string, unknown>, res: unknown) => void;
 
-/** One request through the mounted operator API. */
+/** One request through the mounted administrator API. */
 function callOperatorApi(handler: OperatorHandler, method: string, path: string): Promise<{ status: number; body: { error: { code: string; message: string } | null } }> {
   return new Promise((resolve) => {
     const res = {

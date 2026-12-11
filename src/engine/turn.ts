@@ -1,9 +1,9 @@
-// The facilitator's turn. The kernel runs it (identity, neutrality block,
+// The moderator's turn. The kernel runs it (identity, neutrality block,
 // model policy, privacy shield, receipts); the engine supplies the state of
-// THIS facilitation and decides what is posted.
+// THIS moderation and decides what is posted.
 //
-// The context below is built from the tables of one facilitation and nothing
-// else, so a facilitator never carries anything from one facilitation into
+// The context below is built from the tables of one moderation and nothing
+// else, so a moderator never carries anything from one moderation into
 // another.
 
 import type { ConversationMessageRecord, ScopedAgentTurnOutcome } from '@idaria/plugin-api';
@@ -34,7 +34,7 @@ export function registerContextSection(section: ContextSection): void {
 
 /** What is asked in a step: the question, how it is decided, every option
  *  with its key, until when, and how the group was told to answer. Without
- *  it the facilitator cannot say what the vote is about. */
+ *  it the moderator cannot say what the vote is about. */
 function questionLines(f: Facilitation, step: Step, heading: string): string[] {
   if (!step.method) return [];
   const options = step.roundOptions ?? step.options;
@@ -59,7 +59,7 @@ export async function buildEngineContext(q: Queryable, f: Facilitation): Promise
   const dod = await store.currentDod(q, f.id);
   const participation = await participationOf(q, f);
   const lines = [
-    '# Facilitation state (computed by the engine; it is the only source of truth)',
+    '# Moderation state (computed by the engine; it is the only source of truth)',
     `Phase: ${f.phase}. Language of the group: ${f.language}.`,
     `Goal: ${f.goal}`,
     `Definition of done (version ${String(dod?.version ?? 1)}): ${dod?.text ?? ''}`,
@@ -87,17 +87,17 @@ export async function buildEngineContext(q: Queryable, f: Facilitation): Promise
     '- To record what a person said, call facilitation_record_contribution with the message id from the input. It records it for the AUTHOR of that message only and asks them to confirm; it does not count before they did. You cannot record anything for somebody else.',
     '- If a message is unclear, call facilitation_clarify once for that message.',
     '- Never name in the group who has not contributed.',
-    '- When somebody asks to evaluate, finish or close the facilitation: what was answered and contributed is in the state above, so do not read it with tools first. On a free-text definition of done call facilitation_close, once; it needs no step closed before. Then answer with at most one short line: the engine posts the result.',
+    '- When somebody asks to evaluate, finish or close the moderation: what was answered and contributed is in the state above, so do not read it with tools first. On a free-text definition of done call facilitation_close, once; it needs no step closed before. Then answer with at most one short line: the engine posts the result.',
     '- When somebody asks what is being decided, which options there are or how to answer, say it from the state above: the question and every option with its key, as listed there. Never answer that you do not know them while they are listed.',
     `- If nothing needs to be said, answer exactly ${SILENT}. Your answer is posted to the group as it is, unless a tool you called in this turn already posted there: then your answer is not posted.`,
   );
   return lines.join('\n');
 }
 
-/** What the facilitator keeps in mind when it answers in a linked session
- *  conversation: people there may not be home participants (5.3, 5.8). */
+/** What the moderator keeps in mind when it answers in a linked session
+ *  chat: people there may not be home participants (5.3, 5.8). */
 const SESSION_CONVERSATION_NOTE =
-  '# This message is from a linked session conversation\nYou answer in the session conversation, not in the home conversation. People here may be session participants only: never quote, summarise or refer to messages, contributions, names or the protocol of the home conversation. Talk about the session agenda and what was said here.';
+  '# This message is from a linked session chat\nYou answer in the session chat, not in the home chat. People here may be session participants only: never quote, summarise or refer to messages, contributions, names or the protocol of the home chat. Talk about the session agenda and what was said here.';
 
 /** Run one turn for a free-text message and post the answer. */
 export async function runFacilitatorTurn(engine: EngineCore, facilitationId: string, record: ConversationMessageRecord): Promise<void> {
@@ -106,25 +106,25 @@ export async function runFacilitatorTurn(engine: EngineCore, facilitationId: str
   if (!f || (f.phase !== 'configuring' && f.phase !== 'active')) return;
   const agentTurn = engine.deps.kernel.agentTurn();
   if (!agentTurn) {
-    engine.log(`facilitation ${f.id}: kernel service 'agentTurn@2' is not available; free text is not moderated`);
+    engine.log(`moderation ${f.id}: kernel service 'agentTurn@2' is not available; free text is not moderated`);
     return;
   }
   // The turn is an authorized action: it is drawn from the scope of the
   // phase, with a reservation of model calls the kernel holds it to.
   const found = await scopeForAction(engine, f, 'moderation');
   if (!found.ok) {
-    await recordRefusal(engine, f.id, { code: found.code, message: found.message, what: 'a turn of the facilitator' });
+    await recordRefusal(engine, f.id, { code: found.code, message: found.message, what: 'a turn of the moderator' });
     return;
   }
   const outcome = await agentTurn.runTurn({
     agentSlug: f.facilitatorAgent,
     sessionKey: `facilitation:${f.id}`,
     channelType: f.channelType,
-    // A message of a linked session conversation is answered there (5.3).
+    // A message of a linked session chat is answered there (5.3).
     conversationId: record.conversationId,
     inboundEventId: record.eventId,
     input: `From: ${record.author.displayName ?? record.author.id} (message id: ${record.messageId})\n${record.text ?? ''}`,
-    // A session conversation's turn sees the session only (5.3, 5.8).
+    // A session chat's turn sees the session only (5.3, 5.8).
     engineContext: record.conversationId !== f.conversationId ? `${await sessionTurnContext(db, f, record.conversationId)}\n\n${SESSION_CONVERSATION_NOTE}` : await buildEngineContext(db, f),
     ...found.value.authorization,
     purpose: 'moderation',
@@ -132,13 +132,13 @@ export async function runFacilitatorTurn(engine: EngineCore, facilitationId: str
     budget: { modelCalls: TURN_MODEL_CALLS },
     target: { kind: 'conversation', channelType: f.channelType, conversationId: record.conversationId },
   });
-  // What the tools of this turn did. If one already made the facilitator post
+  // What the tools of this turn did. If one already made the moderator post
   // (the handshake, a step, a question to somebody), that was the answer:
   // whatever the model wrote on top is not posted.
   const { posted, refusals } = engine.takeTurnNotes(record.eventId);
   if (outcome.outcome !== 'completed') {
     const detail = outcome.outcome === 'refused' ? `${outcome.code}: ${outcome.message}` : outcome.message;
-    engine.log(`facilitation ${f.id}: facilitator turn ${outcome.outcome} (${detail})`);
+    engine.log(`moderation ${f.id}: moderator turn ${outcome.outcome} (${detail})`);
     await engine.work(f.id, (w) => w.event('turn_failed', 'engine', { outcome: outcome.outcome, detail, eventId: record.eventId }));
     if (outcome.outcome === 'refused') await turnRefused(engine, f.id, record.eventId, outcome);
     return;
@@ -177,7 +177,7 @@ export async function runFacilitatorTurn(engine: EngineCore, facilitationId: str
     }
     const t = texts(w.f.language);
     await w.event('text_refused', 'engine', { purpose: 'moderation', reason: verdict.reason, eventId: record.eventId });
-    engine.log(`facilitation ${w.f.id}: the text of a turn was replaced (${verdict.reason})`);
+    engine.log(`moderation ${w.f.id}: the text of a turn was replaced (${verdict.reason})`);
     if (verdict.reason === 'names_missing') say(w, t.notEverybodyYet());
     else say(w, t.stillOpen(participation.step?.title ?? w.f.goal, w.f.deadline ? formatWhen(w.f.deadline, w.f.timezone, w.f.language) : undefined));
   });
@@ -196,11 +196,11 @@ const UNSPEAKABLE_REFUSALS = new Set(['no_subscription', 'no_context', 'bad_inpu
  *                          turn may make: said in the group for that message
  *   budget_exhausted       the model calls of the phase are used up: said in
  *                          the group once
- *   kill_switch, ...       an operator's matter: on record and in the log
+ *   kill_switch, ...       an administrator's matter: on record and in the log
  */
 async function turnRefused(engine: EngineCore, facilitationId: string, eventId: string, outcome: Extract<ScopedAgentTurnOutcome, { outcome: 'refused' }>): Promise<void> {
   const code = outcome.code === 'not_authorized' ? (outcome.executionCode ?? outcome.code) : outcome.code;
-  await recordRefusal(engine, facilitationId, { code, message: outcome.message, what: 'a turn of the facilitator' });
+  await recordRefusal(engine, facilitationId, { code, message: outcome.message, what: 'a turn of the moderator' });
   if (code !== 'reservation_exceeded' && code !== 'budget_exhausted') return;
   await engine.work(facilitationId, async (w) => {
     if (w.f.phase !== 'configuring' && w.f.phase !== 'active') return;

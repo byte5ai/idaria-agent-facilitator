@@ -43,7 +43,7 @@ const closingByEvent = async (facilitationId: string, eventId: string): Promise<
 /** ADR 0030: the closing scope was opened with the time of its closing event. */
 function assertOpenedAtEvent(closing: Closing | undefined): void {
   assert.ok(closing, 'the closing exists');
-  // The record is shared by every facilitation of the harness ('result' and
+  // The record is shared by every moderation of the harness ('result' and
   // 'abort' repeat across them): one of them is this closing's, with its time.
   const opened = h.kernel.openedWithEventAt.filter((o) => o.kind === 'closing' && o.eventId === closing.eventId);
   assert.ok(opened.every((o) => o.eventAt !== undefined), 'every closing scope names its event time');
@@ -104,7 +104,7 @@ test('criterion 27: a session summary that needs consent is confirmed in its lin
   await h.tick();
   const confirmed = await closingByEvent(f.id, closing?.eventId ?? '');
   assert.equal(confirmed?.resultStatus, 'confirmed');
-  assert.equal((await h.facilitation(home)).phase, 'active', 'the facilitation stays active');
+  assert.equal((await h.facilitation(home)).phase, 'active', 'the moderation stays active');
   // A late vote on the summary, after its window, changes nothing.
   await say(chat, 'bert', 'objection: I missed the window');
   const late = await closingByEvent(f.id, closing?.eventId ?? '');
@@ -137,10 +137,10 @@ test('criterion 32: a result whose send fails shortly before the deadline, resta
   const g = await h.facilitation(conv);
   assert.equal(g.phase, 'closed');
   assert.equal(posts(conv).filter((t) => t.startsWith('Result for')).length, 1, 'published once');
-  assert.equal(posts(conv).filter((t) => t.startsWith('This facilitation ends without')).length, 0, 'no abort');
+  assert.equal(posts(conv).filter((t) => t.startsWith('This moderation ends without')).length, 0, 'no abort');
   const later = h.kernel.authorizations.slice(mark).filter((a) => a.processId === f.id);
   assert.ok(!later.some((a) => a.purpose === 'moderation' || a.action === 'model_turn'), JSON.stringify(later.map((a) => [a.kind, a.action, a.purpose])));
-  assert.equal(h.kernel.turns.length, turns, 'no facilitator turn after the deadline');
+  assert.equal(h.kernel.turns.length, turns, 'no moderator turn after the deadline');
   assert.equal((await resultClosingOf(h.db.pool, f.id))?.resultStatus, 'published');
   assertOpenedAtEvent(await resultClosingOf(h.db.pool, f.id));
 });

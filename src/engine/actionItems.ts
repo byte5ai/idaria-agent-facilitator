@@ -86,11 +86,11 @@ export function followupEnd(w: Pick<Work, 'config' | 'now'>, lastDue: Date): Dat
  *  grace period, counted from now (the close is not earlier than now). */
 export const latestDueDate = (w: Pick<Work, 'config' | 'now'>): Date => new Date(w.now.getTime() + (w.config.followupHorizonDays - w.config.followupGraceDays) * DAY_MS);
 
-/** Follow-up starts when the facilitation closed with confirmed items and
+/** Follow-up starts when the moderation closed with confirmed items and
  *  the group agreed to it. */
 async function startFollowup(w: Work): Promise<void> {
   if (!w.f.followupPolicy.actionItems) return;
-  // A stopped facilitation never enters `following_up` (spec 5.2, crit. 56).
+  // A stopped moderation never enters `following_up` (spec 5.2, crit. 56).
   if (w.f.closeReason === 'stopped') return;
   const items = (await store.listActionItems(w.tx, w.f.id)).filter((a) => a.status === 'confirmed');
   if (items.length === 0) return;
@@ -160,11 +160,11 @@ export async function markActionDone(w: Work, item: ActionItem, owner: Pick<Part
 }
 
 /**
- * "done" with a mention, in a conversation where this facilitation runs next
+ * "done" with a mention, in a chat where this moderation runs next
  * to the follow-up of an earlier one: the kernel gave the message to both.
- * When it is not about an item of this facilitation and its author owns an
+ * When it is not about an item of this moderation and its author owns an
  * item of that follow-up (open, or closed by this very message a moment
- * ago), the follow-up answers it; this facilitation
+ * ago), the follow-up answers it; this moderation
  * does not start a turn for it as well.
  */
 async function meantForFollowup(w: Work, record: ConversationMessageRecord, principal: string): Promise<boolean> {
@@ -194,7 +194,7 @@ async function remindedItemOf(w: Work, messageId: string): Promise<string | unde
   return hit?.itemId;
 }
 
-/** "done 2" from the owner, during the facilitation or its follow-up. */
+/** "done 2" from the owner, during the moderation or its follow-up. */
 const doneMessages: InboundHandler = async ({ w, record, author, command }) => {
   if (!author || record.kind !== 'created') return undefined;
   if (w.f.phase !== 'active' && w.f.followupState !== 'active') return undefined;
@@ -243,7 +243,7 @@ const doneMessages: InboundHandler = async ({ w, record, author, command }) => {
 /**
  * A "yes" to a nomination after the result was frozen at `concluding` (spec
  * 5.4, criterion 37): it changes nothing, the item stays an open point, and
- * the facilitator says so once. Only a reply to (or a reaction on) the
+ * the moderator says so once. Only a reply to (or a reaction on) the
  * nomination's own message counts as that "yes", or a free-standing one when
  * nothing else is open that it could answer.
  */
@@ -275,8 +275,8 @@ const lateAcceptance: InboundHandler = async ({ w, record, author, command }) =>
   const bound = late.rows.filter((r) => r.prompt !== null && r.prompt === target);
   // Free-standing means a new message that replies to nothing: a reaction or
   // a reply elsewhere is about that other message. Nor is it free-standing
-  // while anything else waits for this person's yes in this conversation
-  // (another facilitation's nomination, an open proposal here).
+  // while anything else waits for this person's yes in this chat
+  // (another moderation's nomination, an open proposal here).
   const freeStanding = bound.length === 0 && !reaction && record.replyToMessageId === undefined && late.rows.length === 1 && !(await somethingElseWaits(w, author.principalId));
   const hit = freeStanding ? late.rows[0] : bound[0];
   if (!hit) return undefined;

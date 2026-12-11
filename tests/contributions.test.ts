@@ -205,7 +205,7 @@ test('review 9: after the conclusion an edit or a deletion changes nothing that 
   const a = await h.kernel.say(conv, 'anna', 'A');
   const b = await h.kernel.say(conv, 'bert', 'A');
   await h.settle();
-  // Follow-up keeps the conversation readable after the close in real life; here the
+  // Follow-up keeps the chat readable after the close in real life; here the
   // late events are delivered directly.
   const f = await h.facilitation(conv);
   assert.equal(f.phase, 'closed');

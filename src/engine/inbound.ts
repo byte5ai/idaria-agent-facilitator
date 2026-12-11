@@ -1,11 +1,11 @@
 // The inbound consumer (spec 5.3): every human message of a moderated
-// conversation, once.
+// chat, once.
 //
 // Deterministic first. A message is a command, a confirmation, a ballot in the
 // announced format, or free text. Only free text reaches the model, and what
 // the model reads from it counts only after its author confirmed.
 //
-// Idempotent by event id (the inbound ledger); the cursor on the facilitation
+// Idempotent by event id (the inbound ledger); the cursor on the moderation
 // lets a restart replay what it missed.
 
 import type { ConversationMessageRecord } from '@idaria/plugin-api';
@@ -30,9 +30,9 @@ import { statusText } from './status.js';
 export interface InboundResult {
   /** What happened, for the inbound ledger. */
   outcome: string;
-  /** Free text: the facilitator's turn should see it. */
+  /** Free text: the moderator's turn should see it. */
   modelTurn?: boolean;
-  /** The facilitation ended in this unit of work. */
+  /** The moderation ended in this unit of work. */
   ended?: boolean;
 }
 
@@ -51,7 +51,7 @@ export interface InboundContext {
 export type InboundHandler = (ctx: InboundContext) => Promise<InboundResult | undefined>;
 
 /** Who a message may name at its start, and whether the kernel stated that
- *  it addresses the facilitator. */
+ *  it addresses the moderator. */
 export interface Addressing {
   names: readonly string[];
   addressed: boolean;
@@ -60,7 +60,7 @@ export interface Addressing {
 /**
  * The command a message is: lower-cased, without the mention it starts with
  * and without closing punctuation. A mention is "@token", or the
- * facilitator's name as the channel writes it into the text (addressing.ts).
+ * moderator's name as the channel writes it into the text (addressing.ts).
  */
 export function normaliseCommand(text: string | undefined, addressing?: Addressing): string {
   const body = addressing ? withoutMention(text ?? '', addressing.names, addressing.addressed) : (text ?? '');
@@ -86,13 +86,13 @@ export const isPositiveReaction = (name: string): boolean => POSITIVE_REACTIONS.
 const commands: InboundHandler = async ({ w, record, author, command }) => {
   if (record.kind !== 'created' || !author) return undefined;
   if (STATUS.test(command)) {
-    // In a linked session conversation: that session's status only, nothing
-    // of the home conversation (5.3, 5.8).
+    // In a linked session chat: that session's status only, nothing
+    // of the home chat (5.3, 5.8).
     const text = w.within !== undefined ? await sessionStatusText(w, w.within) : await statusText(w.tx, w.f);
     w.post({ purpose: 'status', key: record.eventId, to: 'group', deliveryClass: 'droppable', versionBound: false, text });
     return { outcome: 'status' };
   }
-  // A session participant may stop listening (6.3), never the facilitation.
+  // A session participant may stop listening (6.3), never the moderation.
   if (STOP.test(command) && author.scope === 'session') return { outcome: 'stop_not_for_session_participants' };
   if (STOP.test(command) && (w.f.phase === 'active' || w.f.phase === 'configuring' || w.f.phase === 'concluding')) {
     const route = await correlate(w, record, author, { kind: 'stop' });
@@ -106,7 +106,7 @@ const commands: InboundHandler = async ({ w, record, author, command }) => {
     });
     return { outcome: 'stopped', ended: true };
   }
-  // In follow-up, "stop" ends only this facilitation's follow-up (spec 5.3).
+  // In follow-up, "stop" ends only this moderation's follow-up (spec 5.3).
   if (STOP.test(command) && w.f.phase === 'closed' && w.f.followupState === 'active') {
     const route = await correlate(w, record, author, { kind: 'stop' });
     if (route === 'asked') return { outcome: 'which_process' };
@@ -118,13 +118,13 @@ const commands: InboundHandler = async ({ w, record, author, command }) => {
   return undefined;
 };
 
-/** Purposes of messages in which the facilitator asks one person something. */
+/** Purposes of messages in which the moderator asks one person something. */
 const ASKS = ['echo', 'clarification', 'nomination', 'action_item', 'which_confirmation', 'proposal_hint'];
 
 /**
- * Is this request the most recent thing the facilitator asked that person?
+ * Is this request the most recent thing the moderator asked that person?
  * A bare "yes" answers the last question, not an older one: if the
- * facilitator has asked the person anything since (or the request never
+ * moderator has asked the person anything since (or the request never
  * reached the chat), only a reply to the request itself confirms it.
  */
 async function isLatestAsk(w: Work, ack: Ack): Promise<boolean> {
@@ -214,7 +214,7 @@ const acknowledgements: InboundHandler = async ({ w, record, author, command }) 
 const revisions: InboundHandler = async (ctx) => {
   const { w, record } = ctx;
   if (record.kind !== 'edited' && record.kind !== 'deleted') return undefined;
-  // Contributions are frozen once the facilitation concludes: what was
+  // Contributions are frozen once the moderation concludes: what was
   // counted stays what was counted. A later edit or deletion is put on
   // record and changes nothing.
   if (w.f.phase !== 'active' && w.f.phase !== 'configuring') {
@@ -282,7 +282,7 @@ export function registerAfterInbound(hook: AfterInbound): void {
 async function resolveAuthor(w: Work, record: ConversationMessageRecord): Promise<Participant | undefined> {
   const key = principalKey(record.author);
   let author = await store.getParticipant(w.tx, w.f.id, key);
-  // In a linked session conversation nobody becomes a home participant by
+  // In a linked session chat nobody becomes a home participant by
   // writing: a person there is a session participant (5.3, 5.5).
   if (record.conversationId !== w.f.conversationId) {
     if (author?.status === 'active') return author;
@@ -341,8 +341,8 @@ async function resolveAuthor(w: Work, record: ConversationMessageRecord): Promis
   return author.status === 'active' ? author : undefined;
 }
 
-/** Is a facilitation of this facilitator live in the conversation? Then the
- *  kernel suppresses the facilitator's ordinary turn there. */
+/** Is a moderation of this moderator live in the chat? Then the
+ *  kernel suppresses the moderator's ordinary turn there. */
 export async function ordinaryTurnSuppressed(w: Work): Promise<boolean> {
   const live = await store.findLiveByConversation(w.tx, w.f.channelType, w.f.conversationId);
   return live !== undefined && live.facilitatorAgent === w.f.facilitatorAgent;
@@ -361,10 +361,10 @@ export interface InboundOptions {
 /**
  * One mention, one reply.
  *
- * While a facilitation runs, the engine reads every message and the kernel
+ * While a moderation runs, the engine reads every message and the kernel
  * suppresses the turn a mention would start: the engine answers. In follow-up
- * the engine only hears what is addressed to the facilitator, and a mention
- * there also starts the facilitator's ordinary turn. Exactly one of the two
+ * the engine only hears what is addressed to the moderator, and a mention
+ * there also starts the moderator's ordinary turn. Exactly one of the two
  * answers:
  *
  *   a kernel with `onAddressedMessage`   the kernel asks the engine first
@@ -378,7 +378,7 @@ export interface InboundOptions {
  *       action item through `facilitation_action_done`.
  *
  * A reply without a mention and a card button start no turn: those stay the
- * engine's. So does a mention where another facilitation of this facilitator
+ * engine's. So does a mention where another moderation of this moderator
  * is live, because the kernel suppresses the turn there.
  */
 async function notForTheEventPath(w: Work, record: ConversationMessageRecord, opts: InboundOptions): Promise<'left_to_hook' | 'left_to_turn' | undefined> {
@@ -392,9 +392,9 @@ async function notForTheEventPath(w: Work, record: ConversationMessageRecord, op
   return w.engine.addressedHook.has(w.f.facilitatorAgent) ? 'left_to_hook' : 'left_to_turn';
 }
 
-/** One stored event, inside the facilitation's unit of work. */
+/** One stored event, inside the moderation's unit of work. */
 export async function handleInbound(w: Work, record: ConversationMessageRecord, opts: InboundOptions = {}): Promise<InboundResult> {
-  // A session conversation is read through its own subscription and cursor.
+  // A session chat is read through its own subscription and cursor.
   const moveCursor = async (): Promise<unknown> => {
     if (opts.keepCursor === true) return undefined;
     if (await advanceSessionCursor(w, record)) return undefined;
@@ -418,9 +418,9 @@ export async function handleInbound(w: Work, record: ConversationMessageRecord, 
   }
   await w.engine.deps.hooks?.beforeInbound?.(record);
 
-  // A message from before this facilitation existed is not its to read:
+  // A message from before this moderation existed is not its to read:
   // not as a ballot, not as a command, not as an answer to anything. (The
-  // conversation may have been read for an earlier facilitation.)
+  // chat may have been read for an earlier moderation.)
   if (Date.parse(record.occurredAt) < w.f.createdAt.getTime()) {
     await store.setInboundOutcome(w.tx, w.f.id, record.eventId, 'before_facilitation');
     await moveCursor();
@@ -435,7 +435,7 @@ export async function handleInbound(w: Work, record: ConversationMessageRecord, 
     return { outcome: 'superseded_revision' };
   }
 
-  // A message of a linked session conversation does what its session's state
+  // A message of a linked session chat does what its session's state
   // allows, and is answered there (5.3).
   const gated = await gateSessionRecord(w, record);
   if (gated) {
@@ -488,7 +488,7 @@ const ledgerRow = (facilitationId: string, record: ConversationMessageRecord, no
 });
 
 /**
- * Route one kernel record to its facilitation.
+ * Route one kernel record to its moderation.
  *
  * A record that cannot be processed is not skipped: the failure is written
  * down, the cursor stays before it, and the next replay tries it again. After
@@ -496,10 +496,10 @@ const ledgerRow = (facilitationId: string, record: ConversationMessageRecord, no
  * be processed, so nobody waits for an echo that will not come.
  */
 export async function processRecord(engine: EngineCore, agentSlug: string, record: ConversationMessageRecord, opts: InboundOptions = {}): Promise<{ facilitationId: string; result: InboundResult } | undefined> {
-  // The kernel states which facilitation a record was stored for (a reply to
+  // The kernel states which moderation a record was stored for (a reply to
   // one of its messages, an answer to one of its cards, or simply the one
-  // that reads the conversation). A record without it is routed by its
-  // conversation.
+  // that reads the chat). A record without it is routed by its
+  // chat.
   const processId = (record as { processId?: string }).processId;
   const f = processId !== undefined ? await store.getFacilitation(engine.db(), processId) : await store.findRoutableByConversation(engine.db(), record.channelType, record.conversationId);
   if (!f || f.facilitatorAgent !== agentSlug) return undefined;
@@ -509,7 +509,7 @@ export async function processRecord(engine: EngineCore, agentSlug: string, recor
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const failure = await store.recordInboundFailure(engine.db(), ledgerRow(f.id, record, engine.now()), message);
-    engine.log(`facilitation ${f.id}: message ${record.messageId} could not be processed (attempt ${String(failure.attempts)}): ${message}`);
+    engine.log(`moderation ${f.id}: message ${record.messageId} could not be processed (attempt ${String(failure.attempts)}): ${message}`);
     if (failure.gaveUp) await tellUnprocessed(engine, f.id, record);
     return { facilitationId: f.id, result: { outcome: failure.gaveUp ? 'gave_up' : 'failed' } };
   }
@@ -519,13 +519,13 @@ async function tellUnprocessed(engine: EngineCore, facilitationId: string, recor
   try {
     await engine.work(facilitationId, async (w) => {
       await w.event('message_unprocessed', 'engine', { messageId: record.messageId, eventId: record.eventId });
-      // A session conversation's record moves that session's cursor only.
+      // A session chat's record moves that session's cursor only.
       if (!(await advanceSessionCursor(w, record))) await store.advanceCursor(w.tx, w.f.id, record.eventId);
       if (w.f.settings.unprocessedNoticeSent === true || (w.f.phase !== 'active' && w.f.phase !== 'configuring')) return;
       await w.tx.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET settings = settings || '{"unprocessedNoticeSent": true}'::jsonb WHERE id = $1`, [w.f.id]);
       w.post({ purpose: 'unprocessed_notice', key: 'once', to: 'group', deliveryClass: 'essential', text: texts(w.f.language).messageUnprocessed() });
     });
   } catch (err) {
-    engine.log(`facilitation ${facilitationId}: could not tell the group about an unprocessed message: ${err instanceof Error ? err.message : String(err)}`);
+    engine.log(`moderation ${facilitationId}: could not tell the group about an unprocessed message: ${err instanceof Error ? err.message : String(err)}`);
   }
 }

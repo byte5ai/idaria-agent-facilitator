@@ -78,7 +78,7 @@ test('deadline scenario: one reminder at -24 h and one at -2 h, neutral in the g
   assert.match(result, /- Pick a venue: Harbour \(Harbour 8, Old Town 5, Castle Hill 0\)/);
   assert.match(result, /The deadline has passed; 3 of 4 contributed/);
   assert.equal(count(conv, 'Result for'), 1);
-  assert.equal(count(conv, 'This facilitation ends without'), 0);
+  assert.equal(count(conv, 'This moderation ends without'), 0);
 });
 
 test('no reminder after completion: concluding cancels every job in the same transaction', { skip: PG_SKIP }, async () => {
@@ -209,7 +209,7 @@ test('last vote and deadline at the same time: one evaluation, one report', { sk
   h.kernel.tickMs = 1000;
   assert.equal((await h.facilitation(conv)).phase, 'closed');
   assert.equal(count(conv, 'Result for'), 1);
-  assert.equal(count(conv, 'This facilitation ends without'), 0);
+  assert.equal(count(conv, 'This moderation ends without'), 0);
   assert.equal((await store.listDecisions(h.db.pool, f.id)).length, 1);
 });
 
@@ -323,8 +323,8 @@ test('review 2: a result that cannot be posted does not leave the facilitation c
   assert.ok(ended.purgeAfter, 'retention is scheduled');
   assert.ok(ended.result, 'the result itself is kept');
   assert.equal((await store.listEvents(h.db.pool, f.id, ['result_undelivered'])).length, 1);
-  assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false, 'the conversation is released');
-  assert.match(await h.tool('facilitation_start', { goal: 'again', definitionOfDone: 'd' }, { conversation: conv }), /^Facilitation created/, 'a new facilitation can start there');
+  assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false, 'the chat is released');
+  assert.match(await h.tool('facilitation_start', { goal: 'again', definitionOfDone: 'd' }, { conversation: conv }), /^Moderation created/, 'a new moderation can start there');
 });
 
 test('review 2: a crash between "result sent" and the close is finished by the next tick', { skip: PG_SKIP }, async () => {
@@ -381,12 +381,12 @@ test('review: a deadline without a single vote says that nobody voted, not that 
   h.clock.set(new Date((f.deadline as Date).getTime() + 1000));
   await h.tick();
   assert.equal((await h.facilitation(conv)).phase, 'aborted');
-  assert.equal(posts(conv).at(-1), 'This facilitation ends without a result. Reason: the deadline passed and nobody voted');
+  assert.equal(posts(conv).at(-1), 'This moderation ends without a result. Reason: the deadline passed and nobody voted');
 
   const abstained = h.kernel.conversation('sc-abstained', FOUR);
   const g = await startActive(h, abstained, { ...VOTE, deadline: inHours(5) });
   await say(abstained, 'anna', 'abstain');
   h.clock.set(new Date((g.deadline as Date).getTime() + 1000));
   await h.tick();
-  assert.equal(posts(abstained).at(-1), 'This facilitation ends without a result. Reason: the deadline passed and nobody voted for an option');
+  assert.equal(posts(abstained).at(-1), 'This moderation ends without a result. Reason: the deadline passed and nobody voted for an option');
 });

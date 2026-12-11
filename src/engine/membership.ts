@@ -68,7 +68,7 @@ async function applyMembership(w: Work, event: ConversationMembershipEvent): Pro
   }
   if (!changed) return;
   // Session members follow the home membership: one who joined or left the
-  // home conversation is (no longer) a home participant there too (5.5).
+  // home chat is (no longer) a home participant there too (5.5).
   for (const raw of event.members) {
     if (isBot(raw)) continue;
     await w.tx.query(`UPDATE plg_idaria_agent_facilitator_session_participants SET home = $3 WHERE facilitation_id = $1 AND principal_id = $2`, [w.f.id, principalKey(raw), event.kind === 'members_added']);
@@ -87,7 +87,7 @@ export async function processMembership(engine: EngineCore, event: ConversationM
     if (f.phase !== 'configuring' && f.phase !== 'active') continue;
     await engine.work(f.id, (w) => applyMembership(w, event));
   }
-  // A linked session conversation (5.5): leaving it ends only the session
+  // A linked session chat (5.5): leaving it ends only the session
   // membership, never the home membership; joining it adds nobody at home.
   const sessions = await db.query<{ facilitation_id: string; id: string }>(
     `SELECT facilitation_id, id FROM plg_idaria_agent_facilitator_sessions WHERE conversation_id = $1 AND status IN ('scheduled', 'live', 'confirming')`,

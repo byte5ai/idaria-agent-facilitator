@@ -50,7 +50,7 @@ test('the archetype block states the facilitator descriptor the kernel enforces'
   for (const field of ['label', 'label_plural', 'description']) {
     assert.match(manifest, new RegExp(`^  ${field}:\\n    en: "[^"]+"\\n    de: "[^"]+"$`, 'm'), `${field} in en and de`);
   }
-  assert.match(manifest, /^  noun: "a facilitator"$/m);
+  assert.match(manifest, /^  noun: "a moderator"$/m);
   assert.match(manifest, /^  role_contract: \|\n    ## Neutrality contract \(fixed, takes precedence\)$/m);
 });
 

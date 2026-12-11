@@ -1,4 +1,4 @@
-// The binding close of a session and sessions at the end of a facilitation
+// The binding close of a session and sessions at the end of a moderation
 // (spec 5.2, 5.3, 6.3; #2076; criteria 3, 38, 49, 51).
 
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ const sessionNamed = async (facilitationId: string, title: string): Promise<Sess
 const held = (conversationId: string): boolean => h.kernel.reservations.some((r) => r.conversationId === conversationId && r.releasedAt === undefined);
 
 /**
- * A facilitation whose definition of done is free text (so a session
+ * A moderation whose definition of done is free text (so a session
  * summary needs the group's confirmation), with three sessions in three
  * linked meeting chats: Alpha (later), Beta (next) and Gamma (first).
  */
@@ -97,7 +97,7 @@ test('criterion 51 and 49 (regular close): a summary that awaits confirmation ou
   await h.tick();
   assert.equal((await sessionNamed(f.id, 'Beta call'))?.status, 'live');
 
-  // The facilitation concludes: the scheduled session is cancelled with a
+  // The moderation concludes: the scheduled session is cancelled with a
   // note in its chat, the live one closes with its summary, the confirming
   // one keeps its window.
   const proposed = (): boolean => /^Proposal: /.test(posts(home).at(-1) ?? '');

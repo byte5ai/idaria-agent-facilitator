@@ -45,7 +45,7 @@ test('participants known from their messages get their address from the member l
   await say(conv, 'anna', 'A');
   const f = await h.facilitation(conv);
   assert.deepEqual((await store.listParticipants(h.db.pool, f.id)).map((p) => p.email), [null]);
-  // The channel can list the members now (the facilitator's own bot is asked).
+  // The channel can list the members now (the moderator's own bot is asked).
   h.kernel.conversation(conv, [ANNA, BERT]);
   const mailsBefore = followup.mails.length;
   await say(conv, 'bert', 'A');

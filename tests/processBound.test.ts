@@ -1,5 +1,5 @@
-// Reading bound to the facilitation, the follow-up behind the mention gate,
-// private requests of participants, and the take-over of a facilitation from
+// Reading bound to the moderation, the follow-up behind the mention gate,
+// private requests of participants, and the take-over of a moderation from
 // before execution scopes (spec 2043 §5.3 and §6.2; kernel #2089).
 
 import assert from 'node:assert/strict';
@@ -36,7 +36,7 @@ const items = async (conv: string): Promise<string[]> => (await store.listAction
 const people = (processId: string, kind: 'active' | 'follow_up'): string[] =>
   (h.kernel.scopeOf(processId, kind)?.targets ?? []).flatMap((t) => (t.kind === 'person' ? [`${t.principalId}${t.restriction ? `:${t.restriction}` : ''}`] : [])).sort();
 
-/** A facilitation that closed with action items of Anna in follow-up. */
+/** A moderation that closed with action items of Anna in follow-up. */
 async function followUp(conv: string, count: number, members = [ANNA, BERT]) {
   h.kernel.conversation(conv, members);
   await tool(conv, 'facilitation_start', { goal: `Next steps ${conv}`, followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true });
@@ -59,28 +59,28 @@ test('in follow-up the mention gate is back on: the facilitator hears what is ad
   assert.equal(lifecycleOf(f), 'following_up');
   assert.match(await statusText(h.db.pool, f), /closed, action items are being followed up/);
 
-  // The conversation was given back at the close; the follow-up keeps a
-  // permission to hear what is addressed to the facilitator.
+  // The chat was given back at the close; the follow-up keeps a
+  // permission to hear what is addressed to the moderator.
   assert.notEqual(h.kernel.reservations.find((r) => r.processId === f.id)?.releasedAt, undefined);
   assert.equal(h.kernel.modeOf(f.id, conv), 'addressed');
   assert.deepEqual(h.kernel.openScopesOf(f.id).map((s) => s.kind), ['follow_up']);
   // The owner of an open item may be written to; the others may ask for the status.
   assert.deepEqual(people(f.id, 'follow_up'), ['anna', 'bert:status_only']);
 
-  // Not addressed: the kernel does not even store it for the facilitation.
+  // Not addressed: the kernel does not even store it for the moderation.
   const stored = h.kernel.events.length;
   await say(conv, 'anna', 'done 1');
   assert.equal(h.kernel.events.length, stored);
   assert.deepEqual(await items(conv), ['confirmed']);
 
-  // A reply to one of the facilitation's messages is addressed to it.
+  // A reply to one of the moderation's messages is addressed to it.
   const own = h.kernel.groupPosts(conv).at(-1);
   await say(conv, 'anna', 'done 1', { replyTo: own?.messageId ?? '' });
   assert.deepEqual(await items(conv), ['done']);
   const ended = await h.facilitation(conv);
   assert.equal(ended.followupState, 'ended');
   assert.equal(lifecycleOf(ended), 'ended');
-  assert.equal(posts(conv).at(-1), 'The follow-up of the action items has ended. I am no longer reading this conversation.');
+  assert.equal(posts(conv).at(-1), 'The follow-up of the action items has ended. I am no longer reading this chat.');
   const last = h.kernel.authorizations.filter((a) => a.processId === f.id).at(-1);
   assert.deepEqual([last?.kind, last?.phase], ['follow_up', 'following_up'], 'the closing line of the follow-up is drawn from its scope');
   // The scope ends on the next pass, once that line is out.
@@ -98,7 +98,7 @@ test('a new facilitation next to a follow-up: each reads for itself, and a reply
   assert.equal(h.kernel.modeOf(second.id, conv), 'all');
   assert.equal(h.kernel.modeOf(first.id, conv), 'addressed');
 
-  // A ballot goes to the facilitation that reads everything, not to the follow-up.
+  // A ballot goes to the moderation that reads everything, not to the follow-up.
   await say(conv, 'anna', 'A');
   assert.equal((await store.listContributions(h.db.pool, second.id)).length, 1);
   assert.equal(h.kernel.events.filter((e) => (e as { processId?: string }).processId === first.id && e.text === 'A').length, 0);
@@ -106,12 +106,12 @@ test('a new facilitation next to a follow-up: each reads for itself, and a reply
   // A reply to a message of the first one reaches the first one alone.
   await say(conv, 'anna', 'done 1', { replyTo: reminderOf?.messageId ?? '' });
   assert.deepEqual((await store.listActionItems(h.db.pool, first.id)).map((a) => a.status), ['done']);
-  assert.equal((await store.listContributions(h.db.pool, second.id)).length, 1, 'the second facilitation did not see it');
+  assert.equal((await store.listContributions(h.db.pool, second.id)).length, 1, 'the second moderation did not see it');
   assert.equal((await h.facilitation(conv)).phase, 'active');
 });
 
 test('a participant asks for the status in a private chat and gets the status of their facilitation; anybody else, and anything else, gets the ordinary answer', { skip: PG_SKIP }, async () => {
-  // A facilitator of its own: nobody here takes part in another facilitation of it.
+  // A moderator of its own: nobody here takes part in another moderation of it.
   const conv = h.kernel.conversation('pb-status', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { ...VOTE, goal: 'Pick the venue for the offsite' }, 'rita');
   await h.kernel.say(conv, 'anna', 'A');
@@ -147,17 +147,17 @@ test('a participant asks for the status in a private chat and gets the status of
 test('somebody who takes part in several facilitations is asked which one is meant', { skip: PG_SKIP }, async () => {
   const one = h.kernel.conversation('pb-several-1', [ANNA, BERT]);
   const two = h.kernel.conversation('pb-several-2', [ANNA, CARA]);
-  // Anna takes part in other facilitations of this file as well: a
-  // facilitator of her own keeps this test to these two.
+  // Anna takes part in other moderations of this file as well: a
+  // moderator of her own keeps this test to these two.
   await startActive(h, one, { ...VOTE, goal: 'Name the team' }, 'nora');
   h.clock.advance(1000);
   await startActive(h, two, { ...VOTE, goal: 'Choose the logo' }, 'nora');
 
   const asked = await h.kernel.privateMessage('nora', 'anna', 'status');
-  assert.equal(asked, 'You take part in several facilitations of mine. Which one do you mean? Answer with "status" and its number:\n1. Name the team\n2. Choose the logo');
+  assert.equal(asked, 'You take part in several moderations of mine. Which one do you mean? Answer with "status" and its number:\n1. Name the team\n2. Choose the logo');
   const second = await h.kernel.privateMessage('nora', 'anna', 'status 2');
   assert.match(second ?? '', /Choose the logo/);
-  assert.doesNotMatch(second ?? '', /Name the team/, 'the status of that facilitation only');
+  assert.doesNotMatch(second ?? '', /Name the team/, 'the status of that moderation only');
   assert.match((await h.kernel.privateMessage('nora', 'anna', 'status 1')) ?? '', /Name the team/);
   // Bert takes part in one of them: no question.
   assert.match((await h.kernel.privateMessage('nora', 'bert', 'status')) ?? '', /Name the team/);
@@ -273,7 +273,7 @@ for (const [kernel, arrange] of [
       const since = h.logs.slice(logged);
       assert.ok(since.some((l) => l.includes(f.id) && l.includes('taken over under execution scopes')));
       assert.deepEqual(since.filter((l) => /could not be given back|failed|is not a function/i.test(l)), [], 'no error, and no attempt that could fail');
-      // A facilitation started on this kernel, and the one taken over, run as usual.
+      // A moderation started on this kernel, and the one taken over, run as usual.
       await say(conv, 'bert', 'A');
       assert.equal((await h.facilitation(conv)).phase, 'closed');
       const fresh = h.kernel.conversation(`pb-fresh-${agent}`, [ANNA, BERT]);

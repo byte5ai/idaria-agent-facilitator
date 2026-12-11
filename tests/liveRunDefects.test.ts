@@ -93,7 +93,7 @@ test('a turn with one tool call and its guards fits the model calls it reserves'
   const conv = h.kernel.conversation('lr-turn-calls', THREE);
   await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] });
   h.kernel.onTurn = () => 'Noted.';
-  // Seen live: main model, tool call, answer, three verifier calls and the
+  // Seen live: main model, tool call, answer, three fact check calls and the
   // helpers needed nine calls; the reservation was eight.
   h.kernel.turnModelCalls = 9;
   try {

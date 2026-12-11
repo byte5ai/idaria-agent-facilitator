@@ -106,7 +106,7 @@ test('review: during a session step a guest can neither stop the facilitation no
   const { home, meeting, f, gus } = await liveSession('el-guard');
   await h.tool('facilitation_step_electorate', { scope: 'session' }, { conversation: home });
   await say(meeting, gus, 'stop');
-  assert.equal((await h.facilitation(home)).phase, 'active', 'a session participant does not stop the facilitation');
+  assert.equal((await h.facilitation(home)).phase, 'active', 'a session participant does not stop the moderation');
   // A question of a home participant who is not in the session: answered by a turn.
   const turns = h.kernel.turns.length;
   await say(home, 'cara', 'How long does this vote run?');

@@ -1,5 +1,5 @@
 // Execution scopes (spec 2043 §0, kernel #2090 and #2091): every action of a
-// facilitation is drawn from a scope the kernel keeps, and what the kernel
+// moderation is drawn from a scope the kernel keeps, and what the kernel
 // refuses is said, never swallowed.
 
 import assert from 'node:assert/strict';
@@ -46,10 +46,10 @@ const authorized = (processId: string) => h.kernel.authorizations.filter((a) => 
 test('the five scopes follow the lifecycle: configuring takes the reservation, the handshake opens active, the result its closing, and the close gives the conversation back', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('es-life', THREE);
   const deadline = new Date(h.clock.now().getTime() + 2 * DAY_MS);
-  assert.match(await tool(conv, 'facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', deadline: deadline.toISOString(), ...VOTE }), /^Facilitation created/);
+  assert.match(await tool(conv, 'facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', deadline: deadline.toISOString(), ...VOTE }), /^Moderation created/);
   const f = await h.facilitation(conv);
 
-  // configuring: the home conversation's reservation, every message read,
+  // configuring: the home chat's reservation, every message read,
   // private messages to the initiator only (the others may ask for the status).
   assert.deepEqual(h.kernel.openScopesOf(f.id).map((s) => s.kind), ['configuring']);
   assert.equal(h.kernel.reservations.find((r) => r.processId === f.id)?.releasedAt, undefined);
@@ -62,7 +62,7 @@ test('the five scopes follow the lifecycle: configuring takes the reservation, t
   assert.equal(h.kernel.scopeOf(f.id, 'configuring')?.state, 'ended');
   const active = h.kernel.scopeOf(f.id, 'active');
   assert.equal(active?.state, 'open');
-  assert.equal(active?.deadline, new Date(deadline.getTime() + SCOPE_MARGIN_MS).toISOString(), "until the facilitation's deadline, with room for the evaluation at that time");
+  assert.equal(active?.deadline, new Date(deadline.getTime() + SCOPE_MARGIN_MS).toISOString(), "until the moderation's deadline, with room for the evaluation at that time");
   assert.deepEqual(people(f.id, 'active'), ['anna', 'bert', 'cara']);
   const handshake = authorized(f.id).find((a) => a.purpose === 'handshake');
   assert.deepEqual([handshake?.kind, handshake?.action, handshake?.phase, handshake?.emission], ['active', 'post', 'active', 'template']);
@@ -84,7 +84,7 @@ test('the five scopes follow the lifecycle: configuring takes the reservation, t
   const rows = await h.db.pool.query<{ kind: string; state: string }>(`SELECT kind, state FROM plg_idaria_agent_facilitator_scopes WHERE facilitation_id = $1 ORDER BY opened_at`, [f.id]);
   assert.deepEqual(rows.rows.map((r) => [r.kind, r.state]), [['configuring', 'ended'], ['active', 'ended'], ['closing', 'ended']], 'on record as the kernel has them');
 
-  // A new facilitation can start in the conversation at once.
+  // A new moderation can start in the chat at once.
   const next = await startActive(h, conv, { ...VOTE, goal: 'Pick a date' });
   assert.notEqual(next.id, f.id);
 });
@@ -116,7 +116,7 @@ test('nothing is posted, written privately or asked of the model without an auth
   assert.deepEqual(reminders.filter((a) => a.action === 'direct_message').map((a) => (a.target?.kind === 'person' ? a.target.principalId : '')).sort(), ['bert', 'cara']);
   assert.ok(h.kernel.dms.every((d) => d.processId !== f.id || ['user:bert', 'user:cara'].includes(d.principal)));
 
-  // Every post and private message of this facilitation has its authorization.
+  // Every post and private message of this moderation has its authorization.
   const sends = h.kernel.posts.filter((p) => p.processId === f.id).length + h.kernel.dms.filter((d) => d.processId === f.id).length;
   assert.equal(authorized(f.id).filter((a) => a.action === 'post' || a.action === 'direct_message').length, sends);
 });
@@ -154,9 +154,9 @@ test('a conversation an agent discussion holds is not taken; a start that fails 
   const left = h.kernel.scopes.filter((s) => s.targets.some((t) => t.kind === 'conversation' && t.conversationId === unready));
   assert.deepEqual(left.map((s) => s.state), ['ended']);
   assert.ok(h.kernel.reservations.filter((r) => r.conversationId === unready).every((r) => r.releasedAt !== undefined));
-  assert.equal((await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_scopes s WHERE NOT EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_facilitations f WHERE f.id = s.facilitation_id)`)).rows.length, 0, 'no scope on record without its facilitation');
+  assert.equal((await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_scopes s WHERE NOT EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_facilitations f WHERE f.id = s.facilitation_id)`)).rows.length, 0, 'no scope on record without its moderation');
   // And it can start once the channel is ready.
-  assert.match(await tool(unready, 'facilitation_start', { goal: 'Pick a venue', ...VOTE }), /^Facilitation created/);
+  assert.match(await tool(unready, 'facilitation_start', { goal: 'Pick a venue', ...VOTE }), /^Moderation created/);
 });
 
 test("an operator's stop: no turn, no post, no scheduler action; it is on record, and what is essential goes out when the stop is lifted", { skip: PG_SKIP }, async () => {
@@ -174,10 +174,10 @@ test("an operator's stop: no turn, no post, no scheduler action; it is on record
   await say(conv, 'bert', 'status');
   assert.equal(posts(conv).length, before, 'nothing reaches the group while it is stopped');
   const refused = await events(f.id, 'execution_refused');
-  assert.ok(refused.some((e) => e['code'] === 'kill_switch' && e['what'] === 'a turn of the facilitator'));
+  assert.ok(refused.some((e) => e['code'] === 'kill_switch' && e['what'] === 'a turn of the moderator'));
   assert.ok(refused.some((e) => e['code'] === 'kill_switch' && /^posting/.test(String(e['what']))));
-  assert.ok(refused.every((e) => /An operator has stopped this facilitator/.test(String(e['summary']))));
-  assert.ok(h.logs.some((l) => l.includes(f.id) && l.includes('kill_switch')), 'the operator reads it in the log');
+  assert.ok(refused.every((e) => /An administrator has stopped this moderator/.test(String(e['summary']))));
+  assert.ok(h.logs.some((l) => l.includes(f.id) && l.includes('kill_switch')), 'the administrator reads it in the log');
   assert.equal(refused.length, new Set(refused.map((e) => `${String(e['what'])}:${String(e['code'])}`)).size, 'each kind of refusal once, not once per attempt');
 
   // The deadline passes while it is stopped: the scheduler does not act.
@@ -195,13 +195,13 @@ test("an operator's stop: no turn, no post, no scheduler action; it is on record
   assert.ok(ended.phase === 'aborted' || ended.phase === 'closed');
   assert.ok(posts(conv).length > before);
 
-  // A facilitator that is stopped cannot open a facilitation, and says why.
+  // A moderator that is stopped cannot open a moderation, and says why.
   const other = h.kernel.conversation('es-stop-open', THREE);
   await tool(other, 'facilitation_start', { goal: 'Pick a venue', ...VOTE });
   h.kernel.killSwitch.agents.add('mira');
   try {
     const opened = await tool(other, 'facilitation_open');
-    assert.match(opened, /^Refused \(kill_switch\): An operator has stopped this facilitator\..*The facilitation was not opened\./);
+    assert.match(opened, /^Refused \(kill_switch\): An administrator has stopped this moderator\..*The moderation was not opened\./);
     assert.equal((await h.facilitation(other)).phase, 'configuring');
   } finally {
     h.kernel.killSwitch.agents.delete('mira');
@@ -231,7 +231,7 @@ test('a turn that needs more model calls than it reserved returns no text, and t
     await say(conv, 'cara', 'I would like to know that too.');
     assert.equal(h.kernel.turns.length, turns, 'no model is called');
     assert.equal(posts(conv).filter((p) => /^The budget for answers of my own is used up/.test(p)).length, 1, 'said once');
-    // Votes are counted without a model: the facilitation still reaches its result.
+    // Votes are counted without a model: the moderation still reaches its result.
     for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'B');
     assert.equal((await h.facilitation(conv)).phase, 'closed');
   } finally {
@@ -264,7 +264,7 @@ test('setting up is bounded: when the configuring scope runs out the facilitatio
   await h.tick();
   const ended = await h.facilitation(conv);
   assert.equal(ended.phase, 'aborted');
-  assert.match(posts(conv).at(-1) ?? '', /it was not opened within the time a facilitation may take to be set up/);
+  assert.match(posts(conv).at(-1) ?? '', /it was not opened within the time a moderation may take to be set up/);
   assert.notEqual(h.kernel.reservations.find((r) => r.processId === f.id)?.releasedAt, undefined);
   assert.deepEqual(h.kernel.openScopesOf(f.id), []);
   assert.deepEqual(h.kernel.scopes.filter((s) => s.processId === f.id).map((s) => `${s.kind}${s.eventId ? `/${s.eventId}` : ''}`), ['configuring', 'closing/abort']);

@@ -1,4 +1,4 @@
-// Sessions (spec 6.3): a facilitation runs asynchronous phases in the chat and
+// Sessions (spec 6.3): a moderation runs asynchronous phases in the chat and
 // live sessions (meetings) with their own time slot. Every session has a
 // capability snapshot the channel declares; the engine adapts to it and to its
 // changes mid-session, and never processes a call's speech before the group
@@ -48,7 +48,7 @@ export async function currentSession(q: Queryable, facilitationId: string): Prom
   return sessions.find((s) => s.kind === 'live' && s.status === 'live') ?? sessions.find((s) => s.kind === 'async');
 }
 
-/** The capabilities of a conversation or a meeting, asked of the kernel.
+/** The capabilities of a chat or a meeting, asked of the kernel.
  *  Never called inside a transaction. */
 export async function fetchSnapshot(engine: Pick<EngineCore, 'deps' | 'now'>, f: Facilitation, sessionRef?: string, conversationId = f.conversationId): Promise<SessionCapabilitySnapshot> {
   const service = engine.deps.kernel.sessionCapabilities();
@@ -68,11 +68,11 @@ export async function fetchSnapshot(engine: Pick<EngineCore, 'deps' | 'now'>, f:
   }
 }
 
-/** A snapshot with what the facilitator can really do privately. */
+/** A snapshot with what the moderator can really do privately. */
 const real = <S extends Pick<SessionCapabilitySnapshot, 'outputs'>>(engine: Pick<EngineCore, 'deps'>, snapshot: S): S =>
   withRealOutputs(snapshot, engine.deps.kernel.conversationSend() !== undefined);
 
-/** The chat phase of a facilitation is created with it, with what the channel
+/** The chat phase of a moderation is created with it, with what the channel
  *  offers there. */
 async function createChatSession(engine: EngineCore, f: Facilitation): Promise<void> {
   const snapshot = await fetchSnapshot(engine, f);
@@ -80,7 +80,7 @@ async function createChatSession(engine: EngineCore, f: Facilitation): Promise<v
   if ((await store.listSessions(db, f.id)).some((s) => s.kind === 'async')) return;
   await insert<Session>(db, 'plg_idaria_agent_facilitator_sessions', { facilitationId: f.id, kind: 'async', modality: 'chat', capabilitySnapshot: snapshot, status: 'live', startedAt: engine.now(), createdAt: engine.now() });
   // A meeting may already be running: the kernel reports a start, not a
-  // state, so the conversation's snapshot is what tells. The session is on
+  // state, so the chat's snapshot is what tells. The session is on
   // record from the first moment; the handshake says what is perceived in it.
   if (snapshot.modality === 'online' || snapshot.modality === 'hybrid') {
     await insert<Session>(db, 'plg_idaria_agent_facilitator_sessions', {
@@ -113,8 +113,8 @@ async function ensureChatSession(w: Work): Promise<Session> {
 }
 
 /** What a session start needs from the kernel, fetched before its unit of
- *  work: the session's capabilities and, for a linked session conversation,
- *  the kernel's move to `live`, which needs the conversation's readiness
+ *  work: the session's capabilities and, for a linked session chat,
+ *  the kernel's move to `live`, which needs the chat's readiness
  *  (criterion 60). */
 export interface PreparedStart {
   snapshot?: SessionCapabilitySnapshot;
@@ -129,7 +129,7 @@ export async function prepareSessionStart(engine: EngineCore, facilitationId: st
   const session = sessionId ? sessions.find((s) => s.id === sessionId) : sessions.find((s) => s.status === 'scheduled');
   if (!session || session.status !== 'scheduled') return undefined;
   if (f.phase !== 'active' && f.phase !== 'configuring') return undefined;
-  // A linked session: what its own conversation offers.
+  // A linked session: what its own chat offers.
   const snapshot = await fetchSnapshot(engine, f, session.meetingRef ?? undefined, session.conversationId ?? f.conversationId);
   return { snapshot, ...(session.conversationId ? { live: await goLiveAtKernel(engine, f, session) } : {}) };
 }
@@ -179,7 +179,7 @@ async function sendAgenda(w: Work, session: Session): Promise<void> {
     purpose: 'session_agenda',
     key: session.id,
     to: 'group',
-    // A linked session gets its agenda in its own conversation (5.3).
+    // A linked session gets its agenda in its own chat (5.3).
     ...(session.conversationId ? { conversationId: session.conversationId } : {}),
     deliveryClass: 'essential',
     requiredPhases: ['configuring', 'active'],
@@ -190,7 +190,7 @@ async function sendAgenda(w: Work, session: Session): Promise<void> {
 
 export async function startSession(w: Work, session: Session, prefetched?: SessionCapabilitySnapshot, live?: PreparedStart['live']): Promise<Session> {
   if (session.status !== 'scheduled') return session;
-  // A linked session conversation goes live only once the kernel moved it
+  // A linked session chat goes live only once the kernel moved it
   // there, which it does only where every message can be read (criterion 60).
   if (session.conversationId && live?.ok !== true) {
     await notLive(w, session, live && !live.ok ? live.missing : 'the readiness of the meeting chat was not checked');
@@ -209,7 +209,7 @@ export async function startSession(w: Work, session: Session, prefetched?: Sessi
   w.bump();
   await w.event('session_started', 'engine', { sessionId: session.id });
   if (adHoc) {
-    // A meeting nobody scheduled here is not narrated. The facilitator speaks
+    // A meeting nobody scheduled here is not narrated. The moderator speaks
     // only when it perceives something else in it than in the chat, in one line.
     const diff = diffSnapshots(chat, snapshot);
     if (diff.gained.length > 0 || diff.lost.length > 0) {
@@ -223,7 +223,7 @@ export async function startSession(w: Work, session: Session, prefetched?: Sessi
       });
     }
   } else {
-    // The facilitator says what it perceives in THIS session, so nobody assumes more.
+    // The moderator says what it perceives in THIS session, so nobody assumes more.
     w.post({
       purpose: 'session_started',
       key: session.id,
@@ -240,7 +240,7 @@ export async function startSession(w: Work, session: Session, prefetched?: Sessi
 
 /**
  * A session ends: its binding close (sessionClose.ts). Its summary goes out
- * in its conversation and, where the method or the definition of done
+ * in its chat and, where the method or the definition of done
  * requires it, waits for the group's confirmation (spec 5.2, 6.3). The chat
  * phase is not a session that ends this way.
  */
@@ -265,15 +265,15 @@ export async function endSession(w: Work, session: Session): Promise<void> {
 }
 
 /**
- * A meeting started in the conversation (D26). One the group scheduled here is
+ * A meeting started in the chat (D26). One the group scheduled here is
  * started; one nobody scheduled gets its session now, with what the meeting
  * offers. Nothing waits for participants to join: a channel need not say who
  * does.
  */
 export async function meetingStarted(w: Work, sessionRef: string, snapshot: SessionCapabilitySnapshot | undefined): Promise<void> {
   if (w.f.phase !== 'configuring' && w.f.phase !== 'active') return;
-  // A linked session runs in its own conversation; a meeting of the home
-  // conversation is never it.
+  // A linked session runs in its own chat; a meeting of the home
+  // chat is never it.
   const live = (await store.listSessions(w.tx, w.f.id)).filter((s) => s.kind === 'live' && s.conversationId === null);
   if (live.some((s) => s.meetingRef === sessionRef && s.status !== 'scheduled')) return;
   const scheduled = live.find((s) => s.meetingRef === sessionRef) ?? live.find((s) => s.status === 'scheduled' && s.meetingRef === null);
@@ -281,7 +281,7 @@ export async function meetingStarted(w: Work, sessionRef: string, snapshot: Sess
     await startSession(w, scheduled, snapshot);
     return;
   }
-  // A meeting was already running when the facilitation started (its session
+  // A meeting was already running when the moderation started (its session
   // has no reference yet): this is its start, reported late.
   const known = live.find((s) => s.status === 'live' && s.meetingRef === null);
   if (known) {
@@ -313,13 +313,13 @@ export async function meetingEnded(w: Work, sessionRef: string, chat: SessionCap
 
 const setConsent = (w: Work, sessionId: string, mediaConsent: MediaConsent): Promise<unknown> => update(w.tx, 'plg_idaria_agent_facilitator_sessions', { id: sessionId }, { mediaConsent });
 
-/** Processing a call's speech starts only after the facilitator announced it
+/** Processing a call's speech starts only after the moderator announced it
  *  and no participant objected. */
 async function askMediaConsent(w: Work, session: Session): Promise<void> {
   if (session.mediaConsent === 'pending' || session.mediaConsent === 'granted') return;
   await setConsent(w, session.id, 'pending');
   try {
-    // Asked of the people in the call: in a linked session's own conversation.
+    // Asked of the people in the call: in a linked session's own chat.
     await openProposal(w, { kind: 'media_consent', summary: texts(w.f.language).mediaConsent(), payload: { sessionId: session.id }, proposedBy: 'engine', windowMinutes: w.f.settings.confirmWindowMinutes, ...(session.conversationId ? { conversationId: session.conversationId } : {}) });
   } catch (err) {
     if (!(err instanceof Refusal) || err.code !== 'proposal_open') throw err;
@@ -333,7 +333,7 @@ const STOP_LISTENING = /^(?:stop listening|stop audio|do not listen|nicht mithö
 /** Anyone can stop the processing of speech at any time. */
 const stopListening: InboundHandler = async ({ w, record, author, command }) => {
   // Anyone in the call can stop it, also a session participant of a linked
-  // session conversation (6.3).
+  // session chat (6.3).
   const inSession = record.conversationId !== w.f.conversationId;
   if ((!author && !inSession) || record.kind !== 'created' || !STOP_LISTENING.test(command)) return undefined;
   const session = inSession ? (await store.listSessions(w.tx, w.f.id)).find((s) => s.conversationId === record.conversationId) : await currentSession(w.tx, w.f.id);
@@ -353,7 +353,7 @@ export async function applySnapshot(w: Work, reported: SessionCapabilitySnapshot
   const snapshot = real(w.engine, reported);
   const t = texts(w.f.language);
   const sessions = await store.listSessions(w.tx, w.f.id);
-  // A change of a linked session conversation concerns that session alone.
+  // A change of a linked session chat concerns that session alone.
   if (snapshot.conversationId !== w.f.conversationId) {
     const linked = sessions.find((s) => s.conversationId === snapshot.conversationId);
     if (!linked || (linked.status !== 'live' && linked.status !== 'scheduled')) return;
@@ -490,7 +490,7 @@ export function installSessions(): void {
   onVoteOpened(postPoll);
   onConfigured(createChatSession);
 
-  // In the handshake the facilitator says what it perceives here.
+  // In the handshake the moderator says what it perceives here.
   registerHandshakeNote(async (w) => {
     const session = await ensureChatSession(w);
     const snapshot = snapshotOf(session);
@@ -559,7 +559,7 @@ export function installSessions(): void {
     },
   });
 
-  // What the session offers, for the facilitator's turn.
+  // What the session offers, for the moderator's turn.
   registerContextSection(async (q, f) => {
     const session = await currentSession(q, f.id);
     const snapshot = snapshotOf(session);

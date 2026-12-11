@@ -110,7 +110,7 @@ test('a ballot the facilitator read from free text counts only after its author 
   const answer = await h.tool('facilitation_record_contribution', { messageId: free.messageId, kind: 'vote', summary: 'Old Town first, then Harbour', ballot: 'B > A' }, { conversation: conv });
   assert.match(answer, /^Recorded for Bert as unconfirmed/);
   assert.match(last(conv), /^Bert, I read your message as: B \(Old Town\) > A \(Harbour\)/);
-  assert.equal((await h.facilitation(conv)).phase, 'active', 'a misread can never conclude a facilitation');
+  assert.equal((await h.facilitation(conv)).phase, 'active', 'a misread can never conclude a moderation');
   assert.match(await h.tool('facilitation_record_contribution', { messageId: free.messageId, kind: 'vote', summary: 'x', ballot: 'Z > Q' }, { conversation: conv }), /^(Already recorded|Refused)/);
 
   await say(conv, 'bert', 'yes');

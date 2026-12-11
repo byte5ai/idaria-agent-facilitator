@@ -1,9 +1,9 @@
-// The scheduler (spec 5.6): time runs from the facilitation's deadline, not
+// The scheduler (spec 5.6): time runs from the moderation's deadline, not
 // from a round count.
 //
 // The kernel calls `tick()` on an interval (`ctx.jobs`). A tick leases the
 // jobs that are due, so two replicas never run the same one, and runs each
-// under its facilitation's lock: the job looks at the state as it is at that
+// under its moderation's lock: the job looks at the state as it is at that
 // moment, never at what was true when it was scheduled. Time comes from the
 // engine's clock, which a test moves by hand.
 
@@ -59,7 +59,7 @@ export function leaseDueJobs(engine: EngineCore, now: Date): Promise<Job[]> {
   ).then((leased) => [...leased].sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime() || Number(a.seq) - Number(b.seq)));
 }
 
-/** A job that talks to an integration. It runs OUTSIDE the facilitation's
+/** A job that talks to an integration. It runs OUTSIDE the moderation's
  *  lock and takes the lock itself only for short units of work before and
  *  after the call; it marks itself done. */
 export type ExternalJob = (engine: EngineCore, job: Job) => Promise<void>;
@@ -71,7 +71,7 @@ export function registerExternalJob(kind: string, run: ExternalJob): void {
 
 async function runJob(engine: EngineCore, job: Job): Promise<void> {
   await engine.deps.hooks?.beforeJob?.(job);
-  // An operator's stop holds the scheduler too: the job stays due and runs
+  // An administrator's stop holds the scheduler too: the job stays due and runs
   // when the stop is lifted. It is not a failed attempt.
   try {
     const f = await store.getFacilitation(engine.db(), job.facilitationId);
@@ -82,7 +82,7 @@ async function runJob(engine: EngineCore, job: Job): Promise<void> {
       return;
     }
   } catch (err) {
-    engine.log(`facilitation ${job.facilitationId}: asking whether it is stopped failed: ${err instanceof Error ? err.message : String(err)}`);
+    engine.log(`moderation ${job.facilitationId}: asking whether it is stopped failed: ${err instanceof Error ? err.message : String(err)}`);
   }
   const outside = external.get(job.kind);
   if (outside) {
@@ -97,7 +97,7 @@ async function runJob(engine: EngineCore, job: Job): Promise<void> {
     const prepared = await preparations.get(job.kind)?.(engine, job);
     await engine.work(job.facilitationId, async (w) => {
       // Under the lock: is it still mine to run? It may have been cancelled
-      // by the vote that just concluded the facilitation.
+      // by the vote that just concluded the moderation.
       const current = (await rows<Job>(w.tx, 'SELECT * FROM plg_idaria_agent_facilitator_jobs WHERE id = $1 FOR UPDATE', [job.id]))[0];
       if (!current || current.status !== 'pending' || current.leaseOwner !== engine.instanceId) return;
       const handler = handlers.get(current.kind);
@@ -111,11 +111,11 @@ async function runJob(engine: EngineCore, job: Job): Promise<void> {
 }
 
 /** A failed job is retried on the next tick. When the budget is spent the
- *  facilitation does not end silently: the group gets an abort report. */
+ *  moderation does not end silently: the group gets an abort report. */
 async function jobFailed(engine: EngineCore, job: Job, err: unknown): Promise<void> {
   const message = err instanceof Error ? err.message : String(err);
   const attempts = job.attempts + 1;
-  engine.log(`facilitation ${job.facilitationId}: job ${job.kind} failed (attempt ${String(attempts)}): ${message}`);
+  engine.log(`moderation ${job.facilitationId}: job ${job.kind} failed (attempt ${String(attempts)}): ${message}`);
   if (attempts < MAX_JOB_ATTEMPTS) {
     await update(engine.db(), 'plg_idaria_agent_facilitator_jobs', { id: job.id }, { attempts, lastError: message, leaseOwner: null, leaseUntil: null });
     return;
@@ -127,7 +127,7 @@ async function jobFailed(engine: EngineCore, job: Job, err: unknown): Promise<vo
       await abortInWork(w, { reason: texts(w.f.language).abortJobFailed(), actor: 'engine', detail: { job: job.kind, error: message } });
     });
   } catch (abortErr) {
-    engine.log(`facilitation ${job.facilitationId}: abort after failed job did not go through: ${abortErr instanceof Error ? abortErr.message : String(abortErr)}`);
+    engine.log(`moderation ${job.facilitationId}: abort after failed job did not go through: ${abortErr instanceof Error ? abortErr.message : String(abortErr)}`);
   }
 }
 
@@ -142,7 +142,7 @@ async function retryDeliveries(engine: EngineCore, now: Date): Promise<void> {
     try {
       await engine.flush(row.facilitation_id);
     } catch (err) {
-      engine.log(`facilitation ${row.facilitation_id}: delivery retry failed: ${err instanceof Error ? err.message : String(err)}`);
+      engine.log(`moderation ${row.facilitation_id}: delivery retry failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 }
@@ -159,7 +159,7 @@ export async function tick(engine: EngineCore): Promise<{ jobs: number }> {
 // ── what the engine schedules ───────────────────────────────────────────────
 
 /** Reminders and the close, from the deadline. Idempotent; called when a
- *  facilitation opens and when its deadline changes. */
+ *  moderation opens and when its deadline changes. */
 export async function scheduleDeadlineJobs(w: Work): Promise<void> {
   await w.tx.query(
     `UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2
@@ -205,7 +205,7 @@ async function waitingFor(w: Work): Promise<{ open: number; people: Participant[
   return { open: missing.length, people: missing };
 }
 
-/** A reminder goes out only if the facilitation is active and a step waits
+/** A reminder goes out only if the moderation is active and a step waits
  *  for contributions. Neutral in the group; the people it concerns privately. */
 const reminder: JobHandler = async (w, job) => {
   if (w.f.phase !== 'active') return;

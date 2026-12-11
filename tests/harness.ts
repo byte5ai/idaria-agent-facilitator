@@ -41,7 +41,7 @@ export interface Harness {
   tick(): Promise<void>;
   /** A second replica on the same kernel and database. */
   replica(): FacilitationEngine;
-  /** A middleware restart: a new engine on the same kernel and database. */
+  /** A kernel restart: a new engine on the same kernel and database. */
   restart(): Promise<void>;
   facilitation(conversationId: string): Promise<Facilitation>;
   close(): Promise<void>;
@@ -97,7 +97,7 @@ export async function createHarness(opts: { config?: Partial<EngineConfig>; star
     async facilitation(conversationId) {
       const result = await db.pool.query<{ id: string }>('SELECT id FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT 1', [conversationId]);
       const f = result.rows[0] ? await store.getFacilitation(db.pool, result.rows[0].id) : undefined;
-      if (!f) throw new Error(`no facilitation in ${conversationId}`);
+      if (!f) throw new Error(`no moderation in ${conversationId}`);
       return f;
     },
     async close() {
@@ -109,10 +109,10 @@ export async function createHarness(opts: { config?: Partial<EngineConfig>; star
   return h;
 }
 
-/** Set up and open a facilitation the short way. */
+/** Set up and open a moderation the short way. */
 export async function startActive(h: Harness, conversation: string, extra: Record<string, unknown> = {}, agent = 'mira'): Promise<Facilitation> {
   const started = await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...extra }, { agent, conversation });
-  if (!started.startsWith('Facilitation created')) throw new Error(started);
+  if (!started.startsWith('Moderation created')) throw new Error(started);
   const opened = await h.tool('facilitation_open', {}, { agent, conversation });
   if (!opened.startsWith('Opened')) throw new Error(opened);
   return h.facilitation(conversation);
@@ -128,8 +128,8 @@ export async function validSummaries(h: Harness, conversationId: string, who: st
 /**
  * Group consent ends with its window, not with everybody agreeing early (spec
  * 5.7, criteria 24 and 31). Jump just past the window of the open proposal,
- * or else of the open consent step, of the conversation's latest
- * facilitation, and run the scheduler. Nothing open: only a tick.
+ * or else of the open consent step, of the chat's latest
+ * moderation, and run the scheduler. Nothing open: only a tick.
  */
 export async function passWindow(h: Harness, conversationId: string): Promise<void> {
   const f = await h.facilitation(conversationId);

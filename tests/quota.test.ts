@@ -1,5 +1,5 @@
-// Quotas per facilitator and per instance (spec B §5.10, #2065): separate
-// per-facilitator quotas, limits configurable per facilitator, and the shared
+// Quotas per moderator and per instance (spec B §5.10, #2065): separate
+// per-moderator quotas, limits configurable per moderator, and the shared
 // instance limit, each reached with a `system` notice.
 
 import assert from 'node:assert/strict';
@@ -24,12 +24,12 @@ test('two facilitators do not share a quota; one has its own limit; the instance
     const start = (agent: string, n: number): Promise<string> =>
       h.tool('facilitation_start', { goal: `g${String(n)}`, definitionOfDone: 'd' }, { agent, conversation: h.kernel.conversation(`qt-${agent}-${String(n)}`, [ANNA, BERT]) });
     // Mira's own limit is one.
-    assert.match(await start('mira', 1), /^Facilitation created/);
-    assert.match(await start('mira', 2), /^Refused \(quota_active\): System notice: this facilitator already runs 1 facilitations/);
+    assert.match(await start('mira', 1), /^Moderation created/);
+    assert.match(await start('mira', 2), /^Refused \(quota_active\): System notice: this moderator already runs 1 moderations/);
     // Rita has the default limit of two, untouched by Mira.
-    assert.match(await start('rita', 1), /^Facilitation created/);
-    assert.match(await start('rita', 2), /^Facilitation created/);
-    // Three run on the instance: a third facilitator is refused by the instance limit.
+    assert.match(await start('rita', 1), /^Moderation created/);
+    assert.match(await start('rita', 2), /^Moderation created/);
+    // Three run on the instance: a third moderator is refused by the instance limit.
     assert.match(await start('jonas', 1), /^Refused \(quota_instance\): System notice:/);
   } finally {
     await h.close();

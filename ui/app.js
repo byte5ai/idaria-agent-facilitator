@@ -1,7 +1,7 @@
-// The facilitations view for operators (spec 7).
+// The moderations view for administrators (spec 7).
 //
-// It shows metadata only: which facilitator runs each facilitation, its phase
-// and counts. Contents and protocol are fetched only after the operator stated
+// It shows metadata only: which moderator runs each moderation, its phase
+// and counts. Contents and protocol are fetched only after the administrator stated
 // a reason, which the engine records; terminating works the same way.
 //
 // Plain browser JavaScript on purpose: the host serves this directory as it
@@ -12,16 +12,16 @@
 
   var LABELS = {
     en: {
-      title: 'Facilitations',
-      subtitle: 'Which facilitator runs which facilitation, its phase and counts. Contents are shown only with a stated reason; every access is recorded.',
+      title: 'Moderations',
+      subtitle: 'Which moderator runs which moderation, its phase and counts. Contents are shown only with a stated reason; every access is recorded.',
       phase: 'Phase',
-      facilitator: 'Facilitator',
+      facilitator: 'Moderator',
       allPhases: 'All phases',
       refresh: 'Refresh',
-      empty: 'No facilitations match.',
+      empty: 'No moderations match.',
       columns: {
-        facilitator: 'Facilitator',
-        conversation: 'Conversation',
+        facilitator: 'Moderator',
+        conversation: 'Chat',
         phase: 'Phase and format',
         participants: 'Participants',
         counts: 'Counts',
@@ -36,34 +36,34 @@
       followup: 'follow-up running',
       showContents: 'Show contents',
       terminate: 'Terminate',
-      contentsTitle: 'Contents of a facilitation',
-      contentsHint: 'Contents and protocol are visible to its participants. State why you need to see them; the reason is recorded and noted in the protocol of the facilitation.',
-      terminateTitle: 'Terminate a facilitation',
+      contentsTitle: 'Contents of a moderation',
+      contentsHint: 'Contents and protocol are visible to its participants. State why you need to see them; the reason is recorded and noted in the protocol of the moderation.',
+      terminateTitle: 'Terminate a moderation',
       terminateHint: 'The group gets an abort report that names your reason. This cannot be undone.',
       reason: 'Reason (at least 10 characters)',
       submitContents: 'Record the reason and show',
       submitTerminate: 'Record the reason and terminate',
       cancel: 'Cancel',
-      audit: 'Recorded operator access',
+      audit: 'Recorded administrator access',
       auditActions: { content_read: 'contents read', terminate: 'terminated' },
-      terminated: 'The facilitation was ended. The group has been told.',
-      noAccess: 'You have no access to the contents of facilitations. Ask an administrator to give you access on the plugin page.',
+      terminated: 'The moderation was ended. The group has been told.',
+      noAccess: 'You have no access to the contents of moderations. Ask an administrator to give you access on the plugin page.',
       loading: 'Loading…',
-      unavailable: 'The facilitation engine is not available: ',
+      unavailable: 'The moderation engine is not available: ',
       failed: 'The request failed: ',
       none: '–',
     },
     de: {
       title: 'Moderationen',
-      subtitle: 'Welcher Facilitator welche Moderation führt, ihre Phase und Zahlen. Inhalte werden nur mit angegebenem Grund gezeigt; jeder Zugriff wird festgehalten.',
+      subtitle: 'Welcher Moderator welche Moderation führt, ihre Phase und Zahlen. Inhalte werden nur mit angegebenem Grund gezeigt; jeder Zugriff wird festgehalten.',
       phase: 'Phase',
-      facilitator: 'Facilitator',
+      facilitator: 'Moderator',
       allPhases: 'Alle Phasen',
       refresh: 'Aktualisieren',
       empty: 'Keine passenden Moderationen.',
       columns: {
-        facilitator: 'Facilitator',
-        conversation: 'Unterhaltung',
+        facilitator: 'Moderator',
+        conversation: 'Chat',
         phase: 'Phase und Format',
         participants: 'Teilnehmende',
         counts: 'Zahlen',
@@ -86,12 +86,12 @@
       submitContents: 'Grund festhalten und anzeigen',
       submitTerminate: 'Grund festhalten und beenden',
       cancel: 'Abbrechen',
-      audit: 'Festgehaltene Operator-Zugriffe',
+      audit: 'Festgehaltene Administrator-Zugriffe',
       auditActions: { content_read: 'Inhalte gelesen', terminate: 'beendet' },
       terminated: 'Die Moderation wurde beendet. Die Gruppe wurde informiert.',
       noAccess: 'Du hast keinen Zugriff auf Inhalte von Moderationen. Bitte einen Administrator, ihn dir auf der Plugin-Seite zu geben.',
       loading: 'Lädt…',
-      unavailable: 'Die Facilitation-Engine ist nicht verfügbar: ',
+      unavailable: 'Die Moderations-Engine ist nicht verfügbar: ',
       failed: 'Die Anfrage ist fehlgeschlagen: ',
       none: '–',
     },
@@ -99,7 +99,7 @@
 
   var PHASES = ['configuring', 'active', 'concluding', 'closed', 'aborted'];
   var COLUMNS = ['facilitator', 'conversation', 'phase', 'participants', 'counts', 'dates', 'actions'];
-  // Behind the web UI the API is under /bot-api, on the middleware under /api.
+  // Behind the web UI the API is under /bot-api, on the kernel under /api.
   var API_BASES = ['/bot-api/v1/facilitation', '/api/v1/facilitation'];
 
   function pickLanguage() {
@@ -192,7 +192,7 @@
         return td;
       };
       tr.appendChild(node('td', f.facilitator));
-      // Conversation ids are long and have no spaces: let them break anywhere.
+      // Chat ids are long and have no spaces: let them break anywhere.
       tr.appendChild(node('td', f.channelType + ' · ' + f.conversationId, { class: 'break-all font-mono text-sm' }));
       var state = document.createElement('td');
       state.appendChild(node('div', phase));

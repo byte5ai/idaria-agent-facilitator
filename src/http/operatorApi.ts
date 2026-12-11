@@ -1,8 +1,8 @@
-// The operator API (spec 5.8, 7): metadata of every facilitation, contents
+// The administrator API (spec 5.8, 7): metadata of every moderation, contents
 // only through an audited access with a stated reason, and termination.
 //
 // The kernel mounts it behind its session gate (`auth: 'session'`), so every
-// request here already belongs to a signed-in operator. Reading contents also
+// request here already belongs to a signed-in administrator. Reading contents also
 // needs the access scope `facilitation.content` (ADR 0424), checked per
 // request by the kernel; metadata, the audit list and termination do not. `handle()` is the
 // whole API as a function of plain values; `router()` adapts it to Express,
@@ -17,7 +17,7 @@ import { listAudit, listMetadata, operatorContent, operatorTerminate } from '../
 
 export const OPERATOR_API_PREFIX = '/api/v1/facilitation';
 
-/** The access scope that opens the contents of a facilitation (ADR 0424),
+/** The access scope that opens the contents of a moderation (ADR 0424),
  *  declared in `permissions.access_scopes` of the manifest. */
 export const CONTENT_ACCESS_SCOPE = 'facilitation.content';
 
@@ -58,7 +58,7 @@ async function holdsContentScope(engine: FacilitationEngine, request: ApiRequest
     return await request.holdsContentScope();
   } catch (err) {
     // Error class only: the request carries no content worth logging.
-    engine.core.log(`operator api: access scope check failed (${err instanceof Error ? err.name : typeof err}), refusing contents`);
+    engine.core.log(`administrator api: access scope check failed (${err instanceof Error ? err.name : typeof err}), refusing contents`);
     return false;
   }
 }
@@ -71,11 +71,11 @@ export async function handle(engine: FacilitationEngine, request: ApiRequest): P
   const [root, id, action] = segments;
   const readsContents = root === 'facilitations' && id !== undefined && action === 'content' && method === 'POST';
   // ADR 0424 — the scope comes first: before the engine, the reason and the
-  // audit row, so a caller without it learns nothing about the facilitation.
+  // audit row, so a caller without it learns nothing about the moderation.
   if (readsContents && !(await holdsContentScope(engine, request))) {
     return fail(403, ACCESS_SCOPE_REQUIRED_CODE, 'You do not have access to this.');
   }
-  if (!engine.available()) return fail(503, 'engine_unavailable', 'The facilitation engine has no database.');
+  if (!engine.available()) return fail(503, 'engine_unavailable', 'The moderation engine has no database.');
   const db = engine.core.db();
   try {
     if (root !== 'facilitations') return fail(404, 'not_found', 'No such resource.');
@@ -89,12 +89,12 @@ export async function handle(engine: FacilitationEngine, request: ApiRequest): P
       return ok(data, { total: data.length });
     }
 
-    if (!UUID.test(id)) return fail(400, 'bad_id', 'The facilitation id is not valid.');
+    if (!UUID.test(id)) return fail(400, 'bad_id', 'The moderation id is not valid.');
 
     if (action === undefined) {
       if (method !== 'GET') return fail(405, 'method_not_allowed', 'Use GET.');
       const [data] = await listMetadata(db, { id });
-      return data ? ok(data) : fail(404, 'not_found', 'No such facilitation.');
+      return data ? ok(data) : fail(404, 'not_found', 'No such moderation.');
     }
 
     if (action === 'audit' && method === 'GET') {
@@ -116,7 +116,7 @@ export async function handle(engine: FacilitationEngine, request: ApiRequest): P
     return fail(404, 'not_found', 'No such resource.');
   } catch (err) {
     if (err instanceof Refusal) return fail(STATUS_BY_CODE[err.code] ?? 400, err.code, err.message);
-    engine.core.log(`operator api ${method} ${request.path} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
+    engine.core.log(`administrator api ${method} ${request.path} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
     // The detail stays in the server log.
     return fail(500, 'internal_error', 'The request could not be completed.');
   }
@@ -136,7 +136,7 @@ interface ExpressLikeResponse {
   json(body: unknown): unknown;
 }
 
-/** Resolves the signed-in operator for the audit trail. */
+/** Resolves the signed-in administrator for the audit trail. */
 export type ActorResolver = (cookieHeader: string | undefined) => Promise<string | undefined>;
 
 /** Whether the caller of this request holds {@link CONTENT_ACCESS_SCOPE} now:
@@ -147,13 +147,13 @@ export function router(engine: FacilitationEngine, resolveActor: ActorResolver, 
   return (req: ExpressLikeRequest, res: ExpressLikeResponse): void => {
     void (async () => {
       const cookie = req.headers['cookie'];
-      // The session gate already ran; this only names the operator. An
-      // operator the kernel cannot name is refused for anything audited.
+      // The session gate already ran; this only names the administrator. An
+      // administrator the kernel cannot name is refused for anything audited.
       const actor = await resolveActor(Array.isArray(cookie) ? cookie.join('; ') : cookie);
       const path = req.path ?? (req.url ?? '/').split('?')[0] ?? '/';
       const audited = req.method.toUpperCase() === 'POST';
       if (audited && !actor) {
-        res.status(403).json(fail(403, 'unknown_operator', 'The signed-in operator could not be identified, so this action cannot be audited.').body);
+        res.status(403).json(fail(403, 'unknown_operator', 'The signed-in administrator could not be identified, so this action cannot be audited.').body);
         return;
       }
       const response = await handle(engine, {

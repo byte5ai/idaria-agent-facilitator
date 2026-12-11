@@ -1,6 +1,6 @@
 // The field scenario without Teams (byte5ai/idaria#2066, review change
 // 2026-11-18; spec 2043 §6.4): on an instance with no Teams configuration, a
-// facilitator with its own identity on Slack, Discord or Telegram runs the
+// moderator with its own identity on Slack, Discord or Telegram runs the
 // field scenario there. Readiness is per channel identity: a Teams identity
 // does not make it ready elsewhere, and a missing Teams identity does not
 // make it "not ready" where it has one of its own.
@@ -40,9 +40,9 @@ for (const channel of ['slack', 'discord', 'telegram'] as const) {
         await h.settle();
       }
       const closed = await h.facilitation(conv);
-      assert.equal(closed.phase, 'closed', 'the fourth vote concludes the facilitation');
+      assert.equal(closed.phase, 'closed', 'the fourth vote concludes the moderation');
       assert.match(posts().find((t) => t.startsWith('Result for')) ?? '', /- Pick a venue: Harbour \(Harbour 10, Old Town 6, Castle Hill 6\)/);
-      assert.ok(h.kernel.groupPosts(conv).every((p) => p.as === 'mira'), 'every post as the facilitator itself');
+      assert.ok(h.kernel.groupPosts(conv).every((p) => p.as === 'mira'), 'every post as the moderator itself');
     } finally {
       await h.close();
     }

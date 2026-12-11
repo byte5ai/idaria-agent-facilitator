@@ -62,7 +62,7 @@ const clip = (text: string, max: number): string => (text.length <= max ? text :
 
 const KIND_OF_METHOD: Record<MethodId, CardQuestionKind> = { ranked: 'ranking', single: 'single_choice', approval: 'multiple_choice', consent: 'consent', assignment: 'assignment' };
 
-/** What the channel of a facilitation declares about cards, if anything. */
+/** What the channel of a moderation declares about cards, if anything. */
 export function cardSupport(engine: EngineCore, channelType: string): CardSupport | undefined {
   const service = engine.deps.kernel.conversationSend() as (CardSendMembers & object) | undefined;
   try {
@@ -285,7 +285,7 @@ export async function closeStepCards(w: Work, step: Step): Promise<void> {
   await closeCards(w, cards, 'closed', decisions.length > 0 ? decisions : [t.card.closed(formatWhen(w.now, w.f.timezone, w.f.language))]);
 }
 
-/** The facilitation ended: no card stays open. */
+/** The moderation ended: no card stays open. */
 export async function closeAllCards(w: Work): Promise<void> {
   const t = texts(w.f.language);
   await closeCards(w, await openCardsOf(w), 'closed', [t.card.closed(formatWhen(w.now, w.f.timezone, w.f.language))]);
@@ -467,7 +467,7 @@ export const cardAnswers: InboundHandler = async ({ w, record, author }) => {
   const submitted = record.cardAnswer as TypedCardAnswer | undefined;
   if (record.kind !== 'card_answer' || !submitted || submitted.answers === undefined) return undefined;
   const card = await store.getCard(w.tx, String(submitted.cardId));
-  // A card of another facilitation is not looked at any further.
+  // A card of another moderation is not looked at any further.
   if (!card || card.facilitationId !== w.f.id) return { outcome: 'card_answer_foreign' };
   if (!author) return { outcome: 'card_answer_not_participant' };
   if (card.state !== 'open' || (w.f.phase !== 'active' && w.f.phase !== 'configuring')) return { outcome: 'card_answer_closed' };
@@ -522,7 +522,7 @@ const readIdea: CardAnswerReader = async (w, { card, answers, record, author, ve
 
 // ── questionnaire ───────────────────────────────────────────────────────────
 
-/** What a facilitator may ask on a questionnaire card. */
+/** What a moderator may ask on a questionnaire card. */
 export const QUESTIONNAIRE_KINDS: readonly CardQuestionKind[] = ['single_choice', 'multiple_choice', 'text', 'number', 'date'];
 export const QUESTIONNAIRE_MAX_QUESTIONS = 5;
 const QUESTIONNAIRE = 'questionnaire';
@@ -544,7 +544,7 @@ export interface QuestionnaireQuestion {
  * channel has no cards or not the kind; the question belongs in the chat then.
  */
 export async function postQuestionnaire(w: Work, input: { title: string; intro?: string; questions: QuestionnaireQuestion[]; closesWhenAllAnswered?: boolean }): Promise<QuestionCard> {
-  if (w.f.phase !== 'configuring' && w.f.phase !== 'active') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+  if (w.f.phase !== 'configuring' && w.f.phase !== 'active') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
   const support = cardSupport(w.engine, w.f.channelType);
   if (!support) throw new Refusal('no_cards', 'This channel has no question cards. Ask the question in the chat instead. Nothing was posted.');
   const limit = Math.min(QUESTIONNAIRE_MAX_QUESTIONS, support.maxQuestions);
@@ -579,7 +579,7 @@ export async function postQuestionnaire(w: Work, input: { title: string; intro?:
   await closeCards(w, earlier, 'superseded', [t.card.supersededQuestionnaire]);
   const version = earlier.reduce((max, c) => Math.max(max, c.proposalVersion), 0) + 1;
   const cardId = `q-${w.f.id}-v${String(version)}`;
-  // Whether the facilitation ends with this card is said for each card anew.
+  // Whether the moderation ends with this card is said for each card anew.
   const { questionnaireCloses: _before, ...settings } = w.f.settings;
   if (input.closesWhenAllAnswered === true || _before !== undefined) await w.patch({ settings: input.closesWhenAllAnswered === true ? { ...settings, questionnaireCloses: cardId } : settings });
   return sendCard(w, {
@@ -616,7 +616,7 @@ interface QuestionnaireState {
   lines: string[];
 }
 
-/** The latest questionnaire of a facilitation and what was answered on it. */
+/** The latest questionnaire of a moderation and what was answered on it. */
 async function questionnaireState(q: Queryable, f: Facilitation, none = 'no answer yet'): Promise<QuestionnaireState | undefined> {
   const card = (await store.listCards(q, f.id)).filter((c) => c.purpose === QUESTIONNAIRE).at(-1);
   if (!card) return undefined;
@@ -641,8 +641,8 @@ async function questionnaireState(q: Queryable, f: Facilitation, none = 'no answ
 }
 
 /**
- * Whether the facilitation is over once everybody answered this card: the
- * facilitator said so when it posted the card, or the facilitation is one
+ * Whether the moderation is over once everybody answered this card: the
+ * moderator said so when it posted the card, or the moderation is one
  * open step without a vote whose definition of done says "everybody answered".
  */
 async function endsWithQuestionnaire(w: Work, card: CardRow): Promise<boolean> {
@@ -653,8 +653,8 @@ async function endsWithQuestionnaire(w: Work, card: CardRow): Promise<boolean> {
   return steps.length === 1 && steps[0]?.method === null;
 }
 
-/** Everybody answered the card the facilitation is for: it closes with the
- *  answers as its result, without a turn of the facilitator. */
+/** Everybody answered the card the moderation is for: it closes with the
+ *  answers as its result, without a turn of the moderator. */
 async function concludeWhenAllAnswered(w: Work, card: CardRow): Promise<void> {
   if (w.f.phase !== 'active' || !everybodyKnown(w.f) || !(await endsWithQuestionnaire(w, card))) return;
   const state = await questionnaireState(w.tx, w.f);
@@ -704,10 +704,10 @@ const readQuestionnaire: CardAnswerReader = async (w, { card, answers, record, a
   return { outcome: verified ? 'card_answer' : 'card_answer_unverified' };
 };
 
-/** What the group answered on the latest questionnaire, for the facilitator. */
+/** What the group answered on the latest questionnaire, for the moderator. */
 export async function questionnaireAnswers(q: Queryable, f: Facilitation): Promise<string> {
   const state = await questionnaireState(q, f);
-  if (!state) throw new Refusal('no_questionnaire', 'No questionnaire was posted in this facilitation.');
+  if (!state) throw new Refusal('no_questionnaire', 'No questionnaire was posted in this moderation.');
   return [`"${state.card.card.title}": ${String(state.latest.size)} of ${String(state.active.length)} participants answered${state.card.state === 'open' ? '' : ' (the card is closed)'}.`, ...state.lines].join('\n');
 }
 
@@ -734,7 +734,7 @@ export function installCardReaders(): void {
     return [
       '# Questionnaire (the latest card and its answers, as the engine holds them; you need no tool call to read them)',
       await questionnaireAnswers(q, f),
-      ...(f.settings.questionnaireCloses === state.card.cardId ? ['The engine closes the facilitation by itself, with these answers as the result, as soon as every participant has answered.'] : []),
+      ...(f.settings.questionnaireCloses === state.card.cardId ? ['The engine closes the moderation by itself, with these answers as the result, as soon as every participant has answered.'] : []),
     ].join('\n');
   });
 }

@@ -1,4 +1,4 @@
-// Visibility, retention, quotas, operator access (spec 5.8, 5.10; acceptance 11, 12).
+// Visibility, retention, quotas, administrator access (spec 5.8, 5.10; acceptance 11, 12).
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -29,7 +29,7 @@ async function say(conv: string, who: string, text: string) {
   return record;
 }
 const api = (method: string, path: string, body?: unknown, query: Record<string, unknown> = {}): Promise<ApiResponse> =>
-  // The operator holds `facilitation.content` here (ADR 0424); the refusal
+  // The administrator holds `facilitation.content` here (ADR 0424); the refusal
   // without it is pinned in 'the HTTP adapter refuses …'.
   handle(h.engine, { method, path, query, body, actor: 'op@example.com', holdsContentScope: async () => true });
 
@@ -82,7 +82,7 @@ test('operator: metadata without contents; contents only with a reason, and ever
   assert.match(String((content.body.data as Record<string, unknown>)['protocol']), /Protocol: Confidential reorganisation/);
   const audit = await listAudit(h.db.pool, f.id);
   assert.deepEqual(audit.map((a) => [a.action, a.actor, a.reason]), [['content_read', 'op@example.com', 'Complaint from a participant, ticket 4711']]);
-  assert.equal((await store.listEvents(h.db.pool, f.id, ['operator_access'])).length, 1, 'the facilitation itself records that an operator looked');
+  assert.equal((await store.listEvents(h.db.pool, f.id, ['operator_access'])).length, 1, 'the moderation itself records that an administrator looked');
   const shown = await api('GET', `/facilitations/${f.id}/audit`);
   assert.equal((shown.body.data as unknown[]).length, 1);
 
@@ -98,7 +98,7 @@ test('operator: terminate needs a reason, is audited and ends with an abort repo
   assert.equal((await api('POST', `/facilitations/${f.id}/terminate`, {})).status, 400);
   const done = await api('POST', `/facilitations/${f.id}/terminate`, { reason: 'Requested by the works council' });
   assert.deepEqual(done.body.data, { id: f.id, phase: 'aborted' });
-  assert.equal(posts(conv).at(-1), 'This facilitation ends without a result. Reason: an operator ended it (Requested by the works council)');
+  assert.equal(posts(conv).at(-1), 'This moderation ends without a result. Reason: an administrator ended it (Requested by the works council)');
   assert.deepEqual((await listAudit(h.db.pool, f.id)).map((a) => a.action), ['terminate']);
   assert.equal((await api('POST', `/facilitations/${f.id}/terminate`, { reason: 'Requested by the works council' })).status, 409);
 });
@@ -149,21 +149,21 @@ test('the HTTP adapter refuses an audited action when the operator cannot be nam
 
 test('quota per facilitator: the limit of active facilitations produces a system notice; another facilitator is not affected', { skip: PG_SKIP }, async () => {
   const start = (agent: string, conv: string): Promise<string> => h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { agent, conversation: conv });
-  for (const n of [1, 2, 3]) assert.match(await start('quinn', h.kernel.conversation(`go-quota-${String(n)}`, [ANNA, BERT])), /^Facilitation created/);
+  for (const n of [1, 2, 3]) assert.match(await start('quinn', h.kernel.conversation(`go-quota-${String(n)}`, [ANNA, BERT])), /^Moderation created/);
   const refused = await start('quinn', h.kernel.conversation('go-quota-4', [ANNA, BERT]));
-  assert.match(refused, /^Refused \(quota_active\): System notice: this facilitator already runs 3 facilitations, which is its limit/);
-  await assert.rejects(h.facilitation('go-quota-4'), /no facilitation/, 'nothing was created');
-  assert.match(await start('rosa', h.kernel.conversation('go-quota-other', [ANNA, BERT])), /^Facilitation created/, 'several facilitators work in parallel');
+  assert.match(refused, /^Refused \(quota_active\): System notice: this moderator already runs 3 moderations, which is its limit/);
+  await assert.rejects(h.facilitation('go-quota-4'), /no moderation/, 'nothing was created');
+  assert.match(await start('rosa', h.kernel.conversation('go-quota-other', [ANNA, BERT])), /^Moderation created/, 'several moderators work in parallel');
 
   await h.tool('facilitation_stop', { reason: 'frees a slot' }, { agent: 'quinn', conversation: 'go-quota-1' });
-  assert.match(await start('quinn', 'go-quota-4'), /^Facilitation created/);
+  assert.match(await start('quinn', 'go-quota-4'), /^Moderation created/);
   // Five starts within the hour (three, one refused does not count, one more): the next is refused.
   await h.tool('facilitation_stop', { reason: 'frees a slot' }, { agent: 'quinn', conversation: 'go-quota-2' });
-  assert.match(await start('quinn', h.kernel.conversation('go-quota-5', [ANNA, BERT])), /^Facilitation created/);
+  assert.match(await start('quinn', h.kernel.conversation('go-quota-5', [ANNA, BERT])), /^Moderation created/);
   await h.tool('facilitation_stop', { reason: 'frees a slot' }, { agent: 'quinn', conversation: 'go-quota-3' });
-  assert.match(await start('quinn', h.kernel.conversation('go-quota-6', [ANNA, BERT])), /^Refused \(quota_starts\): System notice: this facilitator has started 5 facilitations within the last hour/);
+  assert.match(await start('quinn', h.kernel.conversation('go-quota-6', [ANNA, BERT])), /^Refused \(quota_starts\): System notice: this moderator has started 5 moderations within the last hour/);
   h.clock.advance(HOUR_MS + 1000);
-  assert.match(await start('quinn', 'go-quota-6'), /^Facilitation created/);
+  assert.match(await start('quinn', 'go-quota-6'), /^Moderation created/);
 });
 
 test('quota of messages per facilitation: one system notice, then only essential messages', { skip: PG_SKIP }, async () => {
@@ -172,7 +172,7 @@ test('quota of messages per facilitation: one system notice, then only essential
   // Ballots are recorded quietly; status answers are droppable messages that
   // fill the quota.
   for (let i = 0; i < 6; i += 1) await say(conv, 'anna', 'status');
-  const notices = posts(conv).filter((t) => t.startsWith('System notice: this facilitation has reached its limit of 6 messages'));
+  const notices = posts(conv).filter((t) => t.startsWith('System notice: this moderation has reached its limit of 6 messages'));
   assert.equal(notices.length, 1);
   const before = posts(conv).length;
   await say(conv, 'bert', 'status');
@@ -218,7 +218,7 @@ test('no silent end: a facilitation that reaches its maximum duration ends with 
   h.clock.advance(2 * DAY_MS);
   await h.tick();
   assert.equal((await h.facilitation(conv)).phase, 'aborted');
-  assert.equal(posts(conv).at(-1), 'This facilitation ends without a result. Reason: the maximum duration of 30 days was reached');
+  assert.equal(posts(conv).at(-1), 'This moderation ends without a result. Reason: the maximum duration of 30 days was reached');
 });
 
 test('review: retention deletes in bounded batches', { skip: PG_SKIP }, async () => {

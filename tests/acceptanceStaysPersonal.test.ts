@@ -3,7 +3,7 @@
 // point, never an action item: no reminder, no follow-up, also after a
 // restart; an acceptance before `concluding` turns it into an action item;
 // an acceptance after the freeze changes nothing and is answered once; with
-// only unaccepted nominations the facilitation goes from `closed` to `ended`.
+// only unaccepted nominations the moderation goes from `closed` to `ended`.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';

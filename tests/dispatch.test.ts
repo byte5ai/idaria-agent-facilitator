@@ -1,6 +1,6 @@
 // Protocol dispatch (spec B §5.8, §5.11; #2078, #2065): stakeholders get the
-// facilitation protocol filtered per recipient by disclosure, marked with
-// its result status, only at the facilitation's close or abort; a stop
+// moderation protocol filtered per recipient by disclosure, marked with
+// its result status, only at the moderation's close or abort; a stop
 // before invitations sends none; each grant ends at its own revocation
 // event, also after a restart.
 //

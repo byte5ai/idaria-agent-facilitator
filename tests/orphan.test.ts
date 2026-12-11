@@ -1,12 +1,12 @@
-// A facilitation the kernel no longer lets read its conversation. Nothing
+// A moderation the kernel no longer lets read its chat. Nothing
 // tells the engine; it has to notice, and it must never leave the
-// facilitation active without being able to read.
+// moderation active without being able to read.
 //
 //   the reservation was taken away   reading went down to what is addressed
-//                                    to the facilitator: taken again
-//   the subscription was ended       a process subscribes a conversation
+//                                    to the moderator: taken again
+//   the subscription was ended       a process subscribes a chat
 //                                    once: it does not come back, and the
-//                                    facilitation ends
+//                                    moderation ends
 //   the agent's service was ended    its scopes are gone too: nothing of it
 //                                    is authorized any more
 
@@ -119,7 +119,7 @@ test('when the kernel does not give the conversation back, the facilitation ends
   h.kernel.endSubscription('mira', conv);
   {
     await h.tick();
-    // A refusal may pass (the facilitator is being rebuilt): not at once.
+    // A refusal may pass (the moderator is being rebuilt): not at once.
     assert.equal((await h.facilitation(conv)).phase, 'active');
     h.clock.advance(5 * MINUTE_MS);
     await h.tick();
@@ -146,7 +146,7 @@ test('tools never answer created or opened for a facilitation the engine cannot 
     const before = h.kernel.groupPosts(conv).length;
     const started = await h.tool('facilitation_start', { goal: 'Pick a date', definitionOfDone: 'A date is chosen', ...VOTE }, { conversation: conv });
     assert.match(started, /^Refused \(no_subscription\)/);
-    assert.doesNotMatch(started, /Facilitation created|Setup updated/);
+    assert.doesNotMatch(started, /Moderation created|Setup updated/);
     const opened = await h.tool('facilitation_open', {}, { conversation: conv });
     assert.match(opened, /^Refused \(no_subscription\)/);
     assert.doesNotMatch(opened, /Opened/);
@@ -170,7 +170,7 @@ test("what a facilitation of an agent out of service still had to say is given u
   const conv = h.kernel.conversation('or-stale', FOUR);
   const orphan = await startActive(h, conv, VOTE);
   // The agent is disabled: the kernel ends its scopes, and with them its
-  // subscriptions. The operator ends the facilitation before the engine
+  // subscriptions. The administrator ends the moderation before the engine
   // noticed anything.
   h.kernel.disabled.add('mira');
   h.kernel.endService('mira');
@@ -184,7 +184,7 @@ test("what a facilitation of an agent out of service still had to say is given u
   assert.ok(refused.rows.some((r) => r.payload.code === 'not_permitted'), 'the refusal is on record');
   const reportsThen = h.kernel.dms.filter((d) => /cleaning up/.test(d.text)).length;
 
-  // The agent is back in service; a new facilitation starts in the conversation.
+  // The agent is back in service; a new moderation starts in the chat.
   h.kernel.disabled.delete('mira');
   const next = await startActive(h, conv, { ...VOTE, goal: 'Pick a date' });
   assert.notEqual(next.id, orphan.id);

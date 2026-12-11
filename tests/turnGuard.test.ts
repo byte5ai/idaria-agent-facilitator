@@ -1,4 +1,4 @@
-// What a facilitator turn may say in the group is checked against the state,
+// What a moderator turn may say in the group is checked against the state,
 // whatever the model was told (second integration run, S3, S5, S6).
 
 import assert from 'node:assert/strict';

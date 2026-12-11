@@ -83,7 +83,7 @@ test('review 1: a bare "ja" confirms only the most recent thing the facilitator 
   const free = await say(conv, 'cara', 'castle hill sounds nice');
   await read(conv, free.messageId, 'C');
   const prompt = h.kernel.groupPosts(conv).at(-1);
-  // The facilitator then asks Cara something else.
+  // The moderator then asks Cara something else.
   const other = await say(conv, 'cara', 'or was it the other one');
   await h.tool('facilitation_clarify', { messageId: other.messageId, question: 'do you mean the harbour?' }, { conversation: conv });
   await say(conv, 'cara', 'ja');

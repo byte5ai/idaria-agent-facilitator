@@ -1,9 +1,9 @@
-// End of service for the facilitations of one facilitator (kernel #2088,
+// End of service for the moderations of one moderator (kernel #2088,
 // plugin-api 1.61.0: `archetypeProcesses:<archetype id>`).
 //
-// The kernel calls this BEFORE it disables or deletes a facilitator, or
-// removes this plugin: every facilitation of that agent ends here, with its
-// own abort report posted as the facilitator while it still can post. The
+// The kernel calls this BEFORE it disables or deletes a moderator, or
+// removes this plugin: every moderation of that agent ends here, with its
+// own abort report posted as the moderator while it still can post. The
 // kernel waits a bounded time and then ends the agent's subscriptions itself,
 // so the answer has to be there in time: what is not finished by then is
 // reported as `failed`, never left unanswered.
@@ -69,7 +69,7 @@ async function reportPosted(engine: EngineCore, facilitationId: string, purpose:
   return sent.rows.length > 0;
 }
 
-/** End one facilitation: a running one with its abort report, a closed one
+/** End one moderation: a running one with its abort report, a closed one
  *  that still follows up action items by ending the follow-up. */
 async function endOne(engine: EngineCore, f: Facilitation, reason: AgentEndOfServiceReason): Promise<ProcessEnded> {
   const base = { processId: f.id, channelType: f.channelType, conversationId: f.conversationId };
@@ -94,7 +94,7 @@ async function endOne(engine: EngineCore, f: Facilitation, reason: AgentEndOfSer
   };
 }
 
-/** Everything of this facilitator that would go on: live facilitations, and
+/** Everything of this moderator that would go on: live moderations, and
  *  closed ones whose action items are still followed up. */
 export function listProcessesOf(engine: EngineCore, agentSlug: string): Promise<Facilitation[]> {
   return rows<Facilitation>(
@@ -108,7 +108,7 @@ export function listProcessesOf(engine: EngineCore, agentSlug: string): Promise<
 
 /**
  * End every process of the agent, for good. Idempotent: what has ended is not
- * listed again. Each facilitation ends under its own lock, all of them at the
+ * listed again. Each moderation ends under its own lock, all of them at the
  * same time, and the answer leaves within `budgetMs` whatever a single one
  * waits for.
  */
@@ -128,12 +128,12 @@ export async function endProcessesOfAgent(engine: EngineCore, request: ProcessEn
       processes.map(async (f): Promise<ProcessEnded> => {
         const base = { processId: f.id, channelType: f.channelType, conversationId: f.conversationId };
         const attempt = endOne(engine, f, request.reason).catch((err: unknown): ProcessEnded => {
-          engine.log(`facilitation ${f.id}: end of service (${request.reason}) failed: ${message(err)}`);
+          engine.log(`moderation ${f.id}: end of service (${request.reason}) failed: ${message(err)}`);
           return { ...base, outcome: 'failed', detail: message(err) };
         });
         const result = await Promise.race([attempt, late]);
         if (result !== 'late') return result;
-        engine.log(`facilitation ${f.id}: end of service (${request.reason}) did not finish within ${String(budgetMs)} ms`);
+        engine.log(`moderation ${f.id}: end of service (${request.reason}) did not finish within ${String(budgetMs)} ms`);
         return { ...base, outcome: 'failed', detail: `not finished within ${String(Math.round(budgetMs / 1000))} s; it goes on closing in the background` };
       }),
     );

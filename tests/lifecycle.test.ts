@@ -17,7 +17,7 @@ after(async () => {
 test('start creates a configuring facilitation with the roster; open posts the handshake as the facilitator', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('lc-start', FOUR);
   const answer = await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', deadline: '2026-11-21T09:00:00Z' }, { conversation: conv, caller: 'bert' });
-  assert.match(answer, /^Facilitation created, phase: configuring/);
+  assert.match(answer, /^Moderation created, phase: configuring/);
   assert.match(answer, /Participants: Anna, Bert, Cara, Dave/);
   let f = await h.facilitation(conv);
   assert.equal(f.phase, 'configuring');
@@ -43,7 +43,7 @@ test('no own identity: the facilitator does not start and says so; nothing is cr
   const answer = await h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { agent: 'ghost', conversation: conv });
   assert.match(answer, /^Refused \(no_identity\)/);
   assert.match(answer, /Nothing was started/);
-  await assert.rejects(h.facilitation(conv), /no facilitation/);
+  await assert.rejects(h.facilitation(conv), /no moderation/);
 
   // Without a readiness service the subscription is the gate, with the same answer.
   h.kernel.absent.add('readiness');
@@ -67,8 +67,8 @@ test('a tool call without kernel context is refused; there is no "latest facilit
   await startActive(h, conv);
   const { buildTools } = await import('../src/tools/index.js');
   const status = buildTools(h.engine).find((t) => t.spec.name === 'facilitation_status');
-  assert.match(textOf(await status?.handler({})), /a facilitation is never guessed/);
-  assert.match(textOf(await status?.handler({ conversationId: conv }, { agentSlug: 'mira', channelType: 'teams' })), /never guessed/, 'a conversation id as a tool argument is ignored');
+  assert.match(textOf(await status?.handler({})), /a moderation is never guessed/);
+  assert.match(textOf(await status?.handler({ conversationId: conv }, { agentSlug: 'mira', channelType: 'teams' })), /never guessed/, 'a chat id as a tool argument is ignored');
   const other = h.kernel.conversation('lc-ctx-other', FOUR);
   assert.match(await h.tool('facilitation_status', {}, { conversation: other }), /^Refused \(no_facilitation\)/);
 });
@@ -90,7 +90,7 @@ test('"status" and "stop" from the group work without mentioning the facilitator
   assert.equal(f.closeReason, 'stopped by Dave');
   assert.match(h.kernel.groupPosts(conv).at(-1)?.text ?? '', /Dave asked to stop/);
   assert.equal(h.kernel.turns.length, turnsBefore, 'no model turn for commands');
-  assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false, 'the conversation is released');
+  assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false, 'the chat is released');
   assert.ok(f.purgeAfter, 'retention is scheduled');
 
   await h.kernel.say(conv, 'anna', 'hello again');
@@ -123,7 +123,7 @@ test('free text goes to the facilitator turn with the state of this facilitation
   await h.kernel.say(conv, 'bert', 'and now?');
   await h.settle();
   const f = await h.facilitation(conv);
-  assert.equal(f.phase, 'active', 'a failed turn does not end the facilitation');
+  assert.equal(f.phase, 'active', 'a failed turn does not end the moderation');
   assert.equal((await store.listEvents(h.db.pool, f.id, ['turn_failed'])).length, 1);
   h.kernel.onTurn = () => '[silent]';
 });
@@ -170,7 +170,7 @@ test('membership: joining is welcomed and counted, leaving keeps contributions, 
   h.kernel.leave(conv, 'anna');
   await h.settle();
   const texts = h.kernel.groupPosts(conv).map((p) => p.text);
-  assert.ok(texts.some((t) => /Anna started this facilitation and has left/.test(t)));
+  assert.ok(texts.some((t) => /Anna started this moderation and has left/.test(t)));
   assert.equal((await store.listEvents(h.db.pool, f.id, ['initiator_left'])).length, 1);
 });
 

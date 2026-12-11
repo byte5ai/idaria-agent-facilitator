@@ -1,7 +1,7 @@
 // One process per message (spec 5.3; #2061 criterion 29).
 //
-// A conversation can hold several processes of the same facilitator: a new
-// facilitation while older ones follow up their action items. A message that
+// A chat can hold several processes of the same moderator: a new
+// moderation while older ones follow up their action items. A message that
 // changes state ("stop", "erledigt") must map to exactly one of them: by its
 // reply to one process's message, or because only one process can accept it.
 // Otherwise exactly one question is asked (by one process only, so the group
@@ -27,7 +27,7 @@ const LIVE = ['configuring', 'active', 'concluding'];
 /** A Postgres array literal: `sql.ts` sends a JS array as JSON text. */
 const pgArray = (values: readonly string[]): string => `{${values.join(',')}}`;
 
-/** The processes of this facilitator in this conversation that could accept
+/** The processes of this moderator in this chat that could accept
  *  the command. */
 async function candidates(w: Work, author: Participant, command: StateCommand): Promise<{ all: Facilitation[]; able: Facilitation[] }> {
   const all = await rows<Facilitation>(
@@ -38,7 +38,7 @@ async function candidates(w: Work, author: Participant, command: StateCommand): 
       ORDER BY created_at`,
     [w.f.facilitatorAgent, w.f.channelType, w.f.conversationId, `{${LIVE.join(',')}}`],
   );
-  // "stop" ends a running facilitation, or only the follow-up of a closed one.
+  // "stop" ends a running moderation, or only the follow-up of a closed one.
   if (command.kind === 'stop') return { all, able: all.filter((f) => f.phase === 'active' || f.phase === 'configuring' || f.phase === 'concluding' || (f.phase === 'closed' && f.followupState === 'active')) };
   const owning = await rows<{ facilitationId: string }>(
     w.tx,
@@ -64,7 +64,7 @@ export async function correlate(w: Work, record: ConversationMessageRecord, auth
     if (hit) return hit.facilitationId === w.f.id ? 'mine' : 'others';
   }
   // One question, from one process: the live one, else the newest.
-  // The live process reads every message of the conversation, also one it
+  // The live process reads every message of the chat, also one it
   // could not take itself; a follow-up hears only what is addressed to it.
   // Only a process whose handler runs for the command can ask: the running
   // one (it reads every message), else the one the message reached.

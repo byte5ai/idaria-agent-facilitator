@@ -1,6 +1,6 @@
 // D28 (live run): a vote that closes at the deadline could not be ended by the
 // group. "weiter" and "einverstanden" were dropped without an answer, and the
-// facilitator said it cannot close by hand. Closing early changes a rule, so
+// moderator said it cannot close by hand. Closing early changes a rule, so
 // it goes the way every rule change goes: a proposal the group consents to.
 
 import assert from 'node:assert/strict';

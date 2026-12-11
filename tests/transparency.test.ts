@@ -57,7 +57,7 @@ test('the handshake says everything: who, why, done when, format, method and rul
     'A change holds when nobody objects within 12 hours (never past the deadline)',
     'the result goes to this group first, then to Anna with the protocol',
     'Anna receives nothing you were not told about',
-    'Ask "status" at any time. "stop" ends the facilitation.',
+    'Ask "status" at any time. "stop" ends the moderation.',
   ]) {
     assert.ok(text.includes(part), `handshake lacks: ${part}`);
   }
@@ -81,11 +81,11 @@ test('the result goes to the group first, then to the initiator with the protoco
   const f = await h.facilitation(conv);
   const sent = (await rows<OutboxRow>(h.db.pool, `SELECT * FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND status = 'sent' ORDER BY sent_at, seq`, [f.id])).map((r) => r.purpose);
   assert.ok(sent.indexOf('result') < sent.indexOf('initiator_report'), 'group first');
-  const report = h.kernel.dms.slice(dmsBefore).filter((d) => d.text.includes('you started this facilitation'));
+  const report = h.kernel.dms.slice(dmsBefore).filter((d) => d.text.includes('you started this moderation'));
   assert.deepEqual(report.map((d) => [d.as, d.principal]), [['mira', 'user:anna']]);
-  assert.match(report[0]?.text ?? '', /^Hello Anna, you started this facilitation, so here is the report\. It contains nothing the group was not told\./);
+  assert.match(report[0]?.text ?? '', /^Hello Anna, you started this moderation, so here is the report\. It contains nothing the group was not told\./);
   assert.match(report[0]?.text ?? '', /Result for "Pick a venue":\n- Pick a venue: Harbour/);
-  assert.match(report[0]?.text ?? '', /Protocol: Pick a venue\nResult status: published\nDelivery: delivered\nFacilitator: Mira\nStarted by: Anna/);
+  assert.match(report[0]?.text ?? '', /Protocol: Pick a venue\nResult status: published\nDelivery: delivered\nModerator: Mira\nStarted by: Anna/);
   assert.match(report[0]?.text ?? '', /Contributions:\n- Pick a venue: Anna: A \(Harbour\)/);
 
   const left = h.kernel.conversation('tr-result-left', FOUR);
@@ -93,7 +93,7 @@ test('the result goes to the group first, then to the initiator with the protoco
   await say(left, 'anna', 'A');
   h.kernel.leave(left, 'anna');
   await h.settle();
-  assert.ok(posts(left).some((t) => t.includes('Anna started this facilitation and has left')), 'the group is told');
+  assert.ok(posts(left).some((t) => t.includes('Anna started this moderation and has left')), 'the group is told');
   const before = h.kernel.dms.length;
   for (const who of ['bert', 'cara', 'dave']) await say(left, who, 'B');
   assert.equal((await h.facilitation(left)).phase, 'closed');
@@ -106,7 +106,7 @@ test('an abort is reported to the group and to the initiator; a report that cann
   await startActive(h, conv, VOTE);
   const before = h.kernel.dms.length;
   await say(conv, 'bert', 'stop');
-  assert.match(h.kernel.dms.slice(before)[0]?.text ?? '', /Bert asked to stop\. The facilitation ends here without a result/);
+  assert.match(h.kernel.dms.slice(before)[0]?.text ?? '', /Bert asked to stop\. The moderation ends here without a result/);
 
   const blocked = h.kernel.conversation('tr-abort-blocked', FOUR);
   await startActive(h, blocked, VOTE);
@@ -118,7 +118,7 @@ test('an abort is reported to the group and to the initiator; a report that cann
   assert.match(last(blocked), /Outcome: ended without a result/);
 });
 
-// First live run, item 5: a facilitator's app is rarely installed personally,
+// First live run, item 5: a moderator's app is rarely installed personally,
 // so a report that cannot arrive privately is the normal case.
 test('a report that cannot arrive privately: the protocol stands in the group, once, and nobody is pointed at a private message', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('tr-report-group', FOUR);
@@ -135,7 +135,7 @@ test('a report that cannot arrive privately: the protocol stands in the group, o
   const result = after.findIndex((p) => /^Result for "Pick a venue"/.test(p));
   const tail = after.slice(result + 1);
   assert.equal(tail.length, 1, tail.join('\n---\n'));
-  assert.match(tail[0] ?? '', /^I could not send the report with the protocol to everybody privately, so here it is:\n\nProtocol: Pick a venue\nResult status: published\nDelivery: delivered\nFacilitator: Mira\nStarted by: Anna/);
+  assert.match(tail[0] ?? '', /^I could not send the report with the protocol to everybody privately, so here it is:\n\nProtocol: Pick a venue\nResult status: published\nDelivery: delivered\nModerator: Mira\nStarted by: Anna/);
   assert.doesNotMatch(tail[0] ?? '', /It is all here in the group/);
   // Whoever can be reached still gets it privately.
   assert.deepEqual(h.kernel.dms.slice(dmsBefore).map((d) => d.principal).sort(), ['user:cara', 'user:dave']);
@@ -186,7 +186,7 @@ test('definition of done changes without a restart: proposal, consent window, an
   assert.match(tail[0] ?? '', /^Accepted \(agreed: 1, no objection\): change the definition of done to \(version 3\): A venue is chosen and booked/);
   assert.equal(tail[1], 'The definition of done is now version 3: A venue is chosen and booked');
   assert.match(await tool(conv, 'facilitation_status'), /Definition of done \(version 3\): A venue is chosen and booked\nContributed: 1 of \d+\n/);
-  assert.equal((await h.facilitation(conv)).phase, 'active', 'the facilitation ran on; the vote Anna cast still counts');
+  assert.equal((await h.facilitation(conv)).phase, 'active', 'the moderation ran on; the vote Anna cast still counts');
 });
 
 test('a pending change proposal blocks the conclusion; once it is decided the evaluation runs', { skip: PG_SKIP }, async () => {

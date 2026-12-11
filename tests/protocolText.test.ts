@@ -94,7 +94,7 @@ test('the handshake says "no private messages" only when the facilitator really 
   }
 });
 
-// First live run, item 3: the German protocol in the facilitations view
+// First live run, item 3: the German protocol in the moderations view
 // carried "protocol sent privately to 0 participants".
 test('what the protocol says about capabilities is in the language of the group, and nothing is said about a dispatch to nobody', { skip: PG_SKIP }, async () => {
   const { buildProtocol } = await import('../src/engine/protocol.js');

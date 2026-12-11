@@ -1,4 +1,4 @@
-// Releasing a conversation and starting again in it (review finding 3).
+// Releasing a chat and starting again in it (review finding 3).
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -37,7 +37,7 @@ test('review 3: after a normal close the conversation is released at once, not o
 
 test('review 3: a new facilitation in a conversation that is still being read does not replay the earlier chat', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('re-again', [ANNA, BERT]);
-  // The first facilitation closes with action items in follow-up: the subscription stays.
+  // The first moderation closes with action items in follow-up: the subscription stays.
   await h.tool('facilitation_start', { goal: 'First', definitionOfDone: 'd', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'decide', title: 'Vote', method: 'single', options: ['Thai', 'Pizza'] }] }, { conversation: conv });
   await h.tool('facilitation_open', {}, { conversation: conv });
   await h.tool('facilitation_record_action_item', { description: 'Book it', owner: 'Anna', dueDate: new Date(h.clock.now().getTime() + 5 * DAY_MS).toISOString() }, { conversation: conv });
@@ -50,16 +50,16 @@ test('review 3: a new facilitation in a conversation that is still being read do
   assert.deepEqual([first.phase, first.followupState], ['closed', 'active']);
   assert.equal(subscribed(conv), true, 'kept for the follow-up');
 
-  // A second facilitation in the same conversation, same options.
+  // A second moderation in the same chat, same options.
   const turns = h.kernel.turns.length;
   const second = await startActive(h, conv, VOTE);
   assert.notEqual(second.id, first.id);
-  // The second facilitation has a subscription of its own: what the kernel
+  // The second moderation has a subscription of its own: what the kernel
   // stored for the first one is not among what it can read.
   assert.equal((await h.engine.core.deps.kernel.messages()?.listSince({ agentSlug: 'mira', channelType: 'teams', conversationId: conv, processId: second.id }))?.events.length, 0);
   await h.restart(); // catch-up after downtime replays from the cursor
   await h.tick();
-  assert.deepEqual(await store.listContributions(h.db.pool, second.id), [], 'no vote of the earlier facilitation is counted');
+  assert.deepEqual(await store.listContributions(h.db.pool, second.id), [], 'no vote of the earlier moderation is counted');
   assert.equal(h.kernel.turns.length, turns, 'and none of its messages is given to the model again');
   assert.equal((await h.facilitation(conv)).phase, 'active');
 
@@ -75,7 +75,7 @@ test('review 3: a new facilitation in a conversation that is still being read do
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'B');
   await say(conv, 'bert', 'A');
-  assert.equal(subscribed(conv), true, 'the follow-up of the first facilitation still reads the conversation');
+  assert.equal(subscribed(conv), true, 'the follow-up of the first moderation still reads the chat');
 });
 
 test('review 3: catch-up after downtime processes what arrived meanwhile, once', { skip: PG_SKIP }, async () => {

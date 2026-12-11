@@ -23,7 +23,7 @@
 // verified electorate as well: `finalConsentElectorate` says whether it is
 // verified now, when to ask again (hourly) or that it can no longer be (24 h
 // after the window ended: "participants could not be verified"). The closing
-// procedure (#2064) calls it; a consent step decided at the facilitation's
+// procedure (#2064) calls it; a consent step decided at the moderation's
 // deadline cannot wait past it and fails at once instead.
 
 import { HOUR_MS } from '../clock.js';
@@ -49,7 +49,7 @@ export type UnverifiedReason = RosterStatus | 'names_pending' | 'undeclared';
 
 export type ElectorateCheck = { verified: true } | { verified: false; reason: Exclude<UnverifiedReason, 'complete'> };
 
-/** The source a new facilitation fixes: the member list counts only if the
+/** The source a new moderation fixes: the member list counts only if the
  *  channel said it is complete and it lists at least one person. */
 export function electorateSourceAtStart(status: RosterStatus, humans: number): ElectorateSource {
   return status === 'complete' && humans > 0 ? 'platform_roster' : 'declared_list';
@@ -137,7 +137,7 @@ async function check_(w: Work, notice: boolean): Promise<ElectorateCheck> {
 }
 
 /**
- * The channel's member list, asked now. This runs inside the facilitation's
+ * The channel's member list, asked now. This runs inside the moderation's
  * unit of work: the answer and what is decided on it belong together. The
  * call is bounded, so a slow channel holds the transaction (and its pooled
  * connection) for at most this long; no answer in time is `unknown`.
@@ -150,12 +150,12 @@ async function freshRoster(w: Work): Promise<ConversationRoster | undefined> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => {
-      w.engine.log(`facilitation ${w.f.id}: fresh member list did not answer within ${String(FRESH_ROSTER_TIMEOUT_MS)} ms`);
+      w.engine.log(`moderation ${w.f.id}: fresh member list did not answer within ${String(FRESH_ROSTER_TIMEOUT_MS)} ms`);
       resolve(undefined);
     }, FRESH_ROSTER_TIMEOUT_MS);
   });
   const answer = call.catch((err: unknown) => {
-    w.engine.log(`facilitation ${w.f.id}: fresh member list failed: ${err instanceof Error ? err.message : String(err)}`);
+    w.engine.log(`moderation ${w.f.id}: fresh member list failed: ${err instanceof Error ? err.message : String(err)}`);
     return undefined;
   });
   try {
@@ -258,12 +258,12 @@ export async function finalConsentElectorate(w: Work, windowEndedAt: Date): Prom
  * 5.5). The name is waited for like the ones from the request; the person is
  * added when they write here themselves (their own authenticated message is
  * the confirmation). With the platform roster there is nothing to name: the
- * channel lists everybody who is in the conversation.
+ * channel lists everybody who is in the chat.
  */
 export async function nameMissingPerson(w: Work, by: Participant, name: string): Promise<'named' | 'already_listed' | 'already_named'> {
-  if (w.f.phase !== 'configuring' && w.f.phase !== 'active') throw new Refusal('not_live', `The facilitation is ${w.f.phase}; the list of participants no longer changes.`);
+  if (w.f.phase !== 'configuring' && w.f.phase !== 'active') throw new Refusal('not_live', `The moderation is ${w.f.phase}; the list of participants no longer changes.`);
   if (w.f.electorateSource !== 'declared_list') {
-    throw new Refusal('roster_complete', 'The channel lists everybody in this conversation; whoever is here takes part. Nobody needs to be named.');
+    throw new Refusal('roster_complete', 'The channel lists everybody in this chat; whoever is here takes part. Nobody needs to be named.');
   }
   const wanted = name.trim();
   if (wanted === '') throw new Refusal('bad_input', "'name' is required.");

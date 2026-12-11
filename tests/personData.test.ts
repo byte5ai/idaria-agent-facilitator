@@ -1,9 +1,9 @@
-// byte5ai/idaria ADR 0426: the user purge reaches the facilitation tables
+// byte5ai/idaria ADR 0426: the user purge reaches the moderation tables
 // through `permissions.sql.tables` in the manifest. The kernel stores the
 // declaration at activation and executes it itself, also after an uninstall,
 // so a wrong declaration is only noticed when a person is erased. This suite
 // reads the declaration with the kernel's own reader, checks it against the
-// tables the migrations create, and runs it against a real facilitation the
+// tables the migrations create, and runs it against a real moderation the
 // way the kernel's plugin layer does (pluginPersonDataSql.ts).
 
 import assert from 'node:assert/strict';
@@ -212,7 +212,7 @@ test('a purge of one participant runs through, keeps the group rows and leaves t
   assert.ok(votes.some((c) => c.participantPrincipal === PSEUDONYM));
 
   // The others go on, and the erased vote still counts. A person who is
-  // still a member of the conversation is a participant again under their
+  // still a member of the chat is a participant again under their
   // own key once the engine reads the member list: the purge erases data,
   // not a membership.
   await h.kernel.say(conv, 'cara', 'A');

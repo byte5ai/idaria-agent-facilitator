@@ -84,7 +84,7 @@ test('missing consent is repaired once; when the repair fails nothing starts', {
   const fixable = h.kernel.conversation('se-repair', [ANNA, BERT]);
   h.kernel.notReady.set(`mira|${fixable}`, [{ code: 'consent_missing', message: 'RSC consent is outdated' }]);
   h.kernel.repairable.add(`mira|${fixable}`);
-  assert.match(await tool(fixable, 'facilitation_start', { goal: 'g', definitionOfDone: 'd' }), /^Facilitation created/);
+  assert.match(await tool(fixable, 'facilitation_start', { goal: 'g', definitionOfDone: 'd' }), /^Moderation created/);
   const broken = h.kernel.conversation('se-repair-fails', [ANNA, BERT]);
   h.kernel.notReady.set(`mira|${broken}`, [{ code: 'package_outdated', message: 'the app package is older than the manifest' }]);
   assert.match(await tool(broken, 'facilitation_start', { goal: 'g', definitionOfDone: 'd' }), /^Refused \(not_ready\).*package_outdated: the app package is older than the manifest/);
@@ -262,7 +262,7 @@ test('adaptation mid-session: transcribed speech appears, the facilitator announ
   await h.kernel.transcript(conv, { segmentId: 'seg-3', text: 'B', source: 'participant', userId: 'cara' });
   await h.settle();
   assert.equal((await store.listContributions(h.db.pool, f.id)).filter((c) => c.source === 'speech').length, 1, 'stopped: nothing more is processed');
-  assert.equal((await h.facilitation(conv)).id, f.id, 'the same facilitation throughout');
+  assert.equal((await h.facilitation(conv)).id, f.id, 'the same moderation throughout');
 });
 
 test('explicit consent per participant: silence is not enough', { skip: PG_SKIP }, async () => {

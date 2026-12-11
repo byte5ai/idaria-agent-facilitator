@@ -4,7 +4,7 @@
 // a real Postgres. One test per criterion, named by its number.
 //
 // Not here: the first half of 10 (refusing a business plugin, a consultation
-// grant or a memory tool for a facilitator, and the 1:1 refusal) is enforced
+// grant or a memory tool for a moderator, and the 1:1 refusal) is enforced
 // by the kernel and tested there; 13 rests on the Teams channel's simulated
 // transport and its recorded manual checklist, with the field scenario in
 // Slack, Discord and Telegram in fieldScenarioChannels.test.ts. Where each
@@ -87,7 +87,7 @@ test('1. field scenario: four people, ranked vote 3/2/1, deadline in three days,
   assert.equal(posts(conv).length, quiet, 'no echo of the ballot');
   assert.match(await status(conv), /Contributed: 2 of 4\nStill open: 2 contributions/);
 
-  await h.restart(); // a middleware restart between the second and the third vote
+  await h.restart(); // a kernel restart between the second and the third vote
   assert.match(await status(conv), /Contributed: 2 of 4\nStill open: 2 contributions/);
 
   quiet = posts(conv).length;
@@ -100,10 +100,10 @@ test('1. field scenario: four people, ranked vote 3/2/1, deadline in three days,
   await say(conv, 'dave', '@Mira C > A');
   const closed = await h.facilitation(conv);
   assert.equal(closed.id, f.id);
-  assert.equal(closed.phase, 'closed', 'the fourth vote concludes the facilitation');
+  assert.equal(closed.phase, 'closed', 'the fourth vote concludes the moderation');
   assert.match(posts(conv).find((t) => t.startsWith('Result for')) ?? '', /- Pick a venue: Harbour \(Harbour 10, Old Town 6, Castle Hill 6\)/);
   const report = h.kernel.dms.slice(dms).find((d) => d.principal === 'user:anna');
-  assert.match(report?.text ?? '', /you started this facilitation.*Result for "Pick a venue"/s, 'and it is sent to the initiator');
+  assert.match(report?.text ?? '', /you started this moderation.*Result for "Pick a venue"/s, 'and it is sent to the initiator');
   assert.equal(h.kernel.turns.length, turns, 'no model recorded or counted anything');
   assert.ok(posts(conv).every((_t, i) => h.kernel.groupPosts(conv)[i]?.as === 'mira'));
 
@@ -144,7 +144,7 @@ test('2. deadline: one reminder at -24 h and one at -2 h (private to the missing
   await h.tick();
   assert.equal((await h.facilitation(conv)).phase, 'closed');
   assert.match(posts(conv).find((t) => t.startsWith('Result for')) ?? '', /The deadline has passed; 3 of 4 contributed, and this is the result of what was contributed\./);
-  assert.equal(count(conv, 'This facilitation ends without'), 0);
+  assert.equal(count(conv, 'This moderation ends without'), 0);
 });
 
 test('3. races and delivery: vote and reminder in the same second, crash between commit and send, lost confirmation, vote and deadline at once', { skip: PG_SKIP }, async () => {
@@ -204,7 +204,7 @@ test('3. races and delivery: vote and reminder in the same second, crash between
   await Promise.all([h.kernel.say(d, 'dave', 'B'), h.engine.tick()]);
   await h.settle();
   h.kernel.tickMs = 1000;
-  assert.equal(count(d, 'Result for') + count(d, 'This facilitation ends without'), 1);
+  assert.equal(count(d, 'Result for') + count(d, 'This moderation ends without'), 1);
   assert.equal((await store.listDecisions(h.db.pool, fd.id)).length, 1);
 });
 
@@ -327,7 +327,7 @@ test('7. definition of done changes without a restart: proposal, consent window,
   assert.equal(last(conv), 'The definition of done is now version 3: A venue is chosen by all four');
   const current = await store.currentDod(h.db.pool, f.id);
   assert.deepEqual([current?.version, current?.text, current?.proposedBy], [3, 'A venue is chosen by all four', 'user:bert']);
-  assert.equal((await h.facilitation(conv)).id, f.id, 'the same facilitation, no restart of the facilitation');
+  assert.equal((await h.facilitation(conv)).id, f.id, 'the same moderation, no restart of the moderation');
   assert.match(await status(conv), /Definition of done \(version 3\).*\nContributed: 1 of \d+/);
 });
 
@@ -348,7 +348,7 @@ test('8. membership: a joiner is welcomed and counted, a leaver keeps the contri
   await say(conv, 'cara', 'status');
   assert.doesNotMatch(last(conv), /Anna|Cara|Dave/, 'the group status names nobody');
   assert.match(last(conv), /Still open: 3 contributions/);
-  // Cara takes part in earlier facilitations of this suite too: the newest one is this one.
+  // Cara takes part in earlier moderations of this suite too: the newest one is this one.
   const which = (await h.kernel.privateMessage('mira', 'cara', 'status')) ?? '';
   const n = which.split('\n').filter((l) => /^\d+\. /.test(l)).length;
   const own = n === 0 ? which : ((await h.kernel.privateMessage('mira', 'cara', `status ${String(n)}`)) ?? '');
@@ -357,7 +357,7 @@ test('8. membership: a joiner is welcomed and counted, a leaver keeps the contri
   const dms = h.kernel.dms.length;
   h.kernel.leave(conv, 'anna');
   await h.settle();
-  assert.ok(posts(conv).some((t) => t.startsWith('Anna started this facilitation and has left the conversation. From now on Anna receives neither')));
+  assert.ok(posts(conv).some((t) => t.startsWith('Anna started this moderation and has left the chat. From now on Anna receives neither')));
   await say(conv, 'cara', 'B');
   await say(conv, 'dave', 'B');
   assert.equal((await h.facilitation(conv)).phase, 'closed');
@@ -377,7 +377,7 @@ test('9. several facilitators: two facilitators in two chats and one facilitator
   await tool(three, 'facilitation_open', {}, 'jonas');
   assert.match(posts(one)[0] ?? '', /^Hello, I am Mira/);
   assert.match(posts(three)[0] ?? '', /^Hello, I am Jonas/);
-  assert.match(await tool(three, 'facilitation_start', { goal: 'x', definitionOfDone: 'd' }, 'mira'), /^Refused \(conversation_taken\)/, 'one facilitation per conversation');
+  assert.match(await tool(three, 'facilitation_start', { goal: 'x', definitionOfDone: 'd' }, 'mira'), /^Refused \(conversation_taken\)/, 'one moderation per chat');
 
   // Interleaved contributions of the same people.
   await say(one, 'anna', 'A > B');
@@ -415,10 +415,10 @@ test('10. omissions (engine part): the same person in two facilitations is never
   await say(b, 'anna', 'when would the move be?');
   const turn = h.kernel.turns.at(-1);
   assert.equal(turn?.conversationId, b);
-  assert.equal(turn?.sessionKey, `facilitation:${(await h.facilitation(b)).id}`, 'a session of its own per facilitation');
-  for (const leak of ['Salary', 'bands', 'sales team', 'Bert']) assert.ok(!(turn?.engineContext ?? '').includes(leak), `the turn in the other facilitation mentions "${leak}"`);
+  assert.equal(turn?.sessionKey, `facilitation:${(await h.facilitation(b)).id}`, 'a session of its own per moderation');
+  for (const leak of ['Salary', 'bands', 'sales team', 'Bert']) assert.ok(!(turn?.engineContext ?? '').includes(leak), `the turn in the other moderation mentions "${leak}"`);
   assert.ok(!(await buildProtocol(h.db.pool, await h.facilitation(b))).includes('bands'));
-  assert.match(await tool(b, 'facilitation_record_contribution', { messageId: secret.messageId, kind: 'position', summary: 'x' }), /^Refused \(unknown_message\)/, 'a message of one facilitation cannot be used in another');
+  assert.match(await tool(b, 'facilitation_record_contribution', { messageId: secret.messageId, kind: 'position', summary: 'x' }), /^Refused \(unknown_message\)/, 'a message of one moderation cannot be used in another');
 
   const names = buildTools(h.engine).map((t) => t.spec.name);
   assert.ok(names.length > 0 && names.every((n) => n.startsWith('facilitation_')), 'only the engine\'s own tools');
@@ -456,21 +456,21 @@ test('12. no silent end: a failed step and a reached lifetime produce an abort r
   await h.db.pool.query(`INSERT INTO plg_idaria_agent_facilitator_jobs (facilitation_id, kind, dedupe_key, due_at, created_at) VALUES ($1, 'broken_step', $2, $3, $3)`, [ff.id, `${ff.id}:broken`, h.clock.now()]);
   for (let i = 0; i < 5; i += 1) await h.tick();
   assert.equal((await h.facilitation(failed)).phase, 'aborted');
-  assert.equal(last(failed), 'This facilitation ends without a result. Reason: an internal step failed repeatedly and could not be completed');
+  assert.equal(last(failed), 'This moderation ends without a result. Reason: an internal step failed repeatedly and could not be completed');
 
   const old = h.kernel.conversation('ac-12-ttl', [ANNA, BERT]);
   await startActive(h, old, VENUES);
   h.clock.advance(30 * DAY_MS + HOUR_MS);
   await h.tick();
   assert.equal((await h.facilitation(old)).phase, 'aborted');
-  assert.equal(last(old), 'This facilitation ends without a result. Reason: the maximum duration of 30 days was reached');
+  assert.equal(last(old), 'This moderation ends without a result. Reason: the maximum duration of 30 days was reached');
 
   const tight = await createHarness({ start: '2026-11-16T08:00:00Z', config: { maxActivePerFacilitator: 1 } });
   try {
     const first = tight.kernel.conversation('ac-12-quota-1', [ANNA, BERT]);
     const second = tight.kernel.conversation('ac-12-quota-2', [ANNA, BERT]);
-    assert.match(await tight.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { conversation: first }), /^Facilitation created/);
-    assert.match(await tight.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { conversation: second }), /^Refused \(quota_active\): System notice: this facilitator already runs 1 facilitations, which is its limit/);
+    assert.match(await tight.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { conversation: first }), /^Moderation created/);
+    assert.match(await tight.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { conversation: second }), /^Refused \(quota_active\): System notice: this moderator already runs 1 moderations, which is its limit/);
   } finally {
     await tight.close();
   }
@@ -566,7 +566,7 @@ test('16. silent voices and balance: a participant who has not contributed is in
   const said = posts(conv).slice(groupBefore);
   assert.deepEqual(said, ['Before we close "Discuss the rules": whoever has not had the chance yet is welcome to add something now. After that, write "next" to close this step.']);
   assert.ok(posts(conv).every((t) => !(t.includes('Dave') && /not contributed|not had the chance|still open/.test(t))), 'nobody is named in the group as not having contributed');
-  // The facilitator's turn knows the balance, so it can moderate it.
+  // The moderator's turn knows the balance, so it can moderate it.
   await say(conv, 'dave', 'what do you need from me?');
   assert.match(h.kernel.turns.at(-1)?.engineContext ?? '', /Contributions per person in the open step.*Anna 1, Bert 1, Cara 1, Dave 0/);
   assert.match(await tool(conv, 'facilitation_step', { action: 'close' }), /^Closed/);
@@ -635,7 +635,7 @@ test('18. online meeting with chat and cards only', { skip: PG_SKIP }, async () 
   assert.match(last(conv), /^Agenda for "Budget call" on .*\n1\. Topics\n2\. Which tool \(20 min\)\n3\. Next steps\n4\. Close/);
   assert.ok(h.clock.now() < start, 'the agenda went out before the meeting');
 
-  // The meeting starts: the facilitator says that it does not hear the call.
+  // The meeting starts: the moderator says that it does not hear the call.
   h.clock.set(start);
   await h.kernel.sessionEvent('mira', conv, 'meet-18', 'session_started');
   await h.settle();
@@ -664,7 +664,7 @@ test('18. online meeting with chat and cards only', { skip: PG_SKIP }, async () 
   await everybody(conv, 'agreed');
   await tool(conv, 'facilitation_step', { action: 'close' });
   await tool(conv, 'facilitation_step', { action: 'close' });
-  assert.match(last(conv), /^Proposal: close the facilitation with this summary:\nDecisions:\n- Which tool: Linear \(Linear 3, Jira 1\)\nNext steps:\n- #1 Request a quote from Linear \(Dave, due .*\): open\nOpen points:\n- Single sign-on for the new tool/);
+  assert.match(last(conv), /^Proposal: close the moderation with this summary:\nDecisions:\n- Which tool: Linear \(Linear 3, Jira 1\)\nNext steps:\n- #1 Request a quote from Linear \(Dave, due .*\): open\nOpen points:\n- Single sign-on for the new tool/);
   assert.equal((await h.facilitation(conv)).phase, 'active');
   const dms = h.kernel.dms.length;
   await everybody(conv, 'agreed');
@@ -711,7 +711,7 @@ test('19. adaptation: transcribed audio appears mid-session; announced, consent 
   await say(conv, 'bert', 'yes');
   assert.match(await status(conv), /Contributed: 2 of 3\nStill open: 1 contribution/);
   const now = await h.facilitation(conv);
-  assert.deepEqual([now.id, now.phase], [f.id, 'active'], 'the same facilitation, no restart');
+  assert.deepEqual([now.id, now.phase], [f.id, 'active'], 'the same moderation, no restart');
   assert.match(await status(conv), /Provisional tally: Thai 1, Pizza 1/, "Anna's earlier vote still counts");
   await tool(conv, 'facilitation_stop', { reason: 'test over' });
 });

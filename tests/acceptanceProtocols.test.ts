@@ -1,7 +1,7 @@
-// Session protocol vs facilitation protocol (spec B §5.8, §5.11; §9
-// criterion 63; #2068): a session that closes while its facilitation goes on
+// Session protocol vs moderation protocol (spec B §5.8, §5.11; §9
+// criterion 63; #2068): a session that closes while its moderation goes on
 // gives its participants the session protocol and its stakeholders nothing;
-// only the facilitation's close dispatches the facilitation protocol to them.
+// only the moderation's close dispatches the moderation protocol to them.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -62,12 +62,12 @@ test('63. a first session closes while the facilitation continues: participants 
   await h.settle();
   await h.tick();
 
-  assert.equal((await h.facilitation(home)).phase, 'active', 'the facilitation continues');
+  assert.equal((await h.facilitation(home)).phase, 'active', 'the moderation continues');
   assert.ok(posts(meeting).some((t) => SESSION_SUMMARY.test(t)), 'the session participants get the session protocol');
   assert.ok(posts(home).some((t) => SESSION_SUMMARY.test(t)), 'and so do the home participants');
   assert.deepEqual(followup.mails.slice(mails).filter((m) => m.recipients.includes('sam@example.com')), [], 'the stakeholder gets nothing of the session');
 
-  // The facilitation closes: only now does its protocol go to the stakeholder.
+  // The moderation closes: only now does its protocol go to the stakeholder.
   await tool(home, 'facilitation_step', { action: 'close' });
   await tool(home, 'facilitation_step', { action: 'close' });
   await agreed(home);
@@ -75,7 +75,7 @@ test('63. a first session closes while the facilitation continues: participants 
   await h.tick();
   assert.notEqual((await h.facilitation(home)).phase, 'active');
   const toSam = followup.mails.slice(mails).filter((m) => m.recipients.includes('sam@example.com'));
-  assert.equal(toSam.length, 1, 'exactly one dispatch to the stakeholder: the facilitation protocol');
+  assert.equal(toSam.length, 1, 'exactly one dispatch to the stakeholder: the moderation protocol');
   assert.match(toSam[0]?.body ?? '', new RegExp(`^Protocol: ${goal}\\nResult status: `));
   assert.doesNotMatch(toSam[0]?.body ?? '', /^Summary of the session/m, 'not the session protocol as a document of its own');
   assert.doesNotMatch(toSam[0]?.body ?? '', /A boat trip/, 'never contributions');

@@ -1,26 +1,26 @@
-// Linked session conversations (spec 5.3; #2076, #2089; criteria 22, 45,
+// Linked session chats (spec 5.3; #2076, #2089; criteria 22, 45,
 // 46, 48, 60).
 //
-// A live session may run in another conversation than the home one, for
+// A live session may run in another chat than the home one, for
 // example the chat of a scheduled Teams meeting. The link is requested
-// INSIDE that conversation: a home participant addresses the facilitator
-// there and names the facilitation. The kernel hands that message over as a
+// INSIDE that chat: a home participant addresses the moderator
+// there and names the moderation. The kernel hands that message over as a
 // typed link request (no read access before the link), and only such a
-// request lets the facilitation reserve the conversation. A request made
-// only from the home conversation takes nothing.
+// request lets the moderation reserve the chat. A request made
+// only from the home chat takes nothing.
 //
-// The session conversation then has its own reservation, its own
+// The session chat then has its own reservation, its own
 // subscription and its own cursor, and is read as the session's state
 // allows (the kernel enforces the same table):
 //
-//   scheduled   messages addressed to the facilitator (questions, preparation)
+//   scheduled   messages addressed to the moderator (questions, preparation)
 //   live        every human message: moderation
 //   confirming  every human message; only consent answers, status and stop
 //   closed      nothing; the reservation is released
 //
-// People in the session conversation who are not home participants are
-// session participants only. They see what is posted in that conversation
-// and the session summary, never the home conversation's history.
+// People in the session chat who are not home participants are
+// session participants only. They see what is posted in that chat
+// and the session summary, never the home chat's history.
 
 import type { ConversationMessageMode, ConversationMessageRecord, LinkRequest, LinkRequestReply, SessionConversationState } from '@idaria/plugin-api';
 
@@ -60,7 +60,7 @@ export const sessionTitleOf = (session: Pick<Session, 'title'>, f: Pick<Facilita
 /** The kernel's session state for a session's state in the engine. */
 export const kernelStateOf = (session: Pick<Session, 'status'>): SessionConversationState => session.status;
 
-/** How a session conversation is read in its state (5.3). */
+/** How a session chat is read in its state (5.3). */
 export function sessionReadMode(session: Pick<Session, 'status'>): ConversationMessageMode {
   if (session.status === 'scheduled') return 'addressed';
   if (session.status === 'live' || session.status === 'confirming') return 'all';
@@ -69,7 +69,7 @@ export function sessionReadMode(session: Pick<Session, 'status'>): ConversationM
 
 // ── link requests ───────────────────────────────────────────────────────────
 
-/** The facilitations a link request may name: running ones the author is an
+/** The moderations a link request may name: running ones the author is an
  *  active home participant of. */
 async function namedFacilitations(engine: EngineCore, request: LinkRequest): Promise<{ named: Facilitation[]; candidates: Facilitation[] }> {
   const db = engine.db();
@@ -87,7 +87,7 @@ async function namedFacilitations(engine: EngineCore, request: LinkRequest): Pro
 
 /**
  * A link request (kernel `onLinkRequest`). Decided at once: the kernel waits
- * for the answer before it lets the facilitator's ordinary turn run. The
+ * for the answer before it lets the moderator's ordinary turn run. The
  * link itself (reservation, readiness, subscription, confirmations) follows
  * inside, as the kernel's request is only valid for a short while anyway.
  */
@@ -96,7 +96,7 @@ export async function handleLinkRequest(engine: EngineCore, request: LinkRequest
     const { named, candidates } = await namedFacilitations(engine, request);
     const language = candidates[0]?.language ?? 'en';
     if (!sessionTexts('en').linkKeyword.test(request.text) && !sessionTexts('de').linkKeyword.test(request.text) && named.length === 0) return { handled: false };
-    // The facilitation it names; with a single running one, that one.
+    // The moderation it names; with a single running one, that one.
     const pool = named.length > 0 ? named : candidates.length === 1 ? candidates : [];
     if (pool.length !== 1) {
       if (candidates.length === 0) return { handled: false };
@@ -116,8 +116,8 @@ export async function handleLinkRequest(engine: EngineCore, request: LinkRequest
   }
 }
 
-/** The session the conversation is linked for: one the request names by
- *  title, else the next scheduled one without a conversation, else a new one. */
+/** The session the chat is linked for: one the request names by
+ *  title, else the next scheduled one without a chat, else a new one. */
 async function sessionFor(engine: EngineCore, f: Facilitation, text: string): Promise<{ session?: Session; title?: string }> {
   const open = (await store.listSessions(engine.db(), f.id)).filter((s) => s.kind === 'live' && s.status === 'scheduled' && s.conversationId === null);
   const lower = text.toLowerCase();
@@ -154,7 +154,7 @@ async function linkConversation(engine: EngineCore, f: Facilitation, request: Li
     sessionId: session.id,
   });
   if (reserved.outcome === 'refused') {
-    engine.log(`facilitation ${f.id}: linking ${request.conversationId} was refused (${reserved.code}: ${reserved.message})`);
+    engine.log(`moderation ${f.id}: linking ${request.conversationId} was refused (${reserved.code}: ${reserved.message})`);
     await engine.work(f.id, async (w) => {
       await w.event('session_link_refused', principalKey({ id: request.principalId }), { sessionId: session.id, conversationId: request.conversationId, code: reserved.code });
       const holder = /discussion/.test(reserved.message) ? 'discussion' : 'process';
@@ -187,7 +187,7 @@ async function linkConversation(engine: EngineCore, f: Facilitation, request: Li
     w.post({ purpose: 'session_link', key: `${session.id}:home`, to: 'group', deliveryClass: 'essential', versionBound: false, text: t.linkConfirmedHome(linkedByName, title) });
     return true;
   });
-  // Lost the race for this session: the conversation is given back (the sync
+  // Lost the race for this session: the chat is given back (the sync
   // does the same after a crash).
   if (!recorded) {
     await execution.releaseConversation({ processId: f.id, channelType: f.channelType, conversationId: request.conversationId, reason: 'link not recorded' });
@@ -199,16 +199,16 @@ async function linkConversation(engine: EngineCore, f: Facilitation, request: Li
   await checkSessionReadiness(engine, f.id, session.id);
 }
 
-/** The link request answer for a request made in the home conversation:
+/** The link request answer for a request made in the home chat:
  *  nothing is taken there (criterion 48). */
 export const linkFromHomeText = (f: Pick<Facilitation, 'language'>): string => sessionTexts(f.language).linkFromHome();
 
-// ── readiness of a session conversation (criterion 60) ─────────────────────
+// ── readiness of a session chat (criterion 60) ─────────────────────
 
 /**
- * Check whether the facilitator can read every message of a session's
- * conversation, as a checked action under the facilitation's scope. The
- * result is kept on the session; when it is missing the home conversation
+ * Check whether the moderator can read every message of a session's
+ * chat, as a checked action under the moderation's scope. The
+ * result is kept on the session; when it is missing the home chat
  * is told (once per change), and the session does not go live.
  */
 export async function checkSessionReadiness(engine: EngineCore, facilitationId: string, sessionId: string): Promise<'ready' | 'not_ready' | 'unknown'> {
@@ -232,7 +232,7 @@ export async function checkSessionReadiness(engine: EngineCore, facilitationId: 
   return ready ? 'ready' : 'not_ready';
 }
 
-/** Keep the readiness on the session and tell the home conversation what
+/** Keep the readiness on the session and tell the home chat what
  *  changed: missing, or ready again. */
 export async function recordReadiness(engine: EngineCore, facilitationId: string, sessionId: string, ready: boolean, missing: string): Promise<void> {
   await engine.work(facilitationId, async (w) => {
@@ -254,13 +254,13 @@ export async function recordReadiness(engine: EngineCore, facilitationId: string
 
 /**
  * Before a linked session goes live (outside any unit of work): the kernel
- * moves its conversation to `live`, which it refuses when the channel cannot
+ * moves its chat to `live`, which it refuses when the channel cannot
  * deliver every message there. `false`: the session stays scheduled.
  */
 export async function goLiveAtKernel(engine: EngineCore, f: Facilitation, session: Session): Promise<{ ok: true } | { ok: false; missing: string }> {
   if (!session.conversationId) return { ok: true };
   const execution = engine.deps.kernel.execution();
-  if (!execution?.setSessionState) return { ok: false, missing: 'this kernel cannot run a session in a linked conversation' };
+  if (!execution?.setSessionState) return { ok: false, missing: 'this kernel cannot run a session in a linked chat' };
   const moved = await execution.setSessionState({ processId: f.id, channelType: f.channelType, conversationId: session.conversationId, state: 'live', reason: 'session starts' });
   if (moved.outcome === 'refused') return { ok: false, missing: moved.code === 'not_ready' ? moved.message : `${moved.code}: ${moved.message}` };
   const messages = engine.deps.kernel.messages();
@@ -268,7 +268,7 @@ export async function goLiveAtKernel(engine: EngineCore, f: Facilitation, sessio
   return { ok: true };
 }
 
-/** A linked session could not go live: on record, the home conversation is
+/** A linked session could not go live: on record, the home chat is
  *  told, and the start is tried again shortly. */
 export async function notLive(w: Work, session: Session, missing: string): Promise<void> {
   // Its time is over: it does not take place, and nothing is tried again.
@@ -288,7 +288,7 @@ export async function notLive(w: Work, session: Session, missing: string): Promi
 
 /**
  * The session states of the engine are the truth; the kernel's state of each
- * session conversation and the subscription there follow them. Called after
+ * session chat and the subscription there follow them. Called after
  * every unit of work and on every scheduler pass. Idempotent.
  */
 export async function syncSessionConversations(engine: EngineCore, facilitationId: string): Promise<void> {
@@ -304,7 +304,7 @@ export async function syncSessionConversations(engine: EngineCore, facilitationI
   for (const r of reservations) {
     if (r.role !== 'session' || r.releasedAt !== undefined || sessions.some((s) => s.conversationId === r.conversationId)) continue;
     await execution.releaseConversation({ processId: f.id, channelType: f.channelType, conversationId: r.conversationId, reason: 'link not on record' });
-    engine.log(`facilitation ${f.id}: released ${r.conversationId}, its link is not on record`);
+    engine.log(`moderation ${f.id}: released ${r.conversationId}, its link is not on record`);
   }
   for (const session of sessions) {
     const conversationId = session.conversationId as string;
@@ -322,18 +322,18 @@ export async function syncSessionConversations(engine: EngineCore, facilitationI
     // `live` is only entered through `goLiveAtKernel` (readiness first).
     if (wanted !== kernelState && wanted !== 'live' && wanted !== 'scheduled' && kernelState !== 'closed' && kernelState !== 'cancelled' && execution.setSessionState) {
       const moved = await execution.setSessionState({ processId: f.id, channelType: f.channelType, conversationId, state: wanted, reason: `session ${wanted}` });
-      if (moved.outcome === 'refused') engine.log(`facilitation ${f.id}: session conversation ${conversationId} stays '${kernelState}' at the kernel (${moved.code}: ${moved.message})`);
+      if (moved.outcome === 'refused') engine.log(`moderation ${f.id}: session chat ${conversationId} stays '${kernelState}' at the kernel (${moved.code}: ${moved.message})`);
     }
     const mode = sessionReadMode(session);
     if (mode === 'none') continue;
     const scope = { agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId, processId: f.id };
     if ((await messages.modeOf(scope)) === mode) continue;
     const subscribed = await messages.subscribe(scope, { mode });
-    if (subscribed.outcome === 'refused') engine.log(`facilitation ${f.id}: session conversation ${conversationId} is not read as '${mode}' (${subscribed.code}: ${subscribed.message})`);
+    if (subscribed.outcome === 'refused') engine.log(`moderation ${f.id}: session chat ${conversationId} is not read as '${mode}' (${subscribed.code}: ${subscribed.message})`);
   }
 }
 
-/** Read what the kernel stored in the session conversations after their cursors. */
+/** Read what the kernel stored in the session chats after their cursors. */
 export async function replaySessionConversations(engine: EngineCore, f: Facilitation, receive: (record: ConversationMessageRecord) => Promise<void>): Promise<void> {
   const messages = engine.deps.kernel.messages();
   if (!messages) return;
@@ -350,7 +350,7 @@ export async function replaySessionConversations(engine: EngineCore, f: Facilita
   }
 }
 
-// ── inbound messages from a session conversation ───────────────────────────
+// ── inbound messages from a session chat ───────────────────────────
 
 type ConfirmingAnswer = (w: Work, session: Session, record: ConversationMessageRecord) => Promise<InboundResult | undefined>;
 let confirmingAnswer: ConfirmingAnswer | undefined;
@@ -360,15 +360,15 @@ export function onConfirmingAnswer(handler: ConfirmingAnswer): void {
   confirmingAnswer = handler;
 }
 
-/** A record of a session conversation moves that session's cursor; one of
- *  the home conversation the facilitation's. */
+/** A record of a session chat moves that session's cursor; one of
+ *  the home chat the moderation's. */
 export async function advanceSessionCursor(w: Work, record: ConversationMessageRecord): Promise<boolean> {
   if (record.conversationId === w.f.conversationId) return false;
   await w.tx.query(`UPDATE ${SESSIONS} SET inbound_cursor = $3 WHERE facilitation_id = $1 AND conversation_id = $2`, [w.f.id, record.conversationId, record.eventId]);
   return true;
 }
 
-/** Whoever writes in the session conversation is one of its members: a
+/** Whoever writes in the session chat is one of its members: a
  *  session-only participant, or a home participant who is there too (5.3,
  *  5.5). Nobody is removed by others. */
 async function noteGuest(w: Work, session: Session, record: ConversationMessageRecord): Promise<void> {
@@ -386,14 +386,14 @@ async function noteGuest(w: Work, session: Session, record: ConversationMessageR
 }
 
 /**
- * What a message of a session conversation may do in the session's state
+ * What a message of a session chat may do in the session's state
  * (5.3). `undefined`: it is read by the ordinary handlers, answering in that
- * conversation; otherwise its outcome.
+ * chat; otherwise its outcome.
  */
 export async function gateSessionRecord(w: Work, record: ConversationMessageRecord): Promise<InboundResult | undefined> {
   if (record.conversationId === w.f.conversationId) return undefined;
   const session = await sessionOfConversation(w.tx, w.f.id, record.conversationId);
-  // Criterion 22: nothing from another conversation counts.
+  // Criterion 22: nothing from another chat counts.
   if (!session) return { outcome: 'foreign_conversation' };
   w.answerIn(record.conversationId);
   if (session.status === 'closed' || session.status === 'cancelled') return { outcome: 'session_closed' };
@@ -424,7 +424,7 @@ export async function guestSessionsOf(q: Queryable, facilitationId: string, prin
   );
 }
 
-/** Every facilitation with a session conversation the kernel may still hold
+/** Every moderation with a session chat the kernel may still hold
  *  for it, on a scheduler pass. One that fails does not stop the others. */
 export async function syncAllSessionConversations(engine: EngineCore): Promise<void> {
   const due = await engine.db().query<{ facilitation_id: string }>(
@@ -437,13 +437,13 @@ export async function syncAllSessionConversations(engine: EngineCore): Promise<v
     try {
       await syncSessionConversations(engine, row.facilitation_id);
     } catch (err) {
-      engine.log(`facilitation ${row.facilitation_id}: its session conversations could not be brought up to date: ${err instanceof Error ? err.message : String(err)}`);
+      engine.log(`moderation ${row.facilitation_id}: its session chats could not be brought up to date: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 }
 
 /**
- * A meeting started or ended in a linked session conversation: that session
+ * A meeting started or ended in a linked session chat: that session
  * starts (through the kernel's `live`, readiness first) or ends with its
  * binding close. Joins and leaves are put on record.
  */
@@ -478,7 +478,7 @@ export async function linkedMeetingEvent(engine: EngineCore, agentSlug: string, 
 }
 
 /** A linked session that never went live within its time slot: cancelled,
- *  and the home conversation is told why. */
+ *  and the home chat is told why. */
 export async function missedSession(w: Work, session: Session, missing: string | undefined): Promise<void> {
   if (session.status !== 'scheduled') return;
   await update(w.tx, SESSIONS, { id: session.id }, { status: 'cancelled', endedAt: w.now });
@@ -488,9 +488,9 @@ export async function missedSession(w: Work, session: Session, missing: string |
   w.post({ purpose: 'session_readiness', key: `${session.id}:missed`, to: 'group', deliveryClass: 'essential', versionBound: false, text: sessionTexts(w.f.language).sessionMissed(sessionTitleOf(session, w.f), missing) });
 }
 
-/** The status of the session that runs in this conversation: its title,
+/** The status of the session that runs in this chat: its title,
  *  state, time slot and the open agenda step; no names, tallies or anything
- *  of the home conversation (5.3, criterion 46). */
+ *  of the home chat (5.3, criterion 46). */
 export async function sessionStatusText(w: Pick<Work, 'tx' | 'f'>, conversationId: string): Promise<string> {
   const t = sessionTexts(w.f.language);
   const session = await sessionOfConversation(w.tx, w.f.id, conversationId);
@@ -502,8 +502,8 @@ export async function sessionStatusText(w: Pick<Work, 'tx' | 'f'>, conversationI
   return t.guestStatus(lines, 1);
 }
 
-/** What the facilitator's model is told for a turn in a session
- *  conversation: the session and its agenda, never the home conversation's
+/** What the moderator's model is told for a turn in a session
+ *  chat: the session and its agenda, never the home chat's
  *  people, contributions or tallies (5.3, 5.8). */
 export async function sessionTurnContext(q: Queryable, f: Facilitation, conversationId: string): Promise<string> {
   const session = await sessionOfConversation(q, f.id, conversationId);
@@ -514,6 +514,6 @@ export async function sessionTurnContext(q: Queryable, f: Facilitation, conversa
     `Session: ${session ? sessionTitleOf(session, f) : 'linked session'} (${session?.status ?? 'unknown'}).`,
     `Agenda: ${steps.map((s) => `${String(s.position)}. ${s.title}${s.status === 'closed' ? ' (closed)' : ''}`).join('; ') || 'none'}.`,
     open ? `Open step: ${open.title}.` : 'No step is open.',
-    'People here may be session participants only. You know nothing of the home conversation in this turn: do not name participants, contributions, tallies, who is missing or the protocol. Answer about the session and what was said here.',
+    'People here may be session participants only. You know nothing of the home chat in this turn: do not name participants, contributions, tallies, who is missing or the protocol. Answer about the session and what was said here.',
   ].join('\n');
 }

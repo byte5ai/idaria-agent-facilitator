@@ -52,10 +52,10 @@ for (const channel of CHANNELS) {
       const f = await h.facilitation(home);
       assert.equal(f.channelType, channel);
 
-      // The link is confirmed in the session conversation, before the session starts.
+      // The link is confirmed in the session chat, before the session starts.
       await link(h, meeting, goal);
       assert.equal((await liveSessionOf(h, f.id))?.status, 'scheduled');
-      assert.match(textsIn(h, meeting).at(-1) ?? '', new RegExp(`^This chat is now linked to "${goal}" as the conversation of the session "Lunch call"`));
+      assert.match(textsIn(h, meeting).at(-1) ?? '', new RegExp(`^This chat is now linked to "${goal}" as the chat of the session "Lunch call"`));
 
       // The slot: Anna votes in the meeting chat, without a mention.
       h.clock.advance(61 * MINUTE_MS);
@@ -108,7 +108,7 @@ for (const channel of CHANNELS) {
       await h.tool('facilitation_open', {}, { conversation: home });
       await h.tool('facilitation_session', { action: 'schedule', title: 'Planning call', start: at(h, 120), end: at(h, 180), modality: 'online' }, { conversation: home });
       const f = await h.facilitation(home);
-      assert.equal((await h.facilitation(home)).phase, 'active', 'the home conversation is ready');
+      assert.equal((await h.facilitation(home)).phase, 'active', 'the home chat is ready');
       h.kernel.notReady.set(`mira|${meeting}`, [{ code: 'not_ready', message: `the ${channel} bot cannot read every message in this chat` }]);
       await link(h, meeting, goal);
       assert.equal(h.kernel.modeOf(f.id, meeting), 'addressed', 'mentions reach it');
@@ -158,7 +158,7 @@ test('22. preparation in A, live session in B linked from A, follow-up in A: a c
     sent.push((await say(h, meeting, 'bert', text)).messageId);
   };
 
-  // Before the session only what is addressed reaches the facilitator; even that is no contribution.
+  // Before the session only what is addressed reaches the moderator; even that is no contribution.
   await inMeeting('@Mira Mobile app');
   assert.deepEqual(await fromMeeting(), [], 'before the session: nothing from B counts');
   h.clock.advance(61 * MINUTE_MS);
@@ -177,11 +177,11 @@ test('22. preparation in A, live session in B linked from A, follow-up in A: a c
 });
 
 test('46. a person with both memberships asks privately: each scope\'s part, the home status of one facilitation and only the session status of the other', { skip: PG_SKIP }, async () => {
-  // Facilitation one: Fay is a home participant.
+  // Moderation one: Fay is a home participant.
   const fay: FakeUser = { id: 'fay-sp46', displayName: 'Fay' };
   const homeOne = h.kernel.conversation('sp46-one', [ANNA, BERT, fay]);
   await startActive(h, homeOne, { goal: 'Offsite sp46', method: 'single', options: ['Lake', 'City'] });
-  // Facilitation two: Fay is only in its meeting chat, a guest.
+  // Moderation two: Fay is only in its meeting chat, a guest.
   const homeTwo = h.kernel.conversation('sp46-two', [ANNA, DAVE]);
   const meeting = h.kernel.conversation('sp46-meeting', [ANNA, DAVE, fay]);
   await h.tool('facilitation_start', { goal: 'Budget sp46', definitionOfDone: 'Budget agreed', agenda: [{ kind: 'collect', title: 'Items' }, { kind: 'close', title: 'Close' }] }, { conversation: homeTwo });
@@ -194,9 +194,9 @@ test('46. a person with both memberships asks privately: each scope\'s part, the
   await say(h, meeting, fay.id, 'Could we look at travel too?');
 
   const answer = (await h.kernel.privateMessage('mira', fay.id, 'status')) ?? '';
-  assert.match(answer, /Offsite sp46/, 'the home part of the facilitation she takes part in');
+  assert.match(answer, /Offsite sp46/, 'the home part of the moderation she takes part in');
   assert.match(answer, /Budget call: running/, 'and the session part of the other');
-  assert.doesNotMatch(answer, /Budget sp46|Dave|Something only the budget group knows/, 'nothing of the other home conversation');
+  assert.doesNotMatch(answer, /Budget sp46|Dave|Something only the budget group knows/, 'nothing of the other home chat');
 });
 
 test('54. a session with an unknown roster is linked during `active` while home uses the platform roster: its declared list decides its step and its confirmation; home participants stay unchanged', { skip: PG_SKIP }, async () => {

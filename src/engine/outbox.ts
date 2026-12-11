@@ -1,6 +1,6 @@
 // Delivery of the outbox (spec 5.6, delivery classes).
 //
-// Called with the facilitation's lock held, on the locked connection. A row is
+// Called with the moderation's lock held, on the locked connection. A row is
 // marked `sending` and committed BEFORE the channel call, so a crash leaves
 // evidence of the attempt; the lock stays held until the call returned.
 //
@@ -32,7 +32,7 @@ type StoredPayload = OutboxPayload & {
   fallback?: GroupFallback;
 };
 
-/** How long one channel call may take. The facilitation's lock is held for
+/** How long one channel call may take. The moderation's lock is held for
  *  that long at most; a call that does not answer in time has an unknown
  *  outcome and is treated like one. */
 export const sendLimits = { timeoutMs: 15_000 };
@@ -69,9 +69,9 @@ const unreachable = (outcome: { code: string; message: string; executionCode?: s
 const CARD_REFUSED = 'channel_error';
 
 /**
- * One row to the channel, as an action drawn from the facilitation's scope
+ * One row to the channel, as an action drawn from the moderation's scope
  * (kernel #2091): the kernel takes the authorization first and sends only
- * then, as the facilitator's own identity.
+ * then, as the moderator's own identity.
  */
 async function send(engine: EngineCore, q: Queryable, f: Facilitation, row: OutboxRow): Promise<SendResult> {
   const payload = row.payload as StoredPayload;
@@ -84,7 +84,7 @@ async function send(engine: EngineCore, q: Queryable, f: Facilitation, row: Outb
     purpose: purposeFor(row.purpose, row.deliveryClass === 'essential', found.value.scope.kind),
     emission: payload.emission === 'prose' ? 'prose' : 'template',
   };
-  // A linked session conversation, or the home conversation (5.3).
+  // A linked session chat, or the home chat (5.3).
   const to = { agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId: payload.conversationId ?? f.conversationId };
 
   if (payload.reaction) {
@@ -116,7 +116,7 @@ async function send(engine: EngineCore, q: Queryable, f: Facilitation, row: Outb
       // The channel does not render this card: the question goes out as
       // text, and the chat ballot is the way to answer.
       await store.patchCard(q, payload.card.cardId, { state: 'closed', closedAt: engine.now() });
-      engine.log(`facilitation ${f.id}: the channel refused the card (${withCard.message}); the question is posted as text`);
+      engine.log(`moderation ${f.id}: the channel refused the card (${withCard.message}); the question is posted as text`);
       const asText = await service.sendToConversation({ ...to, message: { text: payload.cardFallbackText ?? payload.text }, authorization });
       // On record as what happened: the channel refused the card, and
       // whether the question reached the group as text instead.
@@ -181,7 +181,7 @@ const RETRY_MAX_MS = 60 * 60_000;
 /** A private message that can never arrive: retrying changes nothing. */
 const PERMANENT_DIRECT_FAILURES = new Set(['app_not_installed', 'blocked', 'no_identity', 'not_found']);
 
-/** How soon a message an operator's stop holds back is tried again. */
+/** How soon a message an administrator's stop holds back is tried again. */
 export const STOPPED_RECHECK_MS = 60_000;
 /** The code of a card update whose card never reached the channel. */
 const CARD_NOT_POSTED = 'card_not_posted';
@@ -190,7 +190,7 @@ export const retryDelayMs = (attempts: number): number => Math.min(RETRY_BASE_MS
 
 /**
  * Settle what an earlier attempt left behind. Sends only happen under the
- * facilitation's lock, and we hold it: a row still marked `sending` belongs to
+ * moderation's lock, and we hold it: a row still marked `sending` belongs to
  * an attempt that died (crash, lost connection) with its outcome unknown.
  *
  *   droppable: never retried. An unknown outcome may have been a delivery.
@@ -218,7 +218,7 @@ async function recover(engine: EngineCore, client: Db, facilitationId: string): 
   );
 }
 
-/** Deliver every pending row of one facilitation, oldest first. */
+/** Deliver every pending row of one moderation, oldest first. */
 export async function dispatchOutbox(engine: EngineCore, client: Db, facilitationId: string): Promise<void> {
   await recover(engine, client, facilitationId);
   const pending = await rows<OutboxRow>(
@@ -257,9 +257,9 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   const outside = await outsideClosing(engine, client, row);
   if (outside !== undefined) {
     await drop(client, row, outside);
-    // Nothing ends silently: on record, and in the log for the operator.
+    // Nothing ends silently: on record, and in the log for the administrator.
     await store.appendEvent(client, { facilitationId: f.id, kind: 'closing_send_dropped', actor: 'engine', occurredAt: engine.now(), payload: { closingId: row.closingId, purpose: row.purpose, to: row.targetKind === 'group' ? 'group' : row.targetPrincipal, reason: outside } });
-    engine.log(`facilitation ${f.id}: ${row.purpose} not sent: ${outside}`);
+    engine.log(`moderation ${f.id}: ${row.purpose} not sent: ${outside}`);
     return;
   }
   // Re-check under the lock: the state the message was computed from must
@@ -274,7 +274,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   }
 
   // A private message is tried once per person: who could not be reached is
-  // not tried again in this facilitation.
+  // not tried again in this moderation.
   if (row.targetKind === 'direct' && row.deliveryClass === 'droppable' && (f.settings.unreachable ?? []).includes(row.targetPrincipal ?? '')) {
     await drop(client, row, 'this person could not be reached privately before');
     await fallbackToGroup(engine, client, f, row);
@@ -285,7 +285,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   // told once.
   const maxMessages = limitsOf(engine.config, f.facilitatorAgent).messages;
   if (row.deliveryClass === 'droppable' && messageQuotaReached(f, maxMessages)) {
-    await drop(client, row, 'message quota of the facilitation reached');
+    await drop(client, row, 'message quota of the moderation reached');
     if (!f.quotaNoticeSent) {
       await client.query('UPDATE plg_idaria_agent_facilitator_facilitations SET quota_notice_sent = true WHERE id = $1', [f.id]);
       await store.appendEvent(client, { facilitationId: f.id, kind: 'quota_reached', actor: 'engine', occurredAt: engine.now(), payload: { quota: 'messages', max: maxMessages } });
@@ -310,7 +310,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
 
   if (result.ok) {
     await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'sent', sentAt: engine.now(), channelMessageId: result.messageId ?? null });
-    // An update of a card, or a reaction, is no new message in the conversation.
+    // An update of a card, or a reaction, is no new message in the chat.
     if (!(row.payload as StoredPayload).cardUpdate && !(row.payload as StoredPayload).reaction) await client.query('UPDATE plg_idaria_agent_facilitator_facilitations SET messages_sent = messages_sent + 1 WHERE id = $1', [f.id]);
     await stampLink(client, f.id, row.payload as StoredPayload, result.messageId, result.cardMessageId);
     await store.appendEvent(client, {
@@ -326,7 +326,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   const error = `${result.code}: ${result.message}`;
   const attempts = row.attempts + 1;
   // The execution authorization refused: on record, for the group's protocol
-  // and for the operator. Never taken for "this person cannot be reached".
+  // and for the administrator. Never taken for "this person cannot be reached".
   const refusedBy = executionCodeOf(result.code);
   if (refusedBy !== undefined) {
     await recordRefusal(engine, f.id, { code: refusedBy, message: result.message, what: row.targetKind === 'group' ? `posting '${row.purpose}'` : `a private message ('${row.purpose}')` }, client);
@@ -336,23 +336,23 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
       if (row.targetKind === 'direct' && refusedBy === 'target_not_allowed') await fallbackToGroup(engine, client, f, row);
       return;
     }
-    // An operator's stop is not a failed attempt: the message is held and
+    // An administrator's stop is not a failed attempt: the message is held and
     // goes out soon after the stop is lifted, however long it lasted.
     if (refusedBy === 'kill_switch') {
       await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'pending', attempts: row.attempts, lastError: error, nextAttemptAt: new Date(engine.now().getTime() + STOPPED_RECHECK_MS) });
-      if (row.lastError !== error) engine.log(`facilitation ${f.id}: essential ${row.purpose} is held back by an operator's stop (${error}); it goes out when the stop is lifted`);
+      if (row.lastError !== error) engine.log(`moderation ${f.id}: essential ${row.purpose} is held back by an administrator's stop (${error}); it goes out when the stop is lifted`);
       return;
     }
     // A refusal that does not pass on its own is not tried twenty times.
     if (isFinalRefusal(refusedBy) || (attempts >= MAX_ESSENTIAL_ATTEMPTS && row.closingId === null)) {
       await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'failed', lastError: error });
       await store.appendEvent(client, { facilitationId: f.id, kind: 'delivery_failed', actor: 'engine', occurredAt: engine.now(), payload: { purpose: row.purpose, to: row.targetKind === 'group' ? 'group' : row.targetPrincipal, error, attempts } });
-      engine.log(`facilitation ${f.id}: essential ${row.purpose} is given up, it is not authorized (${error})`);
+      engine.log(`moderation ${f.id}: essential ${row.purpose} is given up, it is not authorized (${error})`);
       if (row.targetKind === 'direct') await fallbackToGroup(engine, client, f, row);
       return;
     }
     await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'pending', lastError: error, nextAttemptAt: new Date(engine.now().getTime() + retryDelayMs(attempts)) });
-    engine.log(`facilitation ${f.id}: essential ${row.purpose} is not authorized right now (${error}); will retry`);
+    engine.log(`moderation ${f.id}: essential ${row.purpose} is not authorized right now (${error}); will retry`);
     return;
   }
   if (result.code === CARD_NOT_POSTED) {
@@ -362,7 +362,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
   }
   if (row.deliveryClass === 'droppable') {
     await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'dropped', lastError: error, dropReason: 'send failed; droppable messages are not retried' });
-    engine.log(`facilitation ${f.id}: ${row.purpose} not delivered (${error}); not retried`);
+    engine.log(`moderation ${f.id}: ${row.purpose} not delivered (${error}); not retried`);
     if (row.targetKind === 'direct') {
       await noteUnreachable(engine, client, f, row, result.code);
       await fallbackToGroup(engine, client, f, row);
@@ -381,7 +381,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
       occurredAt: engine.now(),
       payload: { purpose: row.purpose, to: row.targetKind === 'group' ? 'group' : row.targetPrincipal, error, attempts },
     });
-    engine.log(`facilitation ${f.id}: essential ${row.purpose} could not be delivered (${error}); giving up after ${String(attempts)} attempt(s)`);
+    engine.log(`moderation ${f.id}: essential ${row.purpose} could not be delivered (${error}); giving up after ${String(attempts)} attempt(s)`);
     if (row.targetKind === 'direct') {
       await noteUnreachable(engine, client, f, row, result.code);
       // What the person is owed is said in the group instead.
@@ -390,7 +390,7 @@ async function deliver(engine: EngineCore, client: Db, f: Facilitation, row: Out
     return;
   }
   await update(client, 'plg_idaria_agent_facilitator_outbox', { id: row.id }, { status: 'pending', lastError: error, nextAttemptAt: new Date(engine.now().getTime() + retryDelayMs(attempts)) });
-  engine.log(`facilitation ${f.id}: essential ${row.purpose} not delivered (${error}); will retry`);
+  engine.log(`moderation ${f.id}: essential ${row.purpose} not delivered (${error}); will retry`);
 }
 
 /** A private message that names its group form: said there instead. */

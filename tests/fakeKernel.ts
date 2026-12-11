@@ -102,7 +102,7 @@ export interface Post {
   /** The id answers and updates of the card refer to. */
   cardMessageId?: string;
   messageId: string;
-  /** The facilitation the post was authorized for. */
+  /** The moderation the post was authorized for. */
   processId?: string;
 }
 
@@ -110,7 +110,7 @@ export interface DirectMessage {
   as: string | undefined;
   principal: string;
   text: string;
-  /** The facilitation the message was authorized for. */
+  /** The moderation the message was authorized for. */
   processId?: string;
   /** The platform id the channel reported for it. */
   messageId?: string;
@@ -185,7 +185,7 @@ export interface FakeProcessSubscription extends ProcessMessageScope {
 export type TurnAnswer = { outcome: 'refused'; code: string; message: string } | { outcome: 'failed'; message: string } | { outcome: 'completed'; text: string };
 
 export interface SayOptions {
-  /** The channel states that the message addresses the facilitator, however
+  /** The channel states that the message addresses the moderator, however
    *  the mention stands in the text (Teams: the display name, without "@"). */
   addressed?: boolean;
   replyTo?: string;
@@ -194,7 +194,7 @@ export interface SayOptions {
   at?: string;
 }
 
-/** A stand-in for the M365 connector's `facilitation.followup`: it refuses
+/** A stand-in for the M365 integration's `facilitation.followup`: it refuses
  *  anybody outside the grant, answers on a quarter-hour grid in UTC, and
  *  never returns anything but busy intervals. */
 export class FakeFollowup implements FacilitationFollowupService {
@@ -219,7 +219,7 @@ export class FakeFollowup implements FacilitationFollowupService {
     return value;
   }
 
-  /** The kernel's `grantVerification`, as the connector asks it (M1). */
+  /** The kernel's `grantVerification`, as the integration asks it (M1). */
   verify: ((request: { grantId: string; operation: GrantOperation; recipients: readonly string[] }) => { allowed: true } | { allowed: false; code: string; message: string }) | undefined;
   private operation: GrantOperation = 'send_mail';
 
@@ -286,7 +286,7 @@ export class FakeKernel {
   /** Per agent: the channel types it has an identity of its own on. Absent:
    *  the simulated channel, unless the agent is in {@link noIdentity}. */
   readonly ownIdentities = new Map<string, string[]>();
-  /** Per agent: the archetype settings the operator set (`AgentProfile.archetypeSettings`). */
+  /** Per agent: the blueprint settings the administrator set (`AgentProfile.archetypeSettings`). */
   readonly agentSettings = new Map<string, Record<string, string | readonly number[]>>();
   /** Per `agent|conversation`: what the readiness check reports missing. */
   readonly notReady = new Map<string, { code: string; message: string }[]>();
@@ -299,10 +299,10 @@ export class FakeKernel {
    *  ('lost' delivers but reports failure: a lost confirmation; 'hang' never
    *  answers). */
   readonly sendFaults: Array<'throw' | 'lost' | 'hang' | { code: string; message: string }> = [];
-  /** Conversations a group send cannot reach right now, with the channel's
+  /** Chats a group send cannot reach right now, with the channel's
    *  code (a fault that lasts, unlike `sendFaults`). */
   readonly blockedConversations = new Map<string, string>();
-  /** Answers the facilitator's turn; default: says nothing. */
+  /** Answers the moderator's turn; default: says nothing. */
   onTurn: (request: ScopedAgentTurnRequest) => string | TurnAnswer | Promise<string | TurnAnswer> = () => '[silent]';
   private followupService: FacilitationFollowupService | undefined;
   get followup(): FacilitationFollowupService | undefined {
@@ -314,7 +314,7 @@ export class FakeKernel {
     if (service instanceof FakeFollowup) service.verify = (request) => this.verifyGrant(request);
   }
   snapshots = new Map<string, SessionCapabilitySnapshot>();
-  /** Display names and languages the kernel knows of facilitators. */
+  /** Display names and languages the kernel knows of moderators. */
   readonly names = new Map<string, string>();
   readonly languages = new Map<string, string>();
   /** Services a test wants to be absent. */
@@ -325,10 +325,10 @@ export class FakeKernel {
   private seq = 0;
   private readonly members = new Map<string, FakeUser[]>();
   private readonly partialRosters = new Set<string>();
-  /** Conversations the channel cannot list the members of (people still
+  /** Chats the channel cannot list the members of (people still
    *  write there under their names). */
   private readonly noRosters = new Set<string>();
-  /** Conversations the instance's default bot is not in. */
+  /** Chats the instance's default bot is not in. */
   readonly ownBotOnly = new Set<string>();
   /** A kernel that asks the channel as the agent named with a roster call. */
   rosterAsAgent = false;
@@ -337,9 +337,9 @@ export class FakeKernel {
   /** What the channel declares about question cards. Undefined: a kernel or a
    *  channel without them (no `capabilities`, no `updateCard`). */
   cardSupport: CardSupport | undefined;
-  /** The channel sets reactions as the facilitator (spec 5.14). */
+  /** The channel sets reactions as the moderator (spec 5.14). */
   reactionSupport = false;
-  /** Every reaction the facilitator set. */
+  /** Every reaction the moderator set. */
   readonly reactions: Array<{ as: string; conversationId: string; messageId: string; reaction: string }> = [];
   /** Every card update the engine asked for. */
   readonly cardUpdates: Array<{ as: string; conversationId: string; cardMessageId: string; update: CardUpdate }> = [];
@@ -387,22 +387,22 @@ export class FakeKernel {
   conversation(id: string, members: FakeUser[], opts: { partialRoster?: boolean; noRoster?: boolean } = {}): string {
     this.members.set(id, [...members]);
     if (opts.partialRoster) this.partialRosters.add(id);
-    // Registering a conversation again says what the channel can do now.
+    // Registering a chat again says what the channel can do now.
     if (opts.noRoster) this.noRosters.add(id);
     else this.noRosters.delete(id);
     return id;
   }
 
-  /** The kernel ends the subscriptions of an agent in a conversation on its
+  /** The kernel ends the subscriptions of an agent in a chat on its
    *  own (their ground is gone). Nothing tells the engine, and a process
-   *  subscribes a conversation once: it does not get it back. */
+   *  subscribes a chat once: it does not get it back. */
   endSubscription(agentSlug: string, conversationId: string): void {
     for (const sub of this.processSubscriptions) if (sub.agentSlug === agentSlug && sub.conversationId === conversationId) sub.ended = true;
     this.refreshSubscriptions();
   }
 
   /** Subscribe refusals to answer next, per agent (the kernel will not give
-   *  the conversation back). */
+   *  the chat back). */
   readonly subscribeRefusals = new Map<string, { code: 'unavailable' | 'not_ready' | 'not_present'; message: string }>();
   /** Bot names a message can mention besides the agent's slug. */
   private addressed(text: string | undefined, agentSlug: string): boolean {
@@ -507,7 +507,7 @@ export class FakeKernel {
     return this.emit(conversationId, userId, { kind: 'reaction', messageId, revision: 0, reaction: { name, removed } });
   }
 
-  /** The cards the facilitator posted in a conversation, oldest first. */
+  /** The cards the moderator posted in a chat, oldest first. */
   cards(conversationId: string): Array<Post & { card: QuestionCard; cardMessageId: string }> {
     return this.posts.filter((p): p is Post & { card: QuestionCard; cardMessageId: string } => p.conversationId === conversationId && p.card !== undefined && p.cardMessageId !== undefined);
   }
@@ -546,7 +546,7 @@ export class FakeKernel {
     if (opts.missed !== true) this.emitMembership({ kind: 'members_added', conversationId, members: [{ kind: this.userKind, ...user }] });
   }
 
-  /** Another bot is added to the conversation (a second facilitator, an assistant). */
+  /** Another bot is added to the chat (a second moderator, an assistant). */
   joinBot(conversationId: string, id: string, displayName: string): void {
     this.emitMembership({ kind: 'members_added', conversationId, members: [{ kind: this.botKind, id, displayName, isBot: true }] });
   }
@@ -567,7 +567,7 @@ export class FakeKernel {
     for (const listener of [...(this.capabilityListeners.get(agentSlug) ?? [])]) await listener(snapshot);
   }
 
-  /** What a conversation (or a meeting in it) offers. */
+  /** What a chat (or a meeting in it) offers. */
   capabilities(conversationId: string, inputs: SessionCapabilitySnapshot['inputs'], outputs: SessionCapabilitySnapshot['outputs'], opts: { sessionRef?: string; modality?: SessionCapabilitySnapshot['modality'] } = {}): SessionCapabilitySnapshot {
     const snapshot: SessionCapabilitySnapshot = {
       channelType: this.channelType,
@@ -587,7 +587,7 @@ export class FakeKernel {
     for (const listener of [...(this.sessionListeners.get(agentSlug) ?? [])]) await listener(event);
   }
 
-  /** The tool call context the kernel states for a turn in a conversation. */
+  /** The tool call context the kernel states for a turn in a chat. */
   context(agentSlug: string, conversationId: string, callerId: string, inboundEventId?: string) {
     const name = this.statesCallerName ? this.members.get(conversationId)?.find((m) => m.id === callerId)?.displayName : undefined;
     return {
@@ -608,13 +608,13 @@ export class FakeKernel {
 
   /** Every scope the engine opened, open and ended. */
   readonly scopes: FakeScope[] = [];
-  /** Who holds (or held) a conversation's reservation. */
+  /** Who holds (or held) a chat's reservation. */
   readonly reservations: FakeReservation[] = [];
   /** Every action the kernel authorized, in order. */
   readonly authorizations: FakeAuthorization[] = [];
-  /** An operator's stop: the whole instance, agents, or single processes. */
+  /** An administrator's stop: the whole instance, agents, or single processes. */
   readonly killSwitch = { instance: false, agents: new Set<string>(), processes: new Set<string>() };
-  /** Conversations an agent discussion holds. */
+  /** Chats an agent discussion holds. */
   readonly discussions = new Set<string>();
   /** How long a `configuring` scope may last. */
   configuringMaxMs = 72 * 3_600_000;
@@ -662,7 +662,7 @@ export class FakeKernel {
       if (sub.ended) continue;
       const session = this.sessionReservation(sub.processId, sub.conversationId);
       if (this.openScopesOf(sub.processId).length === 0) sub.ended = true;
-      // A session conversation is read as its state allows (#2076).
+      // A session chat is read as its state allows (#2076).
       else if (session?.releasedAt !== undefined) sub.ended = true;
       else if (session?.sessionState === 'scheduled' && sub.mode === 'all') sub.mode = 'addressed';
       else if (sub.mode === 'all' && !this.holds(sub.processId, sub.conversationId)) sub.mode = 'addressed';
@@ -683,7 +683,7 @@ export class FakeKernel {
     this.accessChanged();
   }
 
-  /** A kernel that never heard of a process: what a facilitation from before
+  /** A kernel that never heard of a process: what a moderation from before
    *  execution scopes looks like to it. It reads through a subscription of
    *  the first major instead. */
   forget(processId: string, agentSlug: string, conversationId: string): void {
@@ -697,8 +697,8 @@ export class FakeKernel {
     this.legacySubscriptions.add(scopeKey({ agentSlug, channelType: this.channelType, conversationId }));
   }
 
-  /** The kernel takes a conversation's reservation away (an operator freed
-   *  the conversation). Whoever read everything there reads only what is
+  /** The kernel takes a chat's reservation away (an administrator freed
+   *  the chat). Whoever read everything there reads only what is
    *  addressed to it from now on. Nothing tells the engine. */
   takeReservation(conversationId: string): void {
     for (const r of this.reservations) if (r.conversationId === conversationId && r.releasedAt === undefined) r.releasedAt = this.clock.now().toISOString();
@@ -745,7 +745,7 @@ export class FakeKernel {
   /** Every deadline-wait request, with how many closing scopes were open then. */
   readonly waitRequests: { processId: string; openClosings: number }[] = [];
 
-  /** Agents an operator disabled. */
+  /** Agents an administrator disabled. */
   readonly disabled = new Set<string>();
 
   private readonly executionService: ExecutionAuthorizationService = {
@@ -873,14 +873,14 @@ export class FakeKernel {
       if (this.openScopesOf(request.processId).length === 0) return this.refuse('scope_order', 'this process has no open scope');
       const holder = this.reservations.find((r) => r.conversationId === request.conversationId && r.releasedAt === undefined);
       if (holder && holder.processId === request.processId) return { outcome: 'reserved', reservation: holder };
-      // A process takes back its own home conversation without a link.
+      // A process takes back its own home chat without a link.
       if (!request.linkRequestId && this.reservations.some((r) => r.processId === request.processId && r.conversationId === request.conversationId && r.role === 'home')) {
         if (holder || this.discussions.has(request.conversationId)) return this.refuse('conversation_busy', 'another process holds this conversation');
         const back: FakeReservation = { agentSlug: request.agentSlug, processId: request.processId, channelType: request.channelType, conversationId: request.conversationId, role: 'home', reservedAt: this.clock.now().toISOString() };
         this.reservations.push(back);
         return { outcome: 'reserved', reservation: back };
       }
-      // #2089: a session conversation is linked on a link request made inside it.
+      // #2089: a session chat is linked on a link request made inside it.
       const link = request.linkRequestId ? this.linkRequests.get(request.linkRequestId) : undefined;
       if (!link || link.used || link.conversationId !== request.conversationId || !link.processIds.includes(request.processId) || Date.parse(link.expiresAt) <= this.clock.now().getTime()) {
         return this.refuse('link_not_authorized', 'a session conversation is linked only on a link request made inside it');
@@ -983,12 +983,12 @@ export class FakeKernel {
 
   // ── conversationMessages@2: subscriptions bound to a process ─────────────
 
-  /** One subscription per process and conversation. */
+  /** One subscription per process and chat. */
   readonly processSubscriptions: FakeProcessSubscription[] = [];
   /** Which process a posted message or card belongs to. */
   private readonly bound = new Map<string, string>();
   private readonly privateHandlers = new Map<string, Set<(request: PrivateMessageRequest) => Promise<PrivateMessageReply>>>();
-  /** Subscriptions of the first major (a facilitation from before 1.4.0). */
+  /** Subscriptions of the first major (a moderation from before 1.4.0). */
   readonly legacySubscriptions = new Set<string>();
 
   /** `subscriptions` lists `agent|channel|conversation` while some process of
@@ -1004,15 +1004,15 @@ export class FakeKernel {
     return this.processSubscriptions.find((s) => s.agentSlug === scope.agentSlug && s.conversationId === scope.conversationId && s.processId === scope.processId);
   }
 
-  /** Does a mention start the facilitator's ordinary turn in this
-   *  conversation? As the kernel: not where a process of the agent reads
+  /** Does a mention start the moderator's ordinary turn in this
+   *  chat? As the kernel: not where a process of the agent reads
    *  every message (the engine answers there); otherwise yes, also where a
    *  process hears what is addressed to it. */
   ordinaryTurnRuns(agentSlug: string, conversationId: string): boolean {
     return !this.processSubscriptions.some((s) => s.agentSlug === agentSlug && s.conversationId === conversationId && !s.ended && s.mode === 'all');
   }
 
-  /** The mode a process reads a conversation in; undefined: not (any more). */
+  /** The mode a process reads a chat in; undefined: not (any more). */
   modeOf(processId: string, conversationId: string): ConversationMessageMode | undefined {
     const sub = this.processSubscriptions.find((s) => s.processId === processId && s.conversationId === conversationId);
     return sub && !sub.ended ? sub.mode : undefined;
@@ -1112,11 +1112,11 @@ export class FakeKernel {
 
   private readonly linkHandlers = new Map<string, Set<(request: LinkRequest) => Promise<LinkRequestReply>>>();
   readonly linkRequests = new Map<string, { conversationId: string; processIds: string[]; expiresAt: string; used: boolean }>();
-  /** Answers the facilitator's link handling gave as the turn's answer. */
+  /** Answers the moderator's link handling gave as the turn's answer. */
   readonly linkAnswers: Array<{ conversationId: string; userId: string; answer: string | undefined; handled: boolean }> = [];
 
   /**
-   * A person mentions the facilitator in a conversation none of its
+   * A person mentions the moderator in a chat none of its
    * processes reads. As the kernel: a typed link request to the engine,
    * nothing stored, no read access.
    */
@@ -1165,9 +1165,9 @@ export class FakeKernel {
   readonly addressedAsked: AddressedMessageRequest[] = [];
 
   /**
-   * A person mentions the facilitator in a group. As the kernel and the
+   * A person mentions the moderator in a group. As the kernel and the
    * channel together: the message is stored for the processes it goes to,
-   * and the facilitator's turn starts unless a process reads every message
+   * and the moderator's turn starts unless a process reads every message
    * there. Before the model runs, the kernel asks the engine whether a
    * process that listens for addressed messages takes it.
    *
@@ -1220,15 +1220,15 @@ export class FakeKernel {
 
   /** A kernel before private status requests (plugin-api 1.68). */
   privateMessages = true;
-  /** Private chats: what a person wrote to a facilitator and what they got. */
+  /** Private chats: what a person wrote to a moderator and what they got. */
   readonly privateAnswers: Array<{ agentSlug: string; userId: string; text: string; answer: string | undefined }> = [];
 
   /**
-   * A person writes to the facilitator in a private chat. As the kernel's
+   * A person writes to the moderator in a private chat. As the kernel's
    * router: the message reaches the engine only when the person is listed on
    * an open scope of a process of that agent, and the engine's answer is
    * given only when it is authorized as a private message to that person.
-   * `undefined`: the facilitator's fixed answer to private requests.
+   * `undefined`: the moderator's fixed answer to private requests.
    */
   async privateMessage(agentSlug: string, userId: string, text: string, options: { replyToMessageId?: string } = {}): Promise<string | undefined> {
     const listed = [...new Set(this.scopes.filter((s) => s.agentSlug === agentSlug && s.state === 'open' && s.targets.some((t) => t.kind === 'person' && t.principalId.toLowerCase() === userId.toLowerCase())).map((s) => s.processId))];
@@ -1315,7 +1315,7 @@ export class FakeKernel {
   private readonly sendService: ScopedConversationSendService = {
     capabilities: () => ({ asOwnIdentity: true, mentions: true, poll: true, ...(this.cardSupport ? { card: this.cardSupport } : {}), reactions: this.reactionSupport }),
     // As the kernel (plugin-api 1.82.0): drawn like a post, set only on a
-    // message stored for this process in this conversation.
+    // message stored for this process in this chat.
     react: async (request): Promise<ScopedReactionOutcome> => {
       if (!this.reactionSupport) return { outcome: 'unreachable', code: 'channel_error', message: 'this channel cannot set reactions' };
       const granted = this.authorizeSend(request.agentSlug, { ...request.authorization, emission: 'data' } as never, 'post', { kind: 'conversation', channelType: request.channelType, conversationId: request.conversationId });
@@ -1463,16 +1463,16 @@ export class FakeKernel {
 
   /** How long the channel caches a member list; 0 = no cache. */
   rosterCacheMs = 0;
-  /** What the channel's cache holds per conversation. */
+  /** What the channel's cache holds per chat. */
   private readonly rosterCache = new Map<string, { at: number; roster: ConversationRoster | undefined }>();
-  /** A status the channel states for a conversation's member list (#2091). */
+  /** A status the channel states for a chat's member list (#2091). */
   readonly rosterStatus = new Map<string, 'complete' | 'partial' | 'unknown'>();
 
   private readRoster(conversationId: string, opts?: { agentSlug?: string }): ConversationRoster | undefined {
     {
       const members = this.members.get(conversationId);
       if (!members || this.noRosters.has(conversationId)) return undefined;
-      // Only the facilitator's own bot is in this conversation: the kernel
+      // Only the moderator's own bot is in this chat: the kernel
       // can list it as that agent, and only a kernel that knows how.
       if (this.ownBotOnly.has(conversationId)) {
         const asked = this.rosterAsAgent ? opts?.agentSlug : undefined;
@@ -1495,7 +1495,7 @@ export class FakeKernel {
    *  of the first major (a kernel on which the name means something else). */
   legacyAnswer: unknown;
 
-  /** The first major, kept for a facilitation from before 1.4.0. */
+  /** The first major, kept for a moderation from before 1.4.0. */
   private readonly legacyMessagesService: Pick<ConversationMessagesService, 'unsubscribe'> = {
     unsubscribe: async (scope) => {
       this.legacySubscriptions.delete(scopeKey(scope));

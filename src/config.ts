@@ -1,11 +1,11 @@
 // Setup-field parsing. Every field is declared with its default in
 // manifest.yaml; this module is the one place raw values are validated and
 // defaulted. A bad value falls back to the default and is logged, so a typo in
-// the operator UI never takes the engine down.
+// the administrator UI never takes the engine down.
 
 export type EngineLanguage = 'de' | 'en';
 
-/** Limits of one facilitator that differ from the instance's defaults. */
+/** Limits of one moderator that differ from the instance's defaults. */
 export interface FacilitatorLimits {
   active?: number;
   startsPerHour?: number;
@@ -27,7 +27,7 @@ export interface EngineConfig {
   readonly rankedPoints: readonly number[];
   readonly actionReminderLeadHours: number;
   readonly retentionDays: number;
-  /** A facilitation that is still open after this many days ends with an abort report. */
+  /** A moderation that is still open after this many days ends with an abort report. */
   readonly maxLifetimeDays: number;
   readonly maxActivePerFacilitator: number;
   readonly maxActiveInstance: number;
@@ -48,7 +48,7 @@ export interface EngineConfig {
   /** No follow-up runs longer than this after `closed`; later due dates are
    *  refused when agreed (spec 5.2, 5.8). */
   readonly followupHorizonDays: number;
-  /** Per facilitator (agent slug): its own limits (spec 5.10). */
+  /** Per moderator (agent slug): its own limits (spec 5.10). */
   readonly facilitatorLimits: Readonly<Record<string, FacilitatorLimits>>;
 }
 
@@ -81,9 +81,9 @@ export const CONFIG_DEFAULTS: EngineConfig = {
 const LIMIT_KEYS: Readonly<Record<string, keyof FacilitatorLimits>> = { active: 'active', starts: 'startsPerHour', messages: 'messages' };
 
 /**
- * 'mira: active=5, starts=10; rita: messages=200' -> per facilitator. Each
+ * 'mira: active=5, starts=10; rita: messages=200' -> per moderator. Each
  * entry is `<agent slug>: <key>=<positive integer>, ...` with the keys
- * `active`, `starts` (per hour) and `messages` (per facilitation). Undefined
+ * `active`, `starts` (per hour) and `messages` (per moderation). Undefined
  * when any part does not read.
  */
 export function parseFacilitatorLimits(raw: string): Record<string, FacilitatorLimits> | undefined {
@@ -162,7 +162,7 @@ export const CONFIG_KEYS = [
   'facilitator_limits',
 ] as const;
 
-/** Settings of 0.7.x (the Conductor-based facilitator). Nothing in the engine
+/** Settings of 0.7.x (the Conductor-based moderator). Nothing in the engine
  *  reads them; an upgrade drops them. */
 export const OBSOLETE_CONFIG_KEYS = ['facilitator_agent_slug', 'initiator_role_key', 'reporting_mode', 'moderation_style', 'auto_setup', 'disclose_report_target'] as const;
 
@@ -252,24 +252,24 @@ export function parseConfig(read: ConfigReader, log: (msg: string) => void = () 
 }
 
 // ---------------------------------------------------------------------------
-// Per-facilitator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066)
+// Per-moderator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066)
 // ---------------------------------------------------------------------------
 
-/** Decision methods a facilitator may name as its default for a vote. */
+/** Decision methods a moderator may name as its default for a vote. */
 export const DEFAULT_DECISION_METHODS = ['ranked', 'single', 'approval', 'consent'] as const;
 export type DefaultDecisionMethod = (typeof DEFAULT_DECISION_METHODS)[number];
 
-/** Methods a facilitator may name as its default for a prioritisation. */
+/** Methods a moderator may name as its default for a prioritisation. */
 export const DEFAULT_PRIORITISATION_METHODS = ['ranked', 'approval'] as const;
 export type DefaultPrioritisationMethod = (typeof DEFAULT_PRIORITISATION_METHODS)[number];
 
-/** The keys of the archetype's `agent_settings` (manifest.yaml) the engine reads. */
+/** The keys of the blueprint's `agent_settings` (manifest.yaml) the engine reads. */
 export const FACILITATOR_SETTING_KEYS = ['default_decision_method', 'default_prioritisation_method', 'ranked_points', 'reminder_offsets_hours'] as const;
 
 /** At most this many entries in a list setting; the kernel enforces the same. */
 const MAX_LIST_ITEMS = 10;
 
-/** The instance configuration with one facilitator's own defaults applied. */
+/** The instance configuration with one moderator's own defaults applied. */
 export interface FacilitatorConfig extends EngineConfig {
   /** Method of a deciding step whose template names a vote, and of a vote
    *  that names options without a method. Absent: the template's method. */
@@ -288,16 +288,16 @@ function readNumberList(raw: unknown): number[] | undefined {
 }
 
 /**
- * The defaults the operator set for ONE facilitator (the kernel's archetype
+ * The defaults the administrator set for ONE moderator (the kernel's blueprint
  * agent settings, `AgentProfile.archetypeSettings`) over the instance
  * settings. Pure. A setting that is absent leaves the instance value; one
  * that is not valid is ignored and logged, so a bad value never takes a
- * facilitation down. A kernel without agent settings passes `undefined`.
+ * moderation down. A kernel without agent settings passes `undefined`.
  */
 export function facilitatorConfig(base: EngineConfig, settings: unknown, log: (msg: string) => void = () => {}): FacilitatorConfig {
   if (!isRecord(settings)) return base;
   const ignored = (key: string, value: unknown): void => {
-    log(`facilitator setting '${key}' = ${JSON.stringify(value)} is not valid — the instance setting applies`);
+    log(`moderator setting '${key}' = ${JSON.stringify(value)} is not valid — the instance setting applies`);
   };
   const out: { -readonly [K in keyof FacilitatorConfig]?: FacilitatorConfig[K] } = {};
 

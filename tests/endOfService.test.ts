@@ -1,4 +1,4 @@
-// End of service: the kernel ends the facilitations of a facilitator before
+// End of service: the kernel ends the moderations of a moderator before
 // it disables or deletes the agent or removes the plugin (kernel #2088).
 
 import assert from 'node:assert/strict';
@@ -76,11 +76,11 @@ test('a disabled facilitator ends every running facilitation with its abort repo
   for (const conv of [one, two]) {
     const f = await h.facilitation(conv);
     assert.equal(f.phase, 'aborted');
-    assert.match(lastPost(conv), /ends without a result\. Reason: this facilitator was disabled by an operator/);
-    assert.equal(h.kernel.groupPosts(conv).at(-1)?.as, 'mira', 'posted as the facilitator itself');
-    assert.equal(subscribed(conv), false, 'the conversation is released');
+    assert.match(lastPost(conv), /ends without a result\. Reason: this moderator was disabled by an administrator/);
+    assert.equal(h.kernel.groupPosts(conv).at(-1)?.as, 'mira', 'posted as the moderator itself');
+    assert.equal(subscribed(conv), false, 'the chat is released');
   }
-  assert.equal((await h.facilitation(other)).phase, 'active', "another facilitator's facilitation goes on");
+  assert.equal((await h.facilitation(other)).phase, 'active', "another moderator's moderation goes on");
 
   assert.deepEqual(await h.engine.endProcessesOfAgent({ agentSlug: 'mira', reason: 'agent_disabled' }), { ended: [] }, 'idempotent');
   const posts = h.kernel.groupPosts(one).length;
@@ -97,11 +97,11 @@ test('the reason is said in words: deleted, and archetype removed', { skip: PG_S
   await startActive(h, removed, VOTE, 'rosa');
   await h.engine.endProcessesOfAgent({ agentSlug: 'gina', reason: 'agent_deleted' });
   await h.engine.endProcessesOfAgent({ agentSlug: 'rosa', reason: 'archetype_plugin_removed' });
-  assert.match(lastPost(gone), /Reason: this facilitator is being deleted by an operator/);
-  assert.match(lastPost(removed), /Reason: the facilitator archetype is being removed from this instance/);
+  assert.match(lastPost(gone), /Reason: this moderator is being deleted by an administrator/);
+  assert.match(lastPost(removed), /Reason: the moderator blueprint is being removed from this instance/);
   assert.match(endOfServiceReason('de', 'agent_disabled'), /deaktiviert/);
   assert.match(endOfServiceReason('de', 'agent_deleted'), /gelöscht/);
-  assert.match(endOfServiceReason('de', 'archetype_plugin_removed'), /Archetyp Facilitator wird von dieser Instanz entfernt/);
+  assert.match(endOfServiceReason('de', 'archetype_plugin_removed'), /Blueprint Moderator wird von dieser Instanz entfernt/);
   await assert.rejects(h.engine.endProcessesOfAgent({ agentSlug: 'gina', reason: 'whatever' as never }), /unknown reason/);
 });
 

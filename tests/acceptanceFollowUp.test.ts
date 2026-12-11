@@ -56,7 +56,7 @@ async function toBindingClose(conv: string): Promise<void> {
   assert.ok(proposed(), JSON.stringify(posts(conv).slice(-3)));
 }
 
-/** Close the remaining steps and the facilitation with the group's consent. */
+/** Close the remaining steps and the moderation with the group's consent. */
 async function closeAll(conv: string, who = ['anna', 'bert', 'cara']): Promise<Facilitation> {
   await toBindingClose(conv);
   await all(conv, 'agreed', who);
@@ -75,7 +75,7 @@ test('20. the scheduling grant ends when the agreed dates passed without invitat
   await all(conv, 'agreed');
   const f = await h.facilitation(conv);
   assert.equal(h.kernel.scopeOf(f.id, 'scheduling', 'followup_meeting')?.state, 'open', 'the scheduling scope is opened once the meeting is agreed');
-  // The group agrees to close; the middleware is down while the window and
+  // The group agrees to close; the kernel is down while the window and
   // the agreed dates pass, and comes back after them.
   await toBindingClose(conv);
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'agreed');
@@ -102,7 +102,7 @@ test('20. the scheduling grant ends when the agreed dates passed without invitat
 
 /**
  * A prioritisation step that closes with a winner, then an assignment step
- * on the agenda, then the close: the facilitation goes on to the assignment
+ * on the agenda, then the close: the moderation goes on to the assignment
  * instead of concluding.
  */
 async function prioritiseThenAssign(conv: string, statusAt?: Date): Promise<Facilitation> {
@@ -142,8 +142,8 @@ test('21. multi-step and follow-up: a prioritisation closes with a winner and th
   assert.equal(lifecycleOf(closed), 'following_up');
 
   await h.restart();
-  // Bert reports his item done in the home conversation, by a reply to the
-  // facilitator's message (in follow-up it hears what is addressed to it).
+  // Bert reports his item done in the home chat, by a reply to the
+  // moderator's message (in follow-up it hears what is addressed to it).
   const own = h.kernel.groupPosts(conv).filter((p) => p.processId === f.id).at(-1);
   await say(conv, 'bert', 'done 1', { replyTo: own?.messageId ?? '' });
   assert.deepEqual(await items(f.id), ['done', 'confirmed']);
@@ -181,7 +181,7 @@ test('20. the reminder grant ends at `ended`, also across a restart: no reminder
   h.clock.set(inDays(7));
   await h.tick();
   assert.equal(reminderDmsTo('user:bert', dms).length, 0);
-  assert.equal(authorized(f.id).length, drawn, 'nothing more is drawn for this facilitation');
+  assert.equal(authorized(f.id).length, drawn, 'nothing more is drawn for this moderation');
 });
 
 // ── 25: execution scopes ────────────────────────────────────────────────────
@@ -220,13 +220,13 @@ test('25. after the deadline no moderation action runs, the abort report is deli
   } finally {
     h.kernel.onTurn = () => '[silent]';
   }
-  assert.equal(h.kernel.turns.filter((t) => t.processId === f.id).length, h.kernel.turns.slice(0, turns).filter((t) => t.processId === f.id).length, 'no turn of this facilitation');
+  assert.equal(h.kernel.turns.filter((t) => t.processId === f.id).length, h.kernel.turns.slice(0, turns).filter((t) => t.processId === f.id).length, 'no turn of this moderation');
   assert.equal(posts(conv).length, before);
   assert.deepEqual(await store.listContributions(h.db.pool, f.id), [], 'the late vote is not recorded');
-  assert.equal(authorized(f.id).length, drawnBefore, 'nothing is drawn for this facilitation after its closing');
+  assert.equal(authorized(f.id).length, drawnBefore, 'nothing is drawn for this moderation after its closing');
   assert.match(await tool(conv, 'facilitation_step', { action: 'close' }), /^Refused/);
 
-  // A follow-up reminder of another facilitation runs within `follow_up`.
+  // A follow-up reminder of another moderation runs within `follow_up`.
   const other = h.kernel.conversation('af-25-followup', THREE);
   const g = await prioritiseThenAssign(other);
   await tool(other, 'facilitation_record_action_item', { description: 'Book the room', owner: 'Cara', dueDate: inDays(3).toISOString() }, 'anna');
@@ -290,7 +290,7 @@ test('27. a session summary that needs consent is confirmed in its linked conver
   const during = (await store.listContributions(h.db.pool, f.id)).filter((c) => c.status === 'valid');
   assert.deepEqual(during.map((c) => c.participantPrincipal), ['user:anna'], 'a vote in the session counts during the session');
 
-  // The slot ends: the summary needs consent, the facilitation stays active.
+  // The slot ends: the summary needs consent, the moderation stays active.
   h.clock.set(new Date(end.getTime() + MINUTE_MS));
   await h.tick();
   await h.tick();
@@ -298,7 +298,7 @@ test('27. a session summary that needs consent is confirmed in its linked conver
   assert.match(posts(chat).find((t) => t.startsWith('Summary of the session "Motto call"')) ?? '', /Please confirm this summary/);
   assert.equal((await h.facilitation(home)).phase, 'active');
 
-  // A late vote in the session conversation is refused: nothing recorded.
+  // A late vote in the session chat is refused: nothing recorded.
   await say(chat, 'bert', 'B');
   const valid = (await store.listContributions(h.db.pool, f.id)).filter((c) => c.status === 'valid');
   assert.deepEqual(valid.map((c) => c.participantPrincipal), ['user:anna'], 'the late vote does not count');
@@ -315,13 +315,13 @@ test('27. a session summary that needs consent is confirmed in its linked conver
   assert.equal(closed?.status, 'closed');
   const closing = (await listClosings(h.db.pool, f.id)).find((c) => c.sessionId === closed?.id);
   assert.deepEqual([closing?.resultStatus, closing?.objections], ['confirmed', []], "Cara's agreement lifted her objection");
-  assert.equal((await h.facilitation(home)).phase, 'active', 'the facilitation goes on');
+  assert.equal((await h.facilitation(home)).phase, 'active', 'the moderation goes on');
   await tool(home, 'facilitation_stop', { reason: 'test over' });
 });
 
 // ── 28: follow-up replies ───────────────────────────────────────────────────
 
-/** A facilitation in `conv` that closed with action items of Anna, in follow-up. */
+/** A moderation in `conv` that closed with action items of Anna, in follow-up. */
 async function annasFollowUp(conv: string, goal: string, tasks: readonly string[]): Promise<Facilitation> {
   await tool(conv, 'facilitation_start', { goal, definitionOfDone: 'Owners agreed', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true });
   for (const task of tasks) {
@@ -357,7 +357,7 @@ test('28. one facilitator follows up three facilitations for the same person: ea
     // "stop" in reply to the reminder of Party ends only Party's follow-up.
     await say(conv, 'anna', 'stop', { replyTo: reminderOf(party, 'Order drinks')?.messageId ?? '' });
     assert.deepEqual(await state(), [['ended', ['done']], ['active', ['confirmed', 'done']], ['ended', ['confirmed']]]);
-    assert.equal(h.kernel.groupPosts(conv).filter((p) => /several facilitations/i.test(p.text)).length, 0, 'no question was needed');
+    assert.equal(h.kernel.groupPosts(conv).filter((p) => /several moderations/i.test(p.text)).length, 0, 'no question was needed');
   } finally {
     h.kernel.dmBlocked.delete('user:anna');
   }

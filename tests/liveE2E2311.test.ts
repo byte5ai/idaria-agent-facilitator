@@ -5,10 +5,10 @@
 //     `user:<e-mail>`), while message authors are `user:<id>`. The initiator
 //     was a second, nameless participant, "everyone voted" never closed the
 //     vote and the private report to the initiator was refused.
-// K2: an unmentioned top-level "1, 3, 2" in the facilitated channel was not
+// K2: an unmentioned top-level "1, 3, 2" in the moderated channel was not
 //     counted, although the text vote numbers its options and suggests it.
 // Handshake: "you vote on the card" when the card went out as text.
-// Status: a facilitation that was stopped still answered "status", so the
+// Status: a moderation that was stopped still answered "status", so the
 //     group got two status posts once a new one ran.
 
 import assert from 'node:assert/strict';
@@ -60,7 +60,7 @@ test('K1: the initiator stated by the routing principal is one named participant
     assert.equal((await h.facilitation(conv)).phase, 'active', 'one of two voted');
     await say(conv, 'bert', 'A');
     assert.equal((await h.facilitation(conv)).phase, 'closed', 'everyone voted, so the vote closes');
-    const report = h.kernel.dms.slice(dmsBefore).filter((d) => d.principal === 'user:anna' && d.text.includes('you started this facilitation'));
+    const report = h.kernel.dms.slice(dmsBefore).filter((d) => d.principal === 'user:anna' && d.text.includes('you started this moderation'));
     assert.equal(report.length, 1, 'the initiator gets the report privately');
     assert.equal((await store.listEvents(h.db.pool, f.id, ['initiator_report_skipped'])).length, 0);
   } finally {
@@ -100,7 +100,7 @@ test('status: a stopped facilitation does not answer it any more', { skip: PG_SK
   const before = posts(conv).length;
   await say(conv, 'bert', 'status');
   const statusPosts = posts(conv).slice(before).filter((p) => p.startsWith('Status:'));
-  assert.equal(statusPosts.length, 1, 'one status post, from the running facilitation');
+  assert.equal(statusPosts.length, 1, 'one status post, from the running moderation');
   assert.match(statusPosts[0] ?? '', /Second/);
 });
 
@@ -117,6 +117,6 @@ test('status: a facilitation in follow-up leaves the group status to the one tha
   const before = posts(conv).length;
   await say(conv, 'bert', 'status');
   const statusPosts = posts(conv).slice(before).filter((p) => p.startsWith('Status:'));
-  assert.equal(statusPosts.length, 1, 'one status post, from the running facilitation');
+  assert.equal(statusPosts.length, 1, 'one status post, from the running moderation');
   assert.match(statusPosts[0] ?? '', /Second/);
 });

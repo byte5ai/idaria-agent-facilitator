@@ -1,4 +1,4 @@
-// Facilitation-scoped capabilities (spec 5.11, issue #2078, acceptance 20).
+// Moderation-scoped capabilities (spec 5.11, issue #2078, acceptance 20).
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -33,8 +33,8 @@ async function say(conv: string, who: string, text: string) {
   await h.settle();
   return record;
 }
-/** A reply to the facilitator's last message: what it hears in follow-up
- *  without a turn of the facilitator being started (a mention starts one). */
+/** A reply to the moderator's last message: what it hears in follow-up
+ *  without a turn of the moderator being started (a mention starts one). */
 async function reply(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text, { replyTo: h.kernel.groupPosts(conv).at(-1)?.messageId ?? '' });
   await h.settle();
@@ -91,7 +91,7 @@ test('a stakeholder counts only when the group confirmed; one the group refused 
   const conv = h.kernel.conversation('ca-stakeholder', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', { goal: 'g', definitionOfDone: 'd', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
-  assert.match(await tool(conv, 'facilitation_stakeholder', { name: 'Olga Outside', role: 'receives_protocol' }), /^Refused \(bad_input\): A stakeholder who is not in this conversation needs a mail address/);
+  assert.match(await tool(conv, 'facilitation_stakeholder', { name: 'Olga Outside', role: 'receives_protocol' }), /^Refused \(bad_input\): A stakeholder who is not in this chat needs a mail address/);
   await tool(conv, 'facilitation_stakeholder', { name: 'Olga Outside', address: 'olga@example.com', role: 'receives_protocol' });
   assert.match(posts(conv).at(-1) ?? '', /^Proposal: add Olga Outside as a stakeholder who receives the protocol/);
   const f = await h.facilitation(conv);
@@ -117,7 +117,7 @@ test('stakeholders named in the start request are recorded one by one, wait for 
   });
   // One bad address does not hold up the others; each one left out has its own note.
   assert.match(answer, /Stakeholders noted: Maria Boss, Cara\. Nothing was posted about them yet/);
-  assert.match(answer, /Not noted as a stakeholder: Tom IT\. Not in this conversation and no mail address given\. Ask for the address/);
+  assert.match(answer, /Not noted as a stakeholder: Tom IT\. Not in this chat and no mail address given\. Ask for the address/);
   assert.match(answer, /Not noted as a stakeholder: Paul Typo\. "paul\(at\)example" is not a mail address\. Ask for the correct address/);
   assert.match(answer, /It is NOT open: nothing was posted in the group/);
   // Nothing is posted while it is being set up (spec 5.2).
@@ -206,14 +206,14 @@ test('at the close the protocol goes to participants and confirmed stakeholders,
   assert.equal(f.phase, 'closed');
 
   // Protocol dispatch: privately to the participants (the initiator has it with the report), by mail to everybody the grant covers.
-  const direct = h.kernel.dms.slice(dms).filter((d) => d.text.includes('here is the protocol of the facilitation'));
+  const direct = h.kernel.dms.slice(dms).filter((d) => d.text.includes('here is the protocol of the moderation'));
   assert.deepEqual(direct.map((d) => d.principal).sort(), ['user:bert', 'user:cara']);
   // The participants get their protocol in one mail; the stakeholder gets
   // their own, filtered one (spec 5.8): no contributions, a note about it.
   const [mail, sams] = followup.mails.slice(-2);
   assert.deepEqual([...(mail?.recipients ?? [])].sort(), ['anna@example.com', 'bert@example.com', 'cara@example.com']);
   assert.equal(mail?.subject, 'Protocol: Offsite plan');
-  assert.match(mail?.body ?? '', /^Protocol: Offsite plan\nResult status: published\nDelivery: delivered\nFacilitator: Mira/);
+  assert.match(mail?.body ?? '', /^Protocol: Offsite plan\nResult status: published\nDelivery: delivered\nModerator: Mira/);
   assert.deepEqual(sams?.recipients, ['sam@example.com']);
   assert.match(sams?.body ?? '', /^Protocol: Offsite plan\nResult status: published\nDelivery: delivered\n/);
   assert.doesNotMatch(sams?.body ?? '', /Contributions|A boat trip|Participants:/);
@@ -257,7 +257,7 @@ test('the facilitator cannot reach anybody the group did not confirm, and the in
   assert.deepEqual(Object.keys(api).sort(), ['createInvitation', 'dispatchDone', 'freeBusy', 'grant', 'sendMail']);
   assert.equal(followup.calls.length, calls, 'refused by the engine before the integration is called');
   assert.equal((await store.listEvents(h.db.pool, f.id, ['capability_refused'])).length, 3);
-  assert.match(await h.tool('facilitation_plan_followup_meeting', { subject: 'x', durationMinutes: 60, earliest: '2026-11-19T08:00:00Z', latest: '2026-11-20T08:00:00Z' }, { conversation: conv }), /^Refused \(no_facilitation\)/, 'after the close the facilitator has no tools here');
+  assert.match(await h.tool('facilitation_plan_followup_meeting', { subject: 'x', durationMinutes: 60, earliest: '2026-11-19T08:00:00Z', latest: '2026-11-20T08:00:00Z' }, { conversation: conv }), /^Refused \(no_facilitation\)/, 'after the close the moderator has no tools here');
 });
 
 test('the grant is revoked when the follow-up ends: scheduling is refused afterwards', { skip: PG_SKIP }, async () => {
@@ -286,7 +286,7 @@ test('with action items the grant ends with their follow-up', { skip: PG_SKIP },
   await tool(conv, 'facilitation_step', { action: 'close' });
   await all(conv, 'agreed', ['anna', 'bert']);
   assert.equal((await h.facilitation(conv)).settings.followupGrant, 'active');
-  // In follow-up the facilitator hears a reply to one of its messages.
+  // In follow-up the moderator hears a reply to one of its messages.
   await reply(conv, 'anna', 'done 1');
   const ended = await h.facilitation(conv);
   assert.equal(ended.followupState, 'ended');
@@ -330,7 +330,7 @@ test('review 4: the close is committed before any mail or calendar call, and no 
   for (const person of ['anna', 'bert', 'cara']) followup.calendars.set(`${person}@example.com`, []);
   const seen: Array<{ method: string; phase: string | undefined; lockFree: boolean }> = [];
   followup.onCall = async (method) => {
-    // Looked at from another connection: what is committed, and is the facilitation's lock free?
+    // Looked at from another connection: what is committed, and is the moderation's lock free?
     const f = await h.facilitation(conv);
     const lock = await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = $1 AND lease_until > now()`, [f.id]);
     seen.push({ method, phase: f.phase, lockFree: lock.rows.length === 0 });
@@ -403,7 +403,7 @@ test('review 4: an integration that does not answer times out; the conversation 
   try {
     const f = await closedWithFollowup(conv, { tick: false });
     assert.equal(f.phase, 'closed');
-    // The conversation is given back at the close; the closing scope stays
+    // The chat is given back at the close; the closing scope stays
     // while the mail is still to go (the note about it is drawn from it).
     assert.equal(h.kernel.modeOf(f.id, conv), 'none', 'not read any more');
     assert.equal(h.kernel.reservations.find((r) => r.processId === f.id)?.releasedAt !== undefined, true, 'the reservation is released at the close');
@@ -469,8 +469,8 @@ test('without a grant nothing is sent: an instance that cannot grant, and a kern
     const conv = h.kernel.conversation('ca-no-grants', [ANNA, BERT, CARA]);
     const f = await closedWithFollowup(conv, { meeting: true });
     assert.equal(f.phase, 'closed', 'the close stands');
-    assert.ok(posts(conv).includes('The protocol could not be mailed (this instance cannot grant a facilitation mail or calendar access). It is in this group, and 2 participants got it privately.'), posts(conv).slice(-4).join('\n---\n'));
-    assert.ok(posts(conv).some((t) => t.startsWith('I could not schedule "Offsite follow-up" (this instance cannot grant a facilitation mail or calendar access).')));
+    assert.ok(posts(conv).includes('The protocol could not be mailed (this instance cannot grant a moderation mail or calendar access). It is in this group, and 2 participants got it privately.'), posts(conv).slice(-4).join('\n---\n'));
+    assert.ok(posts(conv).some((t) => t.startsWith('I could not schedule "Offsite follow-up" (this instance cannot grant a moderation mail or calendar access).')));
   } finally {
     h.kernel.absent.delete('grants');
   }

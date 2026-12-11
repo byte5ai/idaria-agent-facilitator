@@ -43,7 +43,7 @@ test('a mention right after a reminder is processed, and the lock is free afterw
     const answered = h.kernel.turns.length;
     await h.kernel.say(conv, 'anna', 'Mira, how long is the vote still open?');
     await h.settle();
-    assert.equal(h.kernel.turns.length, answered + 1, 'the mention reached the facilitator');
+    assert.equal(h.kernel.turns.length, answered + 1, 'the mention reached the moderator');
     await h.kernel.say(conv, 'anna', 'A');
     await h.settle();
     assert.deepEqual((await outcomes(conv)).slice(-2), ['free_text', 'ballot']);

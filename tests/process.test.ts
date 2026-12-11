@@ -28,8 +28,8 @@ async function say(conv: string, who: string, text: string, opts = {}) {
   await h.settle();
   return record;
 }
-/** A reply to the facilitator's last message: what it hears in follow-up
- *  without a turn of the facilitator being started (a mention starts one). */
+/** A reply to the moderator's last message: what it hears in follow-up
+ *  without a turn of the moderator being started (a mention starts one). */
 async function reply(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text, { replyTo: h.kernel.groupPosts(conv).at(-1)?.messageId ?? '' });
   await h.settle();
@@ -169,7 +169,7 @@ test('retrospective: ideas without mentions, clusters and decisions by consent, 
   await tool(conv, 'facilitation_open');
   assert.match(posts(conv)[1] ?? '', /^Step 2 of 7: What went well, what did not\./);
 
-  // Collected without mentioning the facilitator and without a model.
+  // Collected without mentioning the moderator and without a model.
   await say(conv, 'anna', 'Releases were calm');
   await say(conv, 'bert', 'Too many meetings');
   await say(conv, 'cara', 'Standups ran long');
@@ -222,7 +222,7 @@ test('retrospective: ideas without mentions, clusters and decisions by consent, 
   await tool(conv, 'facilitation_step', { action: 'close' });
   await tool(conv, 'facilitation_step', { action: 'close' });
   const closing = last(conv);
-  assert.match(closing, /^Proposal: close the facilitation with this summary:\nDecisions:\n- Standups are capped at 10 minutes\n- One meeting-free day per week\nNext steps:\n- #1 Set a 10-minute timer in standups \(Cara, due .*\): open\n- #2 Block Wednesdays.*\nOpen points:\n- Tooling for release notes/);
+  assert.match(closing, /^Proposal: close the moderation with this summary:\nDecisions:\n- Standups are capped at 10 minutes\n- One meeting-free day per week\nNext steps:\n- #1 Set a 10-minute timer in standups \(Cara, due .*\): open\n- #2 Block Wednesdays.*\nOpen points:\n- Tooling for release notes/);
   assert.equal((await h.facilitation(conv)).phase, 'active', 'the group confirms before anything closes');
   await everybody(conv, 'agreed');
   const closed = await h.facilitation(conv);
@@ -243,14 +243,14 @@ test('retrospective: ideas without mentions, clusters and decisions by consent, 
   assert.deepEqual(h.kernel.dms.slice(dms).map((d) => d.principal), ['user:bert']);
   assert.match(h.kernel.dms.at(-1)?.text ?? '', /Hello Bert, action item #2 is due .*answer me here with "done 2", or write it in the group and mention me/);
   assert.doesNotMatch(last(conv), /action item #2 is due/, 'privately only: the group is not pinged as well');
-  // In follow-up the facilitator hears a reply to one of its messages.
+  // In follow-up the moderator hears a reply to one of its messages.
   await reply(conv, 'cara', 'done 2');
   assert.equal(last(conv), 'Cara, action item #2 is not yours to close.');
   await reply(conv, 'bert', 'done 2');
   assert.equal(last(conv), 'Done, thank you Bert: #2 Block Wednesdays in the team calendar');
   assert.equal((await h.facilitation(conv)).followupState, 'active', 'one item is still open');
   await reply(conv, 'cara', 'erledigt 1');
-  assert.equal(last(conv), 'The follow-up of the action items has ended. I am no longer reading this conversation.');
+  assert.equal(last(conv), 'The follow-up of the action items has ended. I am no longer reading this chat.');
   assert.equal((await h.facilitation(conv)).followupState, 'ended');
   assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false);
 });

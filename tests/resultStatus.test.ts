@@ -40,7 +40,7 @@ test('every result status reads with its reason, in both languages', () => {
   assert.equal(resultStatusWords('en', { status: 'published' }), 'published');
   assert.equal(resultStatusWords('en', { status: 'confirmed' }), 'confirmed');
   assert.equal(resultStatusWords('en', { status: 'aborted' }), 'aborted');
-  assert.equal(resultStatusWords('en', { status: 'not_confirmed', reason: 'stopped' }), 'not confirmed (facilitation stopped)');
+  assert.equal(resultStatusWords('en', { status: 'not_confirmed', reason: 'stopped' }), 'not confirmed (moderation stopped)');
   assert.equal(resultStatusWords('en', { status: 'not_confirmed', reason: 'electorate_unverified' }), 'not confirmed (participants could not be verified)');
   assert.equal(resultStatusWords('de', { status: 'not_confirmed', reason: 'not_delivered' }), 'nicht bestätigt (nicht zugestellt)');
   assert.equal(resultStatusWords('de', { status: 'not_confirmed', reason: 'objection' }), 'nicht bestätigt (Einwand)');

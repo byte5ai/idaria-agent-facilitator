@@ -1,4 +1,4 @@
-// Rollout defects D37 to D39 and O3 (facilitator 1.5.5):
+// Rollout defects D37 to D39 and O3 (moderator 1.5.5):
 //   D37  an answer on a questionnaire card was on record, but the status said
 //        nobody contributed, "everybody answered" never became true, and the
 //        close said there was no answer
@@ -95,7 +95,7 @@ test('D37: an answer is that person\'s contribution: the status lists it, the tu
 test('D37: a questionnaire posted as what the facilitation is for closes it when the last participant answered', { skip: PG_SKIP }, async () => {
   const conv = h.kernel.conversation('qc-flag', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Die Umfrage ist ausgewertet', participants: ['Anna', 'Bert'], open: true });
-  assert.match(await tool(conv, 'facilitation_questionnaire', { ...PAUSE, closesWhenAllAnswered: true }), /The facilitation closes by itself, with the answers as the result, once everybody answered/);
+  assert.match(await tool(conv, 'facilitation_questionnaire', { ...PAUSE, closesWhenAllAnswered: true }), /The moderation closes by itself, with the answers as the result, once everybody answered/);
   await answer(conv, 'anna', '15');
   assert.equal((await h.facilitation(conv)).phase, 'active');
   await answer(conv, 'bert', '10 Minuten');
@@ -145,18 +145,18 @@ test('D38: closing the last step does not leave the facilitation open: the close
   await tool(one, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna'], open: true });
   await tool(one, 'facilitation_questionnaire', PAUSE);
   await answer(one, 'anna', '15');
-  assert.match(await tool(one, 'facilitation_step', { action: 'close' }), /^Closed, and it was the last step: the facilitation is concluded/);
+  assert.match(await tool(one, 'facilitation_step', { action: 'close' }), /^Closed, and it was the last step: the moderation is concluded/);
   await h.settle();
   assert.equal((await h.facilitation(one)).phase, 'closed');
 
-  // With others in the group it is theirs to object: the facilitation
+  // With others in the group it is theirs to object: the moderation
   // concludes and the final summary is put to them inside the closing; it is
   // confirmed when no objection stands at the end of its window (spec 5.2).
   const three = h.kernel.conversation('qc-step-three', FOUR);
   await tool(three, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna', 'Bert', 'Cara'], open: true });
   await tool(three, 'facilitation_questionnaire', PAUSE);
   for (const who of ['anna', 'bert', 'cara']) await answer(three, who, '15');
-  assert.match(await tool(three, 'facilitation_step', { action: 'close' }), /^Closed, and it was the last step: the facilitation is concluded and its closing summary was posted in the group for confirmation/);
+  assert.match(await tool(three, 'facilitation_step', { action: 'close' }), /^Closed, and it was the last step: the moderation is concluded and its closing summary was posted in the group for confirmation/);
   await h.settle();
   const f = await h.facilitation(three);
   assert.equal(f.phase, 'concluding');

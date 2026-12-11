@@ -22,7 +22,7 @@ const RANKED = { goal: 'Pick the name', method: 'ranked', options: ['Alpha', 'Br
 
 let h: Harness;
 before(async () => {
-  // Many facilitations stay open in this file: the quotas are not its subject.
+  // Many moderations stay open in this file: the quotas are not its subject.
   if (!PG_SKIP) h = await createHarness({ config: { maxActivePerFacilitator: 100, maxActiveInstance: 100, startsPerHourPerFacilitator: 100 } });
 });
 after(async () => {
@@ -175,7 +175,7 @@ test('nothing a client sends back is trusted: a forged answer is dropped, on rec
     'card_answer_invalid',
   ]);
   assert.deepEqual(await ballots(conv), {});
-  assert.deepEqual(await ballots(other), {}, 'and nothing lands in the other facilitation');
+  assert.deepEqual(await ballots(other), {}, 'and nothing lands in the other moderation');
 
   // An answer after the close does not reopen anything.
   for (const who of ['anna', 'bert', 'cara']) await submit(conv, who, rank('A', 'B', 'C'));
@@ -458,7 +458,7 @@ test('D29: a number or date question on a channel without those fields is a text
   await submit(conv, 'anna', [{ questionId: 'minutes', kind: 'text', text: '15min' }, { questionId: 'day', kind: 'text', text: '24.11.2026' }]);
   await submit(conv, 'bert', [{ questionId: 'minutes', kind: 'text', text: ' 7,5 Minuten ' }]);
   // No number, two numbers, out of range, no real date: refused with a hint to the person.
-  // While a facilitation is being set up its scope lets the facilitator write
+  // While a moderation is being set up its scope lets the moderator write
   // privately to the initiator only (spec 2043 §0): the hint to somebody else
   // is said in the group, with their name.
   const before = (await outcomes(conv)).length;
@@ -562,8 +562,8 @@ test('D30: a card the channel refuses still brings the whole step into the chat'
   assert.match(text, /one option/i);
 });
 
-// O2 of the rollout: a card closed while an operator had stopped the
-// facilitator stayed open in the channel, because its update was dropped at
+// O2 of the rollout: a card closed while an administrator had stopped the
+// moderator stayed open in the channel, because its update was dropped at
 // the first refusal.
 const updateRows = async (conv: string) =>
   (await h.db.pool.query<{ status: string; attempts: number; delivery_class: string; last_error: string | null }>(

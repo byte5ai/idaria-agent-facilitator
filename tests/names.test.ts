@@ -1,6 +1,6 @@
 // People are named by their name, never by an id (first live run, item 1).
 //
-// The first real facilitation ran in a meeting chat whose member list the
+// The first real moderation ran in a meeting chat whose member list the
 // channel could not give: the handshake printed "Teilnehmende:" with nothing
 // after it and named the initiator as `user:<guid>`.
 
@@ -48,7 +48,7 @@ test('without a member list the handshake says so and names nobody by an id', { 
   const handshake = posts(conv)[0] ?? '';
   assert.doesNotMatch(handshake, PRINCIPAL);
   assert.doesNotMatch(handshake, /Teilnehmende:\s*(\n|$)/, 'an empty list is not printed as an empty line');
-  assert.match(handshake, /Teilnehmende: Die Mitgliederliste dieser Unterhaltung konnte ich nicht abrufen\. Wer hier schreibt, nimmt teil\./);
+  assert.match(handshake, /Teilnehmende: Die Mitgliederliste dieses Chats konnte ich nicht abrufen\. Wer hier schreibt, nimmt teil\./);
   assert.match(handshake, /Gestartet von: der Person, die mich gerade darum gebeten hat/);
 
   // Whoever writes is known by the name on their message from then on.

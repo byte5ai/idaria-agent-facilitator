@@ -1,9 +1,9 @@
-// The facilitator's tools: the engine's tools and nothing else (spec 5.9).
+// The moderator's tools: the engine's tools and nothing else (spec 5.9).
 //
-// Every handler keys on the kernel's tool call context. The conversation, the
-// facilitator and the caller are stated by the kernel; no tool takes them as an
+// Every handler keys on the kernel's tool call context. The chat, the
+// moderator and the caller are stated by the kernel; no tool takes them as an
 // argument, and without a context a tool refuses instead of guessing which
-// facilitation is meant.
+// moderation is meant.
 
 import type { NativeToolCallContext, NativeToolHandler, NativeToolSpec } from '@idaria/plugin-api';
 
@@ -28,7 +28,7 @@ export interface ResolvedContext {
 }
 
 export const NO_CONTEXT =
-  'Refused: this tool call does not say which conversation it belongs to, and a facilitation is never guessed. Nothing was done.';
+  'Refused: this tool call does not say which chat it belongs to, and a moderation is never guessed. Nothing was done.';
 
 /** `callerUserRef.displayName` (plugin-api 1.57.0): set when the channel
  *  stated the sender's name. Read defensively, an older kernel has no such
@@ -64,24 +64,24 @@ export function resolveContext(context: NativeToolCallContext | undefined): Reso
   };
 }
 
-/** The live facilitation of the calling turn's conversation. */
+/** The live moderation of the calling turn's chat. */
 export async function liveFacilitation(engine: FacilitationEngine, ctx: ResolvedContext): Promise<Facilitation> {
   const f = await store.findLiveByConversation(engine.core.db(), ctx.channelType, ctx.conversationId);
   if (!f || f.facilitatorAgent !== ctx.agentSlug) {
-    throw new Refusal('no_facilitation', 'There is no facilitation in this conversation. Start one with facilitation_start when somebody in the group asks for it.');
+    throw new Refusal('no_facilitation', 'There is no moderation in this chat. Start one with facilitation_start when somebody in the group asks for it.');
   }
   await requireReadable(engine, f);
   return f;
 }
 
-/** A tool never acts on a facilitation the engine cannot read: it would
+/** A tool never acts on a moderation the engine cannot read: it would
  *  answer "done" while nothing reaches the group. */
 export async function requireReadable(engine: FacilitationEngine, f: Facilitation): Promise<void> {
   const subscription = await engine.reconcile(f);
   if (subscription.state !== 'refused') return;
   throw new Refusal(
     'no_subscription',
-    'I cannot read or post in this conversation right now. Nothing was created, opened or changed. Tell the group that facilitation is not available here right now; do not say that anything was started.',
+    'I cannot read or post in this chat right now. Nothing was created, opened or changed. Tell the group that moderation is not available here right now; do not say that anything was started.',
   );
 }
 
@@ -150,7 +150,7 @@ export function defineTool(
         const ctx = resolveContext(context);
         await engine.ensureReady();
         // No database, or one whose tables are not migrated: nothing is started on it.
-        if (!engine.available()) throw new EngineUnavailableError('The facilitation engine is not available: its database is missing or not migrated (see the activation log).');
+        if (!engine.available()) throw new EngineUnavailableError('The moderation engine is not available: its database is missing or not migrated (see the activation log).');
         engine.ensureAttached(ctx.agentSlug);
         return await engine.core.inToolCall(ctx.inboundEventId, () => run(asObject(input), ctx), ctx.conversationId);
       } catch (err) {
@@ -160,9 +160,9 @@ export function defineTool(
           return `Refused (${err.code}): ${err.message}`;
         }
         if (err instanceof EngineUnavailableError) {
-          // The reason is for the operator (log, status endpoint), not for the chat.
+          // The reason is for the administrator (log, status endpoint), not for the chat.
           engine.core.log(`tool ${spec.name} refused: ${err.message}`);
-          return 'Not available: facilitation is not set up completely on this instance. Tell the group that facilitation is not available here right now and that an operator has to finish the setup.';
+          return 'Not available: moderation is not set up completely on this instance. Tell the group that moderation is not available here right now and that an administrator has to finish the setup.';
         }
         engine.core.log(`tool ${spec.name} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
         return `Error: ${err instanceof Error ? err.message : String(err)}`;

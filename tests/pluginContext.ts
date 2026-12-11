@@ -1,7 +1,7 @@
 // A plugin context over the fake kernel, for tests of activation: the
 // services are looked up by name on every call, and a test decides when the
 // database is there. The database is `ctx.sql`, as the kernel builds it for an
-// archetype plugin: the migration runner plus one statement and one
+// blueprint plugin: the migration runner plus one statement and one
 // transaction as the plugin's runtime role. It is fixed for an activation.
 
 import type { PluginContext } from '@idaria/plugin-api';
@@ -23,7 +23,7 @@ export interface KernelContext {
 }
 
 export interface KernelContextOptions {
-  /** No grant by the operator: the context has no `sql` at all. */
+  /** No grant by the administrator: the context has no `sql` at all. */
   granted?: boolean;
   /** A kernel before plugin-api 1.62.0: migrations, but no `query` / `transaction`. */
   oldKernel?: boolean;

@@ -1,11 +1,11 @@
-// Media-adaptive moderation (spec 6.1): what a facilitator can perceive and
-// do is limited by the channel and its media, not by the facilitator. Every
+// Media-adaptive moderation (spec 6.1): what a moderator can perceive and
+// do is limited by the channel and its media, not by the moderator. Every
 // technique is mapped to the best means the session's capability snapshot
 // offers; a missing capability is never an error, the next best means is
-// chosen and the facilitator says what it cannot do.
+// chosen and the moderator says what it cannot do.
 //
 // Pure functions over a snapshot. More capabilities mean more active
-// moderation without any change to the facilitator.
+// moderation without any change to the moderator.
 
 import type { SessionCapabilitySnapshot, SessionInputCapability, SessionOutputCapability } from '@idaria/plugin-api';
 
@@ -17,7 +17,7 @@ export function baselineSnapshot(channelType: string, conversationId: string, ca
 }
 
 /**
- * Whether the facilitator can write to somebody privately is not the
+ * Whether the moderator can write to somebody privately is not the
  * channel's to declare: it is whether the way to do it exists. A snapshot
  * that says nothing about private messages (the baseline) does not make them
  * impossible, and one that promises them without a way to send them is not
@@ -63,7 +63,7 @@ export function planMeans(snapshot: Pick<SessionCapabilitySnapshot, 'inputs' | '
 const INPUT_ORDER: readonly SessionInputCapability[] = ['text', 'message_edits', 'reactions', 'card_answers', 'presence', 'hand_raise', 'transcribed_speech', 'shared_documents'];
 
 /** "I read the chat and the polls; I do not hear the call": what the
- *  facilitator says in the handshake so nobody assumes more. Only what a
+ *  moderator says in the handshake so nobody assumes more. Only what a
  *  group would otherwise expect is named as missing. */
 export function perceptionStatement(snapshot: Pick<SessionCapabilitySnapshot, 'inputs' | 'outputs' | 'modality'>, t: Texts): string {
   const can = INPUT_ORDER.filter((c) => snapshot.inputs.includes(c)).map((c) => t.perceive[c]);
@@ -94,7 +94,7 @@ export function diffSnapshots(
   return { gained, lost, changed: gained.length > 0 || lost.length > 0 || outputsChanged };
 }
 
-/** The means of the session, as the facilitator's turn is told them. */
+/** The means of the session, as the moderator's turn is told them. */
 export function describeMeans(means: Means): string[] {
   return [
     means.vote === 'poll' ? 'Votes: the engine posts a poll card; chat ballots count as well.' : 'Votes: ballots written in the chat (no polls here).',

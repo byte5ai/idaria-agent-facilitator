@@ -1,4 +1,4 @@
-// The roster is read as the facilitator, and the initiator is named from the
+// The roster is read as the moderator, and the initiator is named from the
 // tool call (kernel with plugin-api 1.57.0). Both are optional: an older
 // kernel ignores the agent and states no name, and the 1.0.2 fallbacks hold.
 
@@ -22,7 +22,7 @@ after(async () => {
   if (!PG_SKIP) await h.close();
 });
 
-/** A meeting chat only the facilitator's own bot is in. */
+/** A meeting chat only the moderator's own bot is in. */
 function meetingChat(id: string): string {
   const conv = h.kernel.conversation(id, [MARCEL, TESS]);
   h.kernel.ownBotOnly.add(conv);
@@ -68,7 +68,7 @@ test('older kernel: neither is there and the 1.0.2 wording holds', { skip: PG_SK
   const conv = meetingChat('rf-old');
   const handshake = await handshakeOf(conv, { rosterAsAgent: false, statesCallerName: false });
   assert.match(handshake, /Gestartet von: der Person, die mich gerade darum gebeten hat/);
-  assert.match(handshake, /Teilnehmende: Die Mitgliederliste dieser Unterhaltung konnte ich nicht abrufen\. Wer hier schreibt, nimmt teil\./);
+  assert.match(handshake, /Teilnehmende: Die Mitgliederliste dieses Chats konnte ich nicht abrufen\. Wer hier schreibt, nimmt teil\./);
   assert.doesNotMatch(handshake, /user:|328d16de/);
   assert.equal((await h.facilitation(conv)).settings.openRoster, true);
 });

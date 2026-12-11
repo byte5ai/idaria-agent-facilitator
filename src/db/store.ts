@@ -1,4 +1,4 @@
-// Queries of the facilitation tables. Plain functions over a `Queryable`, so
+// Queries of the moderation tables. Plain functions over a `Queryable`, so
 // the same code runs on the db, on a locked connection and inside a
 // transaction. Nothing here decides anything; it reads and writes rows.
 
@@ -21,7 +21,7 @@ import type {
 import type { Queryable } from './pool.js';
 import { insert, insertIfAbsent, one, rows, update } from './sql.js';
 
-// ── facilitations ───────────────────────────────────────────────────────────
+// ── moderations ───────────────────────────────────────────────────────────
 
 export type NewFacilitation = Pick<
   Facilitation,
@@ -47,8 +47,8 @@ export const createFacilitation = (q: Queryable, values: NewFacilitation): Promi
 export const getFacilitation = (q: Queryable, id: string): Promise<Facilitation | undefined> =>
   one<Facilitation>(q, 'SELECT * FROM plg_idaria_agent_facilitator_facilitations WHERE id = $1', [id]);
 
-/** The one facilitation of a conversation that is configuring, active or
- *  concluding: its home conversation, or a linked session conversation of
+/** The one moderation of a chat that is configuring, active or
+ *  concluding: its home chat, or a linked session chat of
  *  one of its sessions that is not over (spec 5.3). */
 export const findLiveByConversation = (
   q: Queryable,
@@ -66,7 +66,7 @@ export const findLiveByConversation = (
     [channelType, conversationId],
   );
 
-/** Where an inbound message of a conversation belongs: the live facilitation,
+/** Where an inbound message of a chat belongs: the live moderation,
  *  otherwise the most recent closed one whose follow-up still runs. */
 export async function findRoutableByConversation(
   q: Queryable,
@@ -84,7 +84,7 @@ export async function findRoutableByConversation(
   );
 }
 
-/** Every facilitation that still receives messages: live, or in follow-up. */
+/** Every moderation that still receives messages: live, or in follow-up. */
 export const listSubscribed = (q: Queryable): Promise<Facilitation[]> =>
   rows<Facilitation>(
     q,
@@ -106,7 +106,7 @@ export async function bumpStateVersion(q: Queryable, id: string): Promise<number
     'UPDATE plg_idaria_agent_facilitator_facilitations SET state_version = state_version + 1 WHERE id = $1 RETURNING state_version',
     [id],
   );
-  if (!row) throw new Error(`facilitation ${id} does not exist`);
+  if (!row) throw new Error(`moderation ${id} does not exist`);
   return row.stateVersion;
 }
 

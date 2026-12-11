@@ -1,4 +1,4 @@
-// The engine after a middleware restart: the database may be published after
+// The engine after a kernel restart: the database may be published after
 // the plugin activated. The engine must come up on its own and resume.
 
 import assert from 'node:assert/strict';
@@ -35,7 +35,7 @@ test('without the operator\'s grant the engine is down; the activation that foll
   const f = await startActive(h, conv, VOTE);
   await h.kernel.say(conv, 'anna', 'A');
   await h.settle();
-  // The middleware restarts, and the grant is not on record.
+  // The kernel restarts, and the grant is not on record.
   await h.engine.stop();
   const down = kernelContext(h.kernel, h.db, { granted: false });
   const first = await activate(down.ctx);
@@ -46,7 +46,7 @@ test('without the operator\'s grant the engine is down; the activation that foll
   await h.kernel.say(conv, 'bert', 'B');
   await first.close();
 
-  // The operator grants the database; the kernel activates the plugin anew.
+  // The administrator grants the database; the kernel activates the plugin anew.
   const up = kernelContext(h.kernel, h.db);
   const handle = await activate(up.ctx);
   try {

@@ -2,7 +2,7 @@
 // a final confirmation starts with its confirmed delivery, an unverifiable
 // electorate and a failed delivery give "not confirmed" with their reason, a
 // stop after `concluding` delivers the frozen result as "not confirmed
-// (facilitation stopped)", follow-up ends after its grace, and retention
+// (moderation stopped)", follow-up ends after its grace, and retention
 // counts from `ended` and waits for every running closing.
 //
 // Spec B §9 criteria 26, 34, 39 (result status on what is sent), 42, 43, 44,
@@ -156,10 +156,10 @@ test('52. stop during the final consent window, restart: exactly one result docu
   assert.equal(f.closeReason, 'stopped');
   const c = await closingOf(conv);
   assert.deepEqual([c.resultStatus, c.resultReason, c.documentVersion, c.deliveryStatus], ['not_confirmed', 'stopped', 2, 'delivered']);
-  const stopped = results(conv).filter((t) => t.endsWith('Result status: not confirmed (facilitation stopped)'));
+  const stopped = results(conv).filter((t) => t.endsWith('Result status: not confirmed (moderation stopped)'));
   assert.equal(stopped.length, 1, 'the frozen result, re-delivered without a consent request');
   assert.ok(!stopped[0]?.includes('Please check this summary'));
-  assert.ok(!posts(conv).some((t) => t.startsWith('This facilitation ends without a result')), 'no abort report');
+  assert.ok(!posts(conv).some((t) => t.startsWith('This moderation ends without a result')), 'no abort report');
   // Nothing is confirmed later: an objection or the window's end change nothing.
   await say(conv, 'cara', 'objection: too late');
   h.clock.advance(2 * DAY_MS);
@@ -181,7 +181,7 @@ test('52. stop before the final summary is delivered, restart: it goes out once,
   }
   const sent = results(conv);
   assert.equal(sent.length, 1, sent.join(' || '));
-  assert.ok(sent[0]?.endsWith('Result status: not confirmed (facilitation stopped)'));
+  assert.ok(sent[0]?.endsWith('Result status: not confirmed (moderation stopped)'));
   assert.ok(!sent[0]?.includes('Please check this summary'), 'no request that can no longer be answered');
   const f = await h.facilitation(conv);
   assert.ok(f.endedAt, 'ended once the delivery part ended');
@@ -347,7 +347,7 @@ test('robustness: a window whose job is gone is decided at its end anyway; the k
   for (let i = 0; i < 3; i += 1) h.kernel.sendFaults.push({ code: 'throttled', message: 'try later' });
   await tool(other, 'facilitation_close');
   const { abortInWork } = await import('../src/engine/lifecycle.js');
-  await h.engine.core.work(g.id, (w) => abortInWork(w, { reason: 'the facilitator was disabled', actor: 'kernel' }));
+  await h.engine.core.work(g.id, (w) => abortInWork(w, { reason: 'the moderator was disabled', actor: 'kernel' }));
   h.clock.advance(HOUR_MS);
   await h.tick();
   const c = await closingOf(other);

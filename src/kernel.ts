@@ -7,7 +7,7 @@
 //
 // The database is not among them. It is `ctx.sql`: the plugin's own schema,
 // reached as the plugin's own database role (kernel #2088). The shared pool
-// (`graphPool`) is never asked for; the kernel refuses it to an archetype
+// (`graphPool`) is never asked for; the kernel refuses it to a blueprint
 // plugin.
 
 import {
@@ -87,7 +87,7 @@ export interface RosterParticipant {
   userPrincipalName?: string | null;
 }
 
-/** How much of a conversation's membership the channel could read (#2091). */
+/** How much of a chat's membership the channel could read (#2091). */
 export type RosterStatus = 'complete' | 'partial' | 'unknown';
 
 export interface ConversationRoster {
@@ -109,20 +109,20 @@ export function rosterStatusOf(roster: Pick<ConversationRoster, 'status' | 'part
   return roster.status ?? (roster.partial ? 'partial' : 'complete');
 }
 
-/** Kernel `conversationRosters` (#330 B1): who is in a conversation. */
+/** Kernel `conversationRosters` (#330 B1): who is in a chat. */
 export interface ConversationRostersService {
   /**
    * With `agentSlug` the kernel asks the channel as that agent's own bot (an
    * agent without an identity yields `undefined`). Without it the instance's
-   * default bot is asked, which is often not a member of a conversation a
-   * facilitator moderates. A kernel that predates the option ignores it.
+   * default bot is asked, which is often not a member of a chat a
+   * moderator moderates. A kernel that predates the option ignores it.
    * `fresh: true` (#2091) bypasses the channel's cache.
    */
   getRoster(channelType: string, conversationId: string, opts?: { agentSlug?: string; fresh?: boolean }): Promise<ConversationRoster | undefined>;
 }
 
 export interface Kernel {
-  /** The engine's own database (`ctx.sql`), absent without the operator's grant. */
+  /** The engine's own database (`ctx.sql`), absent without the administrator's grant. */
   db(): Db | undefined;
   /** Execution scopes, reservations and the kill switch (kernel #2090). */
   execution(): ExecutionAuthorizationService | undefined;
@@ -133,10 +133,10 @@ export interface Kernel {
   /** `agentTurn@2`: a model turn drawn from an execution scope. */
   agentTurn(): ScopedAgentTurnService | undefined;
   /** `conversationSend@2`: posts, direct messages, card updates and the
-   *  readiness check of one conversation, each drawn from a scope. */
+   *  readiness check of one chat, each drawn from a scope. */
   conversationSend(): ScopedConversationSendService | undefined;
   /** The first major of the message service. Only asked to give back the
-   *  subscription of a facilitation that began before execution scopes. */
+   *  subscription of a moderation that began before execution scopes. */
   legacyMessages(): Pick<ConversationMessagesService, 'unsubscribe'> | undefined;
   /** Only its consent repair is used; the check itself is a scoped action. */
   readiness(): ChannelReadinessService | undefined;
@@ -200,7 +200,7 @@ export function createKernel(services: ServiceLookup, sql?: KernelSql): Kernel {
   };
 }
 
-/** The kernel services a facilitation cannot run without, as an operator
+/** The kernel services a moderation cannot run without, as an administrator
  *  reads them. */
 const REQUIRED_SERVICES: readonly (readonly [keyof Kernel, string])[] = [
   ['execution', EXECUTION_AUTHORIZATION_SERVICE_NAME],
@@ -210,8 +210,8 @@ const REQUIRED_SERVICES: readonly (readonly [keyof Kernel, string])[] = [
 ];
 
 /**
- * Which of the services a facilitation needs the kernel does not offer.
- * Empty: everything is there. A facilitation needs all of them: without
+ * Which of the services a moderation needs the kernel does not offer.
+ * Empty: everything is there. A moderation needs all of them: without
  * execution scopes nothing it does would be authorized, so nothing starts
  * rather than something that half works.
  */

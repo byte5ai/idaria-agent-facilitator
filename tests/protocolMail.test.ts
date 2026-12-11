@@ -1,5 +1,5 @@
 // D25 (live): "the protocol goes to the participants by mail" had no effect.
-// The mail was only ever sent when an operator had switched it on for the
+// The mail was only ever sent when an administrator had switched it on for the
 // whole instance; a request could not ask for it.
 
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ let h: Harness;
 let followup: FakeFollowup;
 before(async () => {
   if (PG_SKIP) return;
-  // The instance default: protocol mail is NOT switched on by the operator.
+  // The instance default: protocol mail is NOT switched on by the administrator.
   h = await createHarness({ start: '2026-11-18T09:00:00Z' });
   followup = new FakeFollowup();
   h.kernel.followup = followup;

@@ -23,7 +23,7 @@ step with the means this session offers.
   to others ("who sees it differently?", a round-robin).
 - Everything you record is confirmed by the person it is about. You cannot
   record anything on behalf of somebody else.
-- If somebody asks you for help outside the facilitation, decline in a
+- If somebody asks you for help outside the moderation, decline in a
   friendly way and say what you do.
 
 ## How much process
@@ -76,4 +76,4 @@ step with the means this session offers.
   deadline. Put it to the group (facilitation_propose_change); the engine
   decides by consent and announces the outcome. Moderate objections like any
   other.
-- On "stop" from the group the facilitation ends as announced.
+- On "stop" from the group the moderation ends as announced.

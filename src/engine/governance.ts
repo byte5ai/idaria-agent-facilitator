@@ -1,9 +1,9 @@
 // Visibility, retention and quotas (spec 5.8, 5.10).
 //
-//   Active participants   everything of the facilitation.
+//   Active participants   everything of the moderation.
 //   Participants who left what was recorded while they were members.
 //   Other users           nothing.
-//   Operator              metadata; contents and protocol only through an
+//   Administrator              metadata; contents and protocol only through an
 //                         audited access with a stated reason.
 
 import { HOUR_MS } from '../clock.js';
@@ -69,7 +69,7 @@ interface MetadataRow {
   effectiveDeletionAt: Date | null;
 }
 
-/** The effective deletion time of a facilitation (spec 5.8, criterion 61):
+/** The effective deletion time of a moderation (spec 5.8, criterion 61):
  *  the later of its retention end and the end of every closing and scope
  *  still running. Plugin tables, outbox and the kernel's events go with it. */
 export const EFFECTIVE_DELETION_SQL = `CASE WHEN f.purge_after IS NULL THEN NULL ELSE greatest(
@@ -79,7 +79,7 @@ export const EFFECTIVE_DELETION_SQL = `CASE WHEN f.purge_after IS NULL THEN NULL
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
 
-/** What an operator sees without asking: no goal, no contents, no names. */
+/** What an administrator sees without asking: no goal, no contents, no names. */
 export async function listMetadata(q: Queryable, filter: { phase?: string; facilitator?: string; id?: string } = {}): Promise<FacilitationMetadata[]> {
   const facilitations = await rows<Facilitation>(
     q,
@@ -149,24 +149,24 @@ async function audit(engine: EngineCore, facilitationId: string, action: AccessA
   await insert<AccessAudit>(engine.db(), 'plg_idaria_agent_facilitator_access_audit', { facilitationId, action, actor, reason, occurredAt: engine.now() });
 }
 
-/** Contents and protocol for an operator: audited, with a stated reason, and
- *  noted in the facilitation's own protocol. */
+/** Contents and protocol for an administrator: audited, with a stated reason, and
+ *  noted in the moderation's own protocol. */
 export async function operatorContent(engine: EngineCore, facilitationId: string, actor: string, reason: string | undefined): Promise<{ protocol: string; goal: string }> {
   const stated = requireReason(reason);
   const f = await store.getFacilitation(engine.db(), facilitationId);
-  if (!f) throw new Refusal('not_found', 'No such facilitation.');
+  if (!f) throw new Refusal('not_found', 'No such moderation.');
   // The audit row is written before anything is returned.
   await audit(engine, f.id, 'content_read', actor, stated);
   await store.appendEvent(engine.db(), { facilitationId: f.id, kind: 'operator_access', actor: 'operator', occurredAt: engine.now(), payload: { reason: stated } });
   return { protocol: await buildProtocol(engine.db(), f), goal: f.goal };
 }
 
-/** An operator ends a facilitation: audited, and reported in the group. */
+/** An administrator ends a moderation: audited, and reported in the group. */
 export async function operatorTerminate(engine: EngineCore, facilitationId: string, actor: string, reason: string | undefined): Promise<Facilitation> {
   const stated = requireReason(reason);
   const f = await store.getFacilitation(engine.db(), facilitationId);
-  if (!f) throw new Refusal('not_found', 'No such facilitation.');
-  if (!LIVE_PHASES.includes(f.phase)) throw new Refusal('not_live', `The facilitation is already ${f.phase}.`);
+  if (!f) throw new Refusal('not_found', 'No such moderation.');
+  if (!LIVE_PHASES.includes(f.phase)) throw new Refusal('not_live', `The moderation is already ${f.phase}.`);
   await audit(engine, f.id, 'terminate', actor, stated);
   return abortFacilitation(engine, f.id, { reason: texts(f.language).abortOperator(stated), actor: 'operator' });
 }
@@ -176,8 +176,8 @@ export const listAudit = (q: Queryable, facilitationId: string): Promise<AccessA
 
 // ── quotas ──────────────────────────────────────────────────────────────────
 
-/** May this facilitator start another facilitation? Refuses with the system
- *  notice the facilitator passes on to the conversation. */
+/** May this moderator start another moderation? Refuses with the system
+ *  notice the moderator passes on to the chat. */
 export async function checkStartQuota(engine: EngineCore, facilitatorAgent: string, language: 'de' | 'en'): Promise<void> {
   const q = engine.db();
   const { config } = engine;
@@ -192,8 +192,8 @@ export async function checkStartQuota(engine: EngineCore, facilitatorAgent: stri
 
 // ── retention ───────────────────────────────────────────────────────────────
 
-/** Facilitations deleted by one statement, and statements per pass. Each
- *  delete cascades through every table of a facilitation, so it is kept
+/** Moderations deleted by one statement, and statements per pass. Each
+ *  delete cascades through every table of a moderation, so it is kept
  *  small: a backlog is worked off over several ticks, not in one transaction. */
 export const PURGE_BATCH = 25;
 export const PURGE_MAX_BATCHES = 8;
@@ -221,27 +221,27 @@ export async function purgeExpired(engine: EngineCore, opts: { maxBatches?: numb
       [engine.now()],
     );
     purged.push(...deleted.rows.map((r) => r.id));
-    // The scopes on record have no foreign key (0006); they go with their facilitation.
+    // The scopes on record have no foreign key (0006); they go with their moderation.
     if (deleted.rows.length > 0) await engine.db().query('DELETE FROM plg_idaria_agent_facilitator_scopes WHERE facilitation_id = ANY($1::uuid[])', [`{${deleted.rows.map((r) => r.id).join(',')}}`]);
     if (deleted.rows.length < PURGE_BATCH) break;
   }
-  for (const id of purged) engine.log(`facilitation ${id}: records deleted after the retention period`);
+  for (const id of purged) engine.log(`moderation ${id}: records deleted after the retention period`);
   return purged;
 }
 
 export function installGovernance(): void {
   registerStartCheck(checkStartQuota);
-  // No facilitation stays open forever: reaching the maximum duration ends
+  // No moderation stays open forever: reaching the maximum duration ends
   // it with an abort report, never silently.
-  // The time to set a facilitation up is bounded by its `configuring` scope
+  // The time to set a moderation up is bounded by its `configuring` scope
   // (72 hours unless the instance says otherwise). When it runs out the
-  // facilitation ends with one short note and gives the conversation back.
+  // moderation ends with one short note and gives the chat back.
   registerJobHandler('configuring_end', async (w) => {
     if (w.f.phase !== 'configuring') return;
     await abortInWork(w, { reason: texts(w.f.language).abortConfiguringExpired(), actor: 'engine' });
   });
   registerJobHandler('lifetime', async (w) => {
-    // A concluding facilitation is bounded by its closing's own limits
+    // A concluding moderation is bounded by its closing's own limits
     // (closing.ts), not by the maximum duration.
     if (w.f.phase !== 'configuring' && w.f.phase !== 'active') return;
     await abortInWork(w, { reason: texts(w.f.language).abortLifetime(w.config.maxLifetimeDays), actor: 'engine' });

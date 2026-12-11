@@ -173,7 +173,7 @@ test('the protocol is append-only and goes away with its facilitation', { skip: 
   await db.pool.query('DELETE FROM plg_idaria_agent_facilitator_facilitations WHERE id = $1', [f.id]);
   assert.deepEqual(await store.listEvents(db.pool, f.id), []);
   const audit = await db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_access_audit WHERE facilitation_id = $1', [f.id]);
-  assert.equal(audit.rowCount, 1, 'the audit outlives the facilitation');
+  assert.equal(audit.rowCount, 1, 'the audit outlives the moderation');
 });
 
 test('an inbound event is claimed once', { skip: PG_SKIP }, async () => {

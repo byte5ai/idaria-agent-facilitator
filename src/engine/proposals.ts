@@ -1,9 +1,9 @@
-// Consent decisions the facilitator puts to the group (spec 5.4, 5.7).
+// Consent decisions the moderator puts to the group (spec 5.4, 5.7).
 //
 // A proposal holds when no active participant objects within its window, or
 // at once when every active participant agreed. An objection keeps it from
 // holding while it stands; the objector lifts it by agreeing. There is one
-// open proposal per facilitation, so "agreed" and "objection" never have to be
+// open proposal per moderation, so "agreed" and "objection" never have to be
 // matched to anything.
 //
 // What a proposal does when it is accepted is registered per kind: closing a
@@ -51,7 +51,7 @@ export interface ProposalKind {
    *  (instead of the home electorate's check). */
   verifyElectorate?(w: Work, proposal: Proposal): Promise<boolean>;
   /** Who answers this message when it is no home participant (a session
-   *  participant in the session's own conversation). */
+   *  participant in the session's own chat). */
   answerer?(w: Work, proposal: Proposal, record: ConversationMessageRecord): Promise<Participant | undefined>;
   /** Gives way to any other kind of proposal: while it is open, another one
    *  is not refused; this one is withdrawn and this hook puts it back in the
@@ -78,7 +78,7 @@ export interface NewProposal {
   proposedBy: string;
   proposalMessageId?: string;
   windowMinutes: number;
-  /** Put to the people of a linked session conversation (5.3); absent: home. */
+  /** Put to the people of a linked session chat (5.3); absent: home. */
   conversationId?: string;
 }
 

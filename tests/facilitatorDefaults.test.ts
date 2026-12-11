@@ -1,8 +1,8 @@
-// Per-facilitator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066): the
-// operator sets default methods and the reminder policy on the facilitator's
-// page; the kernel hands them over with the facilitator's profile
+// Per-moderator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066): the
+// administrator sets default methods and the reminder policy on the moderator's
+// page; the kernel hands them over with the moderator's profile
 // (`AgentProfile.archetypeSettings`). They sit over the instance settings,
-// which stay the default for everything a facilitator does not set.
+// which stay the default for everything a moderator does not set.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';

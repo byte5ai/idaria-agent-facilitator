@@ -1,8 +1,8 @@
-// Who answers a message that addresses the facilitator during a follow-up
+// Who answers a message that addresses the moderator during a follow-up
 // (kernel #2089, `onAddressedMessage`).
 //
-// In follow-up a facilitation hears only what is addressed to the
-// facilitator, and a mention also starts the facilitator's ordinary turn.
+// In follow-up a moderation hears only what is addressed to the
+// moderator, and a mention also starts the moderator's ordinary turn.
 // The kernel asks the engine first. The engine takes what it answers without
 // a model, "done 2" of an owner and "status" of a participant, and declines
 // everything else, which the ordinary turn then answers.
@@ -30,7 +30,7 @@ const STATUS = /^(status|stand|zwischenstand)$/u;
 
 export type AddressedDecision =
   | { handled: false }
-  /** `work` returns the record and whether it wants a facilitator turn. */
+  /** `work` returns the record and whether it wants a moderator turn. */
   | { handled: true; facilitationId: string; work: () => Promise<{ record: ProcessConversationMessageRecord; modelTurn: boolean } | void> };
 
 /** The follow-up this message is for, decided from the state alone. */
@@ -43,7 +43,7 @@ async function meant(engine: EngineCore, request: AddressedMessageRequest): Prom
     if (f && f.facilitatorAgent === request.agentSlug && f.channelType === request.channelType && f.conversationId === request.conversationId && f.followupState === 'active') following.push(f);
   }
   // The kernel's question is the statement that the message addresses the
-  // facilitator: the mention it starts with, as the channel wrote it (the
+  // moderator: the mention it starts with, as the channel wrote it (the
   // display name, a part of it, a tag), is taken off before it is read.
   const command = normaliseCommand(request.text, { names: [...new Set([...following.flatMap(namesOf), request.agentSlug])], addressed: true });
   const status = STATUS.test(command);
@@ -66,8 +66,8 @@ async function meant(engine: EngineCore, request: AddressedMessageRequest): Prom
   return named;
 }
 
-/** The running facilitation whose scheduled session runs in the request's
- *  conversation, if one of the listening processes has one. */
+/** The running moderation whose scheduled session runs in the request's
+ *  chat, if one of the listening processes has one. */
 async function scheduledSessionTaking(engine: EngineCore, request: AddressedMessageRequest): Promise<Facilitation | undefined> {
   for (const processId of request.processIds) {
     const f = await store.getFacilitation(engine.db(), processId);
@@ -89,7 +89,7 @@ async function recordFor(engine: EngineCore, f: Facilitation, request: Addressed
       (request.eventId !== undefined ? await messages?.getEventById(scope, request.eventId) : undefined) ?? (request.messageId !== undefined ? await messages?.getEvent(scope, request.messageId) : undefined);
     if (stored && stored.kind !== 'deleted') return { record: { ...stored, processId: f.id }, stored: true };
   } catch (err) {
-    engine.log(`facilitation ${f.id}: the stored event of an addressed message could not be read: ${err instanceof Error ? err.message : String(err)}`);
+    engine.log(`moderation ${f.id}: the stored event of an addressed message could not be read: ${err instanceof Error ? err.message : String(err)}`);
   }
   const at = engine.now().toISOString();
   const id = request.messageId ?? randomUUID();
@@ -121,9 +121,9 @@ async function recordFor(engine: EngineCore, f: Facilitation, request: Addressed
  */
 export async function decideAddressed(engine: EngineCore, request: AddressedMessageRequest): Promise<AddressedDecision> {
   try {
-    // A linked session conversation before its session (spec 5.3): what is
-    // addressed to the facilitator there (questions, preparation) belongs to
-    // the facilitation and is answered there.
+    // A linked session chat before its session (spec 5.3): what is
+    // addressed to the moderator there (questions, preparation) belongs to
+    // the moderation and is answered there.
     const linked = await scheduledSessionTaking(engine, request);
     if (linked) {
       return {

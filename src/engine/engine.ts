@@ -1,6 +1,6 @@
 // The engine as the plugin and the tests hold it: wiring of the kernel's
 // message delivery to the units of work, replay after a restart, and the
-// queue of facilitator turns.
+// queue of moderator turns.
 
 import { installRepeats } from './repeats.js';
 import type { ConversationMessageRecord, SessionCapabilitySnapshot, SessionEventRecord } from '@idaria/plugin-api';
@@ -82,10 +82,10 @@ export class FacilitationEngine {
     this.core.onAfterDispatch(advanceClosings);
     // A session summary that went out opens its consent window, or is done.
     this.core.onAfterDispatch(sessionSummariesDelivered);
-    // After every unit of work the kernel's scopes follow the facilitation's
+    // After every unit of work the kernel's scopes follow the moderation's
     // state: what is over ends, a changed deadline moves, the people are told.
     this.core.onAfterRelease((engine, facilitationId) => syncScopes(engine, facilitationId));
-    // The kernel's state of each linked session conversation follows the
+    // The kernel's state of each linked session chat follows the
     // session's (spec 5.3).
     this.core.onAfterRelease((engine, facilitationId) => syncSessionConversations(engine, facilitationId));
   }
@@ -128,8 +128,8 @@ export class FacilitationEngine {
     await this.catchUp();
   }
 
-  /** Check the kernel's subscription of every facilitation that reads a
-   *  conversation, then read what the kernel stored for those that still can. */
+  /** Check the kernel's subscription of every moderation that reads a
+   *  chat, then read what the kernel stored for those that still can. */
   private async catchUp(): Promise<void> {
     const readable = await reconcileAll(this.core);
     for (const f of await store.listSubscribed(this.core.db())) {
@@ -140,7 +140,7 @@ export class FacilitationEngine {
     }
   }
 
-  /** The kernel ends this facilitator's service: every facilitation of it
+  /** The kernel ends this moderator's service: every moderation of it
    *  ends with its report, within the kernel's wait. */
   async endProcessesOfAgent(request: ProcessEndRequest, budgetMs?: number): Promise<ProcessEndReport> {
     await this.ensureReady();
@@ -148,7 +148,7 @@ export class FacilitationEngine {
     return endProcessesOfAgent(this.core, request, budgetMs);
   }
 
-  /** Before a tool acts on a facilitation: can it still be read? */
+  /** Before a tool acts on a moderation: can it still be read? */
   reconcile(f: Facilitation): Promise<SubscriptionState> {
     return reconcileSubscription(this.core, f);
   }
@@ -173,8 +173,8 @@ export class FacilitationEngine {
     return work;
   }
 
-  /** Live delivery for one facilitator. Idempotent; called again whenever a
-   *  facilitation starts, because the service may not have existed earlier. */
+  /** Live delivery for one moderator. Idempotent; called again whenever a
+   *  moderation starts, because the service may not have existed earlier. */
   attach(agentSlug: string): void {
     if (this.attached.has(agentSlug)) return;
     const messages = this.core.deps.kernel.messages();
@@ -199,11 +199,11 @@ export class FacilitationEngine {
             decision
               .work()
               .then((done) => {
-                // A question in a linked session conversation before its session gets the facilitator's answer there.
+                // A question in a linked session chat before its session gets the moderator's answer there.
                 if (done?.modelTurn) this.queueTurn(decision.facilitationId, done.record);
               })
               .catch((err: unknown) => {
-              this.core.log(`facilitation ${decision.facilitationId}: an addressed message it took could not be worked on: ${err instanceof Error ? err.message : String(err)}`);
+              this.core.log(`moderation ${decision.facilitationId}: an addressed message it took could not be worked on: ${err instanceof Error ? err.message : String(err)}`);
             }),
           );
           return { handled: true };
@@ -247,7 +247,7 @@ export class FacilitationEngine {
         try {
           const live = (await store.listSubscribed(this.core.db())).find((f) => f.conversationId === event.conversationId && f.facilitatorAgent === agentSlug);
           if (!live) {
-            // A meeting of a linked session conversation starts or ends that session.
+            // A meeting of a linked session chat starts or ends that session.
             await linkedMeetingEvent(this.core, agentSlug, event);
             return;
           }
@@ -313,14 +313,14 @@ export class FacilitationEngine {
     if (f) await releaseConversation(this.core, f);
   }
 
-  /** Turns of one facilitation run one after the other, off the inbound path:
+  /** Turns of one moderation run one after the other, off the inbound path:
    *  a slow model never delays the recording of a ballot. */
   private queueTurn(facilitationId: string, record: ConversationMessageRecord): void {
     const previous = this.turnQueues.get(facilitationId) ?? Promise.resolve();
     const next = previous
       .then(() => runFacilitatorTurn(this.core, facilitationId, record))
       .catch((err: unknown) => {
-        this.core.log(`facilitator turn for ${record.eventId} failed: ${err instanceof Error ? err.message : String(err)}`);
+        this.core.log(`moderator turn for ${record.eventId} failed: ${err instanceof Error ? err.message : String(err)}`);
       });
     this.turnQueues.set(facilitationId, next);
     void this.track(next).finally(() => {
@@ -329,9 +329,9 @@ export class FacilitationEngine {
   }
 
   /** One scheduler pass: due jobs, delivery retries, and a catch-up read of
-   *  every moderated conversation in case a live delivery was lost.
+   *  every moderated chat in case a live delivery was lost.
    *
-   *  It does not wait for facilitator turns: a model that takes its time must
+   *  It does not wait for moderator turns: a model that takes its time must
    *  not hold the tick (the kernel gives it a fixed time), and a turn that
    *  was started by the catch-up finishes on its own. */
   async tick(): Promise<void> {
@@ -359,16 +359,16 @@ export class FacilitationEngine {
       try {
         await this.core.flush(row.facilitation_id);
       } catch (err) {
-        this.core.log(`facilitation ${row.facilitation_id}: a session summary's delivery could not be checked: ${err instanceof Error ? err.message : String(err)}`);
+        this.core.log(`moderation ${row.facilitation_id}: a session summary's delivery could not be checked: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   }
 
-  /** A facilitation that is concluding is looked at on every tick: the close
+  /** A moderation that is concluding is looked at on every tick: the close
    *  may have been lost after the result went out, or the result may have
    *  finally failed. Either way it does not stay concluding. */
   private async finishConcluding(): Promise<void> {
-    // Every facilitation with a closing that has not ended: its parts have
+    // Every moderation with a closing that has not ended: its parts have
     // limits that pass without any delivery (spec 5.2).
     const concluding = await this.core.db().query<{ id: string }>(
       `SELECT f.id FROM plg_idaria_agent_facilitator_facilitations f
@@ -379,12 +379,12 @@ export class FacilitationEngine {
       try {
         await this.core.flush(row.id);
       } catch (err) {
-        this.core.log(`facilitation ${row.id}: finishing the conclusion failed: ${err instanceof Error ? err.message : String(err)}`);
+        this.core.log(`moderation ${row.id}: finishing the conclusion failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   }
 
-  /** Read everything the kernel stored after the facilitation's cursor. */
+  /** Read everything the kernel stored after the moderation's cursor. */
   async replay(f: Facilitation): Promise<number> {
     const messages = this.core.deps.kernel.messages();
     if (!messages) return 0;

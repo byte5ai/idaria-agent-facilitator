@@ -1,10 +1,10 @@
 // One mention, one reply, on a kernel that does not ask the engine (1.4.1).
 //
 // In follow-up the kernel delivers a mention to the engine as an event AND
-// lets the facilitator's ordinary turn answer it. The engine leaves the
+// lets the moderator's ordinary turn answer it. The engine leaves the
 // mention to that turn; the turn closes an action item through a tool. Where
 // no turn runs (a reply without a mention, a card button, another
-// facilitation of the facilitator live in the conversation) the engine answers.
+// moderation of the moderator live in the chat) the engine answers.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -38,7 +38,7 @@ const statuses = async (facilitationId: string): Promise<string[]> => (await sto
 const outcomes = async (facilitationId: string): Promise<string[]> =>
   (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY processed_at', [facilitationId])).rows.map((r) => r.outcome);
 
-/** A facilitation of `agent` that closed with action items of Anna in follow-up. */
+/** A moderation of `agent` that closed with action items of Anna in follow-up. */
 async function followUp(agent: string, conv: string, count: number) {
   h.kernel.conversation(conv, [ANNA, BERT]);
   const at = { agent, conversation: conv };
@@ -76,7 +76,7 @@ test('in follow-up a mention is left to the ordinary turn: the engine posts noth
   assert.deepEqual(await statuses(f.id), ['done']);
   // One reply in the group: the tool's line (the kernel drops the turn's own
   // text when the engine posted in that turn), then the end of the follow-up.
-  assert.deepEqual(posts(conv).slice(before), ['Done, thank you Anna: #1 Task 1', 'The follow-up of the action items has ended. I am no longer reading this conversation.']);
+  assert.deepEqual(posts(conv).slice(before), ['Done, thank you Anna: #1 Task 1', 'The follow-up of the action items has ended. I am no longer reading this chat.']);
   assert.equal(mention.kind, 'created');
 });
 

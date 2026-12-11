@@ -1,7 +1,7 @@
 // One mention, one reply, decided by the kernel's question (1.5.0, kernel
 // #2089 `onAddressedMessage`): in follow-up the engine takes "done N" and
 // "status" and answers them without a model; everything else it declines and
-// the facilitator's ordinary turn answers. Never both.
+// the moderator's ordinary turn answers. Never both.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -36,7 +36,7 @@ const statuses = async (facilitationId: string): Promise<string[]> => (await sto
 const outcomes = async (facilitationId: string): Promise<string[]> =>
   (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [facilitationId])).rows.map((r) => r.outcome);
 
-/** A facilitation of `agent` that closed with action items of Anna in follow-up. */
+/** A moderation of `agent` that closed with action items of Anna in follow-up. */
 async function followUp(agent: string, conv: string, count: number) {
   h.kernel.conversation(conv, [ANNA, BERT]);
   const at = { agent, conversation: conv };

@@ -1,4 +1,4 @@
-// Facilitation-scoped capabilities (spec 5.11): the only reach a facilitator
+// Moderation-scoped capabilities (spec 5.11): the only reach a moderator
 // has into mail and calendars.
 //
 //   Protocol dispatch     the confirmed protocol to participants and confirmed
@@ -7,7 +7,7 @@
 //                         confirmed stakeholders, and the invitation for the
 //                         follow-up meeting the group agreed on.
 //
-// The grant is bound to one facilitation, issued when it closes and revoked
+// The grant is bound to one moderation, issued when it closes and revoked
 // when its follow-up ends. The engine checks every recipient against it
 // before the integration is called (the integration checks again), and every
 // use is written to the protocol.
@@ -67,7 +67,7 @@ const isAddress = (a: string | null | undefined): a is string => typeof a === 's
  * Fill in the mail addresses the channel's member list has (D21).
  *
  * Somebody who became a participant by writing is known by a name only. The
- * member list, read as the facilitator, may carry an address or a user
+ * member list, read as the moderator, may carry an address or a user
  * principal name. Addresses come from there and from nowhere else: nobody is
  * asked for one in the chat. Called outside any unit of work.
  */
@@ -94,7 +94,7 @@ export async function refreshAddresses(engine: EngineCore, facilitationId: strin
         found = fill.length;
       }
     } catch (err) {
-      engine.log(`facilitation ${f.id}: the member list could not be read for mail addresses: ${err instanceof Error ? err.message : String(err)}`);
+      engine.log(`moderation ${f.id}: the member list could not be read for mail addresses: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
   return { withAddress: active.length - missing.length + found, without: missing.length - found };
@@ -110,7 +110,7 @@ const recordEvent = (engine: EngineCore, facilitationId: string, kind: string, a
   engine.work(facilitationId, (w) => w.event(kind, actor, payload));
 
 /**
- * The integration, as the engine may use it for one facilitation.
+ * The integration, as the engine may use it for one moderation.
  *
  * Called OUTSIDE any unit of work: no lock and no transaction is held while
  * the integration is asked, and every call has a timeout. A call is refused
@@ -120,7 +120,7 @@ const recordEvent = (engine: EngineCore, facilitationId: string, kind: string, a
 export async function scoped(engine: EngineCore, facilitationId: string) {
   const db = engine.db();
   const f = await store.getFacilitation(db, facilitationId);
-  if (!f) throw new Refusal('unknown_facilitation', 'No such facilitation.');
+  if (!f) throw new Refusal('unknown_facilitation', 'No such moderation.');
   const grant = await grantOf({ tx: db, f });
   const service: FacilitationFollowupService | undefined = engine.deps.kernel.followup();
 
@@ -158,7 +158,7 @@ export async function scoped(engine: EngineCore, facilitationId: string) {
     try {
       await engine.deps.kernel.grants()?.revokeGrant(grantId, `${capability} done`);
     } catch (err) {
-      engine.log(`facilitation ${f.id}: the grant for ${capability} could not be revoked: ${err instanceof Error ? err.message : String(err)}`);
+      engine.log(`moderation ${f.id}: the grant for ${capability} could not be revoked: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
@@ -236,7 +236,7 @@ const uniqueMail = (list: Array<string | null | undefined>): string[] => [...new
 // ── jobs outside the lock ───────────────────────────────────────────────────
 //
 // Mail and invitation happen after the close is committed, as jobs keyed by
-// facilitation and purpose. Before the call that cannot be taken back, the job
+// moderation and purpose. Before the call that cannot be taken back, the job
 // writes down that it is about to make it. If the process dies or the answer
 // is lost, the next run finds that mark and does NOT call again: the group is
 // told that the outcome is unknown. So nobody gets a second mail or a second
@@ -300,7 +300,7 @@ const protocolMail: ExternalJob = async (engine, job) => {
     const closing = typeof job.payload['closingId'] === 'string' ? await getClosing(w.tx, job.payload['closingId']) : undefined;
     if (closing && (w.now >= closing.absoluteUntil || (closing.dispatchUntil !== null && w.now >= closing.dispatchUntil))) {
       await w.event('protocol_mail', 'engine', { outcome: 'dropped', reason: 'the dispatch limit of its closing passed', closingId: closing.id });
-      w.engine.log(`facilitation ${w.f.id}: protocol mail not sent, the dispatch limit of its closing passed`);
+      w.engine.log(`moderation ${w.f.id}: protocol mail not sent, the dispatch limit of its closing passed`);
       return undefined;
     }
     const { participants, stakeholders } = await peopleOf(w);
@@ -510,7 +510,7 @@ export interface StakeholderProposal {
 }
 
 /** Why a stakeholder cannot be recorded: a mail address that is none, or
- *  somebody outside the conversation without one. Undefined: fine. */
+ *  somebody outside the chat without one. Undefined: fine. */
 export function stakeholderProblem(input: StakeholderInput, participants: readonly Participant[]): 'bad_address' | 'needs_address' | undefined {
   if (input.address !== undefined && !MAIL_ADDRESS.test(input.address)) return 'bad_address';
   if (input.address === undefined && !knownParticipant(participants, input.displayName)) return 'needs_address';
@@ -526,18 +526,18 @@ const knownParticipant = (participants: readonly Participant[], name: string): P
  * 5.7: stakeholders are agreed by group consent, §5.2 Prepare). The group
  * confirms or refuses them together; nobody is written to before.
  *
- * In `configuring` nothing is posted (spec 5.2: the facilitation goes public
+ * In `configuring` nothing is posted (spec 5.2: the moderation goes public
  * with its opening handshake): the rows wait, unconfirmed, and are put to the
  * group once it is active. While another proposal is open they wait too.
  */
 export async function proposeStakeholders(w: Work, inputs: readonly StakeholderInput[], addedBy: string): Promise<StakeholderProposal> {
-  if (w.f.phase !== 'active' && w.f.phase !== 'configuring') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+  if (w.f.phase !== 'active' && w.f.phase !== 'configuring') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
   if (inputs.length === 0) throw new Refusal('bad_input', 'Name at least one stakeholder.');
   const participants = await store.listParticipants(w.tx, w.f.id);
   for (const input of inputs) {
     const problem = stakeholderProblem(input, participants);
     if (problem === 'bad_address') throw new Refusal('bad_input', `That is not a mail address: ${input.address ?? ''}.`);
-    if (problem === 'needs_address') throw new Refusal('bad_input', `A stakeholder who is not in this conversation needs a mail address: ${input.displayName}.`);
+    if (problem === 'needs_address') throw new Refusal('bad_input', `A stakeholder who is not in this chat needs a mail address: ${input.displayName}.`);
   }
   const stakeholders: Stakeholder[] = [];
   for (const input of inputs) {
@@ -571,7 +571,7 @@ async function queueStakeholderProposal(w: Work, delayMs = STAKEHOLDER_RETRY_MS)
 
 /**
  * Put every stakeholder the group has not decided on yet to it as one
- * proposal, when the facilitation is active and no proposal is open. False:
+ * proposal, when the moderation is active and no proposal is open. False:
  * nothing was posted (nothing pending, not active, or another proposal open).
  */
 export async function proposePendingStakeholders(w: Work): Promise<boolean> {
@@ -629,7 +629,7 @@ function proposedStakeholderIds(payload: Record<string, unknown>): string[] {
 
 /** Agree a follow-up meeting: the group consents before anything is read. */
 export async function proposeFollowupMeeting(w: Work, plan: FollowupMeetingPlan): Promise<void> {
-  if (w.f.phase !== 'active') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+  if (w.f.phase !== 'active') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
   const from = new Date(plan.from);
   const to = new Date(plan.to);
   if (!(to > from)) throw new Refusal('bad_input', 'The latest end must be after the earliest start.');
@@ -645,10 +645,10 @@ export async function proposeFollowupMeeting(w: Work, plan: FollowupMeetingPlan)
 }
 
 /**
- * The facilitation protocol at the close or the abort (spec 5.11): the grant
+ * The moderation protocol at the close or the abort (spec 5.11): the grant
  * is issued, the participants get it privately (the initiator has it with the
- * report), and a mail job sends it by mail where the facilitation or the
- * operator asked for that, and always to confirmed stakeholders, each their
+ * report), and a mail job sends it by mail where the moderation or the
+ * administrator asked for that, and always to confirmed stakeholders, each their
  * own filtered protocol. Session protocols never go to stakeholders (F1).
  */
 async function dispatchFinalProtocol(w: Work): Promise<void> {

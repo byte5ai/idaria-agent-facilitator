@@ -21,11 +21,11 @@ export const mention = (p: Pick<Participant, 'principalId' | 'displayName'>): { 
 });
 
 /**
- * Was the message written after the facilitation became active? What counts
+ * Was the message written after the moderation became active? What counts
  * is when the message was CREATED: an old message does not become current by
  * being edited. For anything but a 'created' record the engine looks up when
  * it saw the message being created; a message it never saw created predates
- * its reading of the conversation.
+ * its reading of the chat.
  */
 export async function writtenAfterStart(w: Pick<Work, 'tx' | 'f'>, record: ConversationMessageRecord): Promise<boolean> {
   if (!w.f.activatedAt) return false;
@@ -37,21 +37,21 @@ export async function writtenAfterStart(w: Pick<Work, 'tx' | 'f'>, record: Conve
 /** Who may contribute with this message, or why not. */
 export async function authorOf(w: Work, record: ConversationMessageRecord): Promise<Participant> {
   if (record.channelType !== w.f.channelType || record.conversationId !== w.f.conversationId) {
-    throw new Refusal('foreign_message', 'That message belongs to another conversation.');
+    throw new Refusal('foreign_message', 'That message belongs to another chat.');
   }
   if (record.kind === 'deleted') throw new Refusal('deleted_message', 'That message was deleted.');
   if (w.f.phase !== 'active') {
-    throw new Refusal('not_active', `The facilitation is ${w.f.phase}; contributions are recorded only while it is active.`);
+    throw new Refusal('not_active', `The moderation is ${w.f.phase}; contributions are recorded only while it is active.`);
   }
   if (!(await writtenAfterStart(w, record))) {
-    throw new Refusal('before_start', 'That message was written before this facilitation started. It does not count here.');
+    throw new Refusal('before_start', 'That message was written before this moderation started. It does not count here.');
   }
   if (record.quoted === true || record.forwarded === true) {
     throw new Refusal('not_own_words', 'That message quotes or forwards somebody else. A person contributes only in their own message.');
   }
   const participant = await store.getParticipant(w.tx, w.f.id, principalKey(record.author));
   if (!participant || participant.status !== 'active') {
-    throw new Refusal('not_participant', 'The author of that message is not a participant of this facilitation.');
+    throw new Refusal('not_participant', 'The author of that message is not a participant of this moderation.');
   }
   return participant;
 }
@@ -170,7 +170,7 @@ async function askToConfirm(w: Work, input: Pick<RecordInput, 'author' | 'source
  * Recording is quiet (spec 5.3, 5.14): a contribution in the announced
  * format is not echoed in the group. (A reaction on the message would be the
  * acknowledgement where the channel supports one; the kernel offers no
- * contract for the facilitator to react, so there is nothing.) Only a
+ * contract for the moderator to react, so there is nothing.) Only a
  * reading from free text gets a short question to its author.
  */
 export async function recordContribution(w: Work, input: RecordInput): Promise<Contribution> {
@@ -181,7 +181,7 @@ export async function recordContribution(w: Work, input: RecordInput): Promise<C
   return contribution;
 }
 
-/** The channel can set a reaction as the facilitator (kernel `react`, and
+/** The channel can set a reaction as the moderator (kernel `react`, and
  *  the channel declares `reactions`). */
 export function canReact(w: Pick<Work, 'engine' | 'f'>): boolean {
   const sends = w.engine.deps.kernel.conversationSend();

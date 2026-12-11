@@ -48,7 +48,7 @@ test('the manifest declares the bypass it needs, with the reason', () => {
 });
 
 test('every setting the engine reads is a field of the manifest and documented, and nothing else is', () => {
-  // The setup block only: the archetype's per-facilitator settings use the
+  // The setup block only: the blueprint's per-facilitator settings use the
   // same shape and are checked below.
   const setup = manifest.slice(manifest.indexOf('\nsetup:\n'));
   const fields = [...setup.matchAll(/^ {4}- key: "([a-z_]+)"/gm)].map((m) => m[1] ?? '');

@@ -25,8 +25,8 @@ async function say(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text);
   await h.settle();
 }
-/** A reply to the facilitator's last message: what it hears in follow-up
- *  without a turn of the facilitator being started (a mention starts one). */
+/** A reply to the moderator's last message: what it hears in follow-up
+ *  without a turn of the moderator being started (a mention starts one). */
 async function reply(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text, { replyTo: h.kernel.groupPosts(conv).at(-1)?.messageId ?? '' });
   await h.settle();
@@ -107,7 +107,7 @@ test('an owner who cannot be reached privately is reminded in the group instead'
   }
 });
 
-// In follow-up the facilitator hears what is addressed to it (a mention, a
+// In follow-up the moderator hears what is addressed to it (a mention, a
 // reply to one of its messages, a card button): spec 2043 §6.2.
 test('"done" without a number closes the only open item of its owner, and asks which one when there are several', { skip: PG_SKIP }, async () => {
   await followUp('st-done-one', 1);

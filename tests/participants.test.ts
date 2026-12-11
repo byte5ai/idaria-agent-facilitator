@@ -28,7 +28,7 @@ async function say(conv: string, who: string, text: string): Promise<void> {
   await h.settle();
 }
 const names = async (conv: string): Promise<string[]> => (await store.listParticipants(h.db.pool, (await h.facilitation(conv)).id)).map((p) => p.principalId).sort();
-/** A conversation whose members the channel cannot list. */
+/** A chat whose members the channel cannot list. */
 const unlisted = (id: string): string => h.kernel.conversation(id, FOUR, { noRoster: true });
 
 test('without a member list a vote needs the participants or a deadline; nothing is created otherwise', { skip: PG_SKIP }, async () => {
@@ -40,7 +40,7 @@ test('without a member list a vote needs the participants or a deadline; nothing
   assert.equal(posts(conv).length, 0);
   assert.match(await start(conv, { deadline: inHours(3), closeRule: 'all_contributed' }), /^Refused \(participants_unknown\)/);
   await assert.rejects(h.facilitation(conv));
-  assert.equal(h.kernel.subscriptions.size, 0, 'the conversation is not read for a facilitation that was refused');
+  assert.equal(h.kernel.subscriptions.size, 0, 'the chat is not read for a moderation that was refused');
 });
 
 test('without a member list a vote with a deadline is evaluated at the deadline, and the handshake says why', { skip: PG_SKIP }, async () => {
@@ -48,7 +48,7 @@ test('without a member list a vote with a deadline is evaluated at the deadline,
   await start(conv, { deadline: inHours(3) });
   const f = await h.facilitation(conv);
   assert.equal(f.closeRule, 'at_deadline');
-  assert.match(posts(conv)[0] ?? '', /I cannot see who belongs to this conversation, so I cannot tell when everybody has voted\. I evaluate at the deadline\./);
+  assert.match(posts(conv)[0] ?? '', /I cannot see who belongs to this chat, so I cannot tell when everybody has voted\. I evaluate at the deadline\./);
   assert.doesNotMatch(posts(conv)[0] ?? '', /until everybody has contributed/);
   // The first ballot of anybody is not "everybody".
   await say(conv, 'bert', 'A');

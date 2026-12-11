@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Texts use the words of the glossary** (byte5ai/idaria `docs/terminology.md`, binding
+  since 2026-12-08; ADR 0453, 0456, 0457). What people read now says moderator and
+  moderation (formerly facilitator, facilitation), blueprint (archetype), chat
+  (conversation, "Unterhaltung"), administrator (operator) and kernel (middleware): the
+  messages the moderator posts in English and German, tool descriptions and tool answers,
+  refusals, log lines, the manifest's labels, descriptions and set-up guide, the
+  moderations view, README, AGENTS.md and code comments. The blueprint's label is
+  "Moderator" / "Moderators" ("Moderatoren"), the navigation entry "Moderations", the
+  protocol line "Moderator: <name>", the result status "not confirmed (moderation
+  stopped)". Code names follow the kernel and are unchanged: plugin id, manifest kind
+  `archetype`, blueprint id `facilitator`, tool names (`facilitation_*`), tables, config
+  keys, the access scope `facilitation.content`, routes, the session key and service
+  names. Tests that assert the texts are adjusted; test names are unchanged. No version
+  bump.
+
 ## 1.10.0
 
 ### Added

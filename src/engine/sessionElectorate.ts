@@ -35,7 +35,7 @@ import { parseBallot } from '../methods/ballot.js';
 import { roundOptions } from './decide.js';
 
 const SESSIONS = 'plg_idaria_agent_facilitator_sessions';
-/** How long the fresh member list of a session conversation may take. */
+/** How long the fresh member list of a session chat may take. */
 const SESSION_ROSTER_TIMEOUT_MS = 5_000;
 const MEMBERS = 'plg_idaria_agent_facilitator_session_participants';
 
@@ -93,7 +93,7 @@ export const sessionMember = (q: Queryable, sessionId: string, principal: string
 // ── fixing the source when a session is linked ─────────────────────────────
 
 /**
- * When a session conversation is linked: its member list is asked for once.
+ * When a session chat is linked: its member list is asked for once.
  * Complete: the platform roster is the source and its people are the
  * session's members. Otherwise the session keeps a declared list.
  */
@@ -107,7 +107,7 @@ export async function fixSessionElectorate(engine: EngineCore, f: Facilitation, 
       .map((p) => ({ principal: principalKey(p.userRef), name: p.userRef.displayName ?? p.userRef.id }));
     status = humans.length === 0 ? 'unknown' : rosterStatusOf(roster);
   } catch (err) {
-    engine.log(`facilitation ${f.id}: the member list of a session conversation could not be read: ${err instanceof Error ? err.message : String(err)}`);
+    engine.log(`moderation ${f.id}: the member list of a session chat could not be read: ${err instanceof Error ? err.message : String(err)}`);
   }
   await engine.work(f.id, async (w) => {
     const source = status === 'complete' ? 'platform_roster' : 'declared_list';
@@ -141,7 +141,7 @@ export async function verifySessionElectorate(w: Work, session: Session): Promis
   if (session.electorateSource !== 'platform_roster' || !session.conversationId) return { verified: false, reason: 'unknown' };
   const call = w.engine.deps.kernel.rosters()?.getRoster(w.f.channelType, session.conversationId, { agentSlug: w.f.facilitatorAgent, fresh: true });
   let timer: NodeJS.Timeout | undefined;
-  // Bounded like the home check: the facilitation's lock is held meanwhile.
+  // Bounded like the home check: the moderation's lock is held meanwhile.
   const roster = call
     ? await Promise.race([call.catch(() => undefined), new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), SESSION_ROSTER_TIMEOUT_MS)))]).finally(() => clearTimeout(timer))
     : undefined;

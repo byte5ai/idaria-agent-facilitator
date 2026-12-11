@@ -7,9 +7,9 @@ byte5ai/idaria `docs/adr/`.
 
 ## Ground rules
 
-- Plugin-first: the facilitation engine (tables, lifecycle, scheduler, outbox, closing,
+- Plugin-first: the moderation engine (tables, lifecycle, scheduler, outbox, closing,
   retention) lives here; the kernel only provides contracts (`@idaria/plugin-api`).
-- A facilitator-plugin PR does not bump the version; releases are cut separately.
+- A moderator-plugin PR does not bump the version; releases are cut separately.
 - Gates: `npm run typecheck`, `npm run build`, `npm test` (Node 22, a real Postgres via
   `initdb`/`pg_ctl` or `FACILITATOR_TEST_DATABASE_URL`; skipped is not passed), and
   `node scripts/check-acceptance-matrix.mjs`. CI runs all of them.
@@ -48,7 +48,7 @@ byte5ai/idaria `docs/adr/`.
   - A reply to the group reminder of one action item completes that item (the reminder's
     outbox key carries the item); a bare "done" in a private chat with several open items
     still asks which, because private messages carry no reply reference (criterion 28).
-  - A person who is a home participant of one facilitation and a session guest of another
+  - A person who is a home participant of one moderation and a session guest of another
     gets, asked privately, the home status of the one and only the session status of the
     other (criterion 46).
   - A session closing has its own 7-day delivery limit (then `not delivered`, nothing of it
@@ -73,7 +73,7 @@ byte5ai/idaria `docs/adr/`.
   way to handle that is a separate agenda step, or showing in the handshake what is
   checked automatically. A rewording (`proposeChange`) keeps the current criteria.
 
-## Result status and delivery status (spec 5.2, 5.11; ADR "Facilitation closing procedure")
+## Result status and delivery status (spec 5.2, 5.11; ADR "Moderation closing procedure")
 
 - Every closing event (the result of `concluding`, an abort, the close of one session) is one
   row in `plg_idaria_agent_facilitator_closings` (migration 0007), with its frozen closing
@@ -109,8 +109,8 @@ byte5ai/idaria `docs/adr/`.
   status after close, never an action item; it gets no reminder and starts no follow-up.
 - A "yes" to such a nomination after the freeze (a reply to or reaction on its own message, or
   a free-standing one when nothing else is open) is answered once (`late_acceptance`) and
-  changes nothing. It is only seen while the conversation is still read for this facilitation
-  (`concluding`, a confirmation window, or `following_up`); an `ended` facilitation reads
+  changes nothing. It is only seen while the chat is still read for this moderation
+  (`concluding`, a confirmation window, or `following_up`); an `ended` moderation reads
   nothing, so a "yes" after that gets no answer (deliberate: nothing is tracked after `ended`).
 - Assignment steps are not affected: an assignment is decided only with every item confirmed
   by its nominee, otherwise it stays open (and aborts at the deadline), so no unaccepted
@@ -135,7 +135,7 @@ byte5ai/idaria `docs/adr/`.
   need a verified list with every waited-for name matched. A consent window
   ("nobody objected") is held only by a roster that is not `complete`; a
   pending name or an undeclared open list does not hold it. A consent step
-  evaluated at the facilitation's deadline cannot wait: on an unverifiable
+  evaluated at the moderation's deadline cannot wait: on an unverifiable
   list it ends with an abort report ("participants could not be verified").
 - Where the initiator named the participants on a complete roster, the list
   is theirs: the fresh roster takes over departures, never additions.
@@ -166,10 +166,10 @@ byte5ai/idaria `docs/adr/`.
   is no longer opened.
 - The final confirmation is a proposal of kind `final_confirmation` (`windowOnly`: the
   proposals module never settles it). In `concluding` only its answers, status and stop count.
-- Stop in `concluding` (`stopAfterConcluding`, also an operator terminate): `closed` with
+- Stop in `concluding` (`stopAfterConcluding`, also an administrator terminate): `closed` with
   `close_reason = 'stopped'`, the result re-delivered as version 2 marked
-  `not confirmed (facilitation stopped)` / `published`, no abort report, no follow-up, no
-  follow-up invitation. Only `actor: 'kernel'` aborts a concluding facilitation.
+  `not confirmed (moderation stopped)` / `published`, no abort report, no follow-up, no
+  follow-up invitation. Only `actor: 'kernel'` aborts a concluding moderation.
 - A failed delivery closes `closed` with delivery status `not_delivered` (no longer `aborted`).
 - Abort reports are closing documents (closing kind `abort`) and list invitations already sent.
 - Session protocols (F1): `src/engine/sessionClose.ts` opens and drives closings of kind
@@ -188,14 +188,14 @@ byte5ai/idaria `docs/adr/`.
 - Stakeholders named in the start request (spec 5.2 Prepare, 5.7 group consent; live finding
   2026-11-21: they were lost because the model keeps no memory between messages):
   `facilitation_start` takes `stakeholders`. `proposeNamedStakeholders` reads (`newStakeholders`)
-  and writes in ONE `engine.core.work` unit, under the facilitation lock, so a re-call or a
+  and writes in ONE `engine.core.work` unit, under the moderation lock, so a re-call or a
   concurrent call never records the same name or address twice. Each entry is checked on its
   own (`stakeholderProblem`): a bad address or a missing one for somebody outside the
-  conversation drops only that entry, with its own note; the others are recorded. The start
+  chat drops only that entry, with its own note; the others are recorded. The start
   never fails on this.
-- Decision (spec 5.2: in `configuring` nothing goes public, the facilitation goes public with
+- Decision (spec 5.2: in `configuring` nothing goes public, the moderation goes public with
   the handshake; 5.7: stakeholders are agreed by group consent, a proposal posted in the
-  conversation): `proposeStakeholders` only inserts unconfirmed rows in `configuring`; no
+  chat): `proposeStakeholders` only inserts unconfirmed rows in `configuring`; no
   proposal is opened before `facilitation_open`. An `onOpened` hook queues the
   `stakeholder_proposal` job, which puts every unconfirmed stakeholder to the group as ONE
   proposal (payload `stakeholderIds` + `names`; older proposals with a single `stakeholderId`
@@ -208,9 +208,9 @@ byte5ai/idaria `docs/adr/`.
 - `markEnded(w)` sets `ended_at` and `purge_after` (retention from `ended`/`aborted`). Follow-up
   ends at min(last due + `followup_grace_days`, close + `followup_horizon_days`); a later due
   date is refused (`due_beyond_horizon`). Purge waits for every open closing and scope;
-  `EFFECTIVE_DELETION_SQL` gives the effective time, shown in the facilitations view.
+  `EFFECTIVE_DELETION_SQL` gives the effective time, shown in the moderations view.
 - `facilitator_limits` (`limitsOf` in `src/engine/quota.ts`) overrides active, starts per hour
-  and messages per facilitation for single facilitators; the instance limit stays shared.
+  and messages per moderation for single moderators; the instance limit stays shared.
 
 ## Contributions (spec 5.3, 5.14; #2061 criteria 23, 50; ADR 0025)
 
@@ -249,46 +249,46 @@ byte5ai/idaria `docs/adr/`.
   deadline). No other rule is offered until the spec names one.
 - `following_up` and `ended` are derived (`lifecycleOf`: `phase = closed` plus
   `followup_state`), not stored phases; `phase` keeps the moderation lifecycle that the
-  "one live facilitation per conversation" index and the scopes depend on.
+  "one live moderation per chat" index and the scopes depend on.
 
 ## Working modes (spec 2043 §2.3; byte5ai/idaria#2060)
 
 - 2026-11-20: the manifest no longer omits `persona_skill`. A working mode adds a moderation
-  method; the kernel refuses a mode that would replace the facilitator's identity and composes
+  method; the kernel refuses a mode that would replace the moderator's identity and composes
   every mode beneath the identity and the neutrality contract. ADR in byte5ai/idaria
-  `docs/adr/` ("working modes for facilitators").
+  `docs/adr/` ("working modes for moderators").
 
-## Per-facilitator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066)
+## Per-moderator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066)
 
-- 2026-11-20: default methods, points per rank and reminder offsets are archetype agent
+- 2026-11-20: default methods, points per rank and reminder offsets are blueprint agent
   settings: declared in `archetype.agent_settings`, stored per agent by the kernel, edited on
-  the facilitator's page, handed to the engine as `AgentProfile.archetypeSettings`
+  the moderator's page, handed to the engine as `AgentProfile.archetypeSettings`
   (`facilitatorConfig` in `src/config.ts`). They sit over the instance setup fields, which
   stay the default; an invalid value is ignored and logged.
-- The engine keeps no copy of the settings. A facilitation stores what it started with
+- The engine keeps no copy of the settings. A moderation stores what it started with
   (`reminderPolicy.baseHours`, `settings.rankedPoints`, `settings.defaultDecisionMethod`), so a
-  later change of the facilitator's defaults does not change a running facilitation, and a
-  deadline change derives the reminders from the facilitator's offsets again.
+  later change of the moderator's defaults does not change a running moderation, and a
+  deadline change derives the reminders from the moderator's offsets again.
 
 ## Readiness per channel identity (byte5ai/idaria#2066, review change 2026-11-18)
 
-- A facilitator is ready in a conversation when it has its own identity on that
-  conversation's channel; Teams installation and RSC are checked only for Teams.
+- A moderator is ready in a chat when it has its own identity on that
+  chat's channel; Teams installation and RSC are checked only for Teams.
 - The simulated transport (`tests/fakeKernel.ts`) takes a channel type and per-agent
   identities; `tests/fieldScenarioChannels.test.ts` runs the field scenario on Slack, Discord
   and Telegram without Teams.
 
 
-## Sessions and linked session conversations (spec 5.2, 5.3, 6.3; ADR-0026 in byte5ai/idaria)
+## Sessions and linked session chats (spec 5.2, 5.3, 6.3; ADR-0026 in byte5ai/idaria)
 
-- `src/engine/sessionLinks.ts`: link requests (`onLinkRequest`) name a running facilitation;
+- `src/engine/sessionLinks.ts`: link requests (`onLinkRequest`) name a running moderation;
   only an active home participant, from inside the target chat, links it. The kernel's
   session state of the reservation is the read table; the engine's session status is the
   truth and `syncSessionConversations` (after every unit of work and on every pass) moves
   the kernel along. `live` only through `goLiveAtKernel` (readiness, criterion 60).
-- A message of a session conversation is gated by `gateSessionRecord` (scheduled:
+- A message of a session chat is gated by `gateSessionRecord` (scheduled:
   questions and status/stop; confirming: consent answers, status, stop) and answered in
-  that conversation (`Work.answerIn`, `Outgoing.conversationId`). Session conversations have
+  that chat (`Work.answerIn`, `Outgoing.conversationId`). Session chats have
   their own cursor (`sessions.inbound_cursor`).
 - Session participants (`session_participants`) are never home participants; they are
   `status_only` targets and get only their sessions' status privately.
@@ -303,7 +303,7 @@ byte5ai/idaria `docs/adr/`.
 
 ## Session electorate (spec 5.5, 6.3; ADR-0026 in byte5ai/idaria)
 
-- `session_participants` lists every member of a linked session conversation: session-only
+- `session_participants` lists every member of a linked session chat: session-only
   participants (`home` false) and home participants who are in it (`home` true). Guest-only
   readers (private status, scope targets) filter `NOT home`.
 - A session fixes its electorate source when it is linked (`sessions.electorate_source`):
@@ -319,7 +319,7 @@ byte5ai/idaria `docs/adr/`.
 ## Execution scopes against the kernel (spec 0, 5.2, 5.6; #2090; ADR-0030 in byte5ai/idaria)
 
 - A `closing` scope is opened with `eventAt` = the closing's `started_at` (never before the
-  facilitation's first scope); the kernel counts its 30 days from there, also after a restart.
+  moderation's first scope); the kernel counts its 30 days from there, also after a restart.
   Its deadline is the closing's `absolute_until`.
 - Under a `closing` scope the kernel refuses `moderation`, `handshake`, `link` and `reminder`.
   `purposeFor(purpose, essential, kind)` maps what is sent there: consent replies and the card
@@ -331,13 +331,13 @@ byte5ai/idaria `docs/adr/`.
   into its deadline wait (the kernel refuses a wait without an open closing and bounds it by
   the closings' absolute limits).
 - Private messages: a reply (`PrivateMessageRequest.replyToMessageId`) to a private message of
-  the facilitator binds to that facilitation, and to the action item of a reminder; private
+  the moderator binds to that moderation, and to the action item of a reminder; private
   "stop" only as such a reply, ending only that follow-up. Without a reference, one question
-  with lettered choices (`1a`, `1b`, facilitations in start order).
+  with lettered choices (`1a`, `1b`, moderations in start order).
 
 ## Who a person is (idaria ADR 0032; live runs 2026-11-23)
 
-- Inside a facilitation a person is `user:<channel user id>`, lower-cased. Message authors,
+- Inside a moderation a person is `user:<channel user id>`, lower-cased. Message authors,
   roster participants and the caller of a tool all use this form.
 - `resolveContext` keys the caller by `callerUserRef.id` and never by the routing principal
   a kernel up to plugin-api 1.87 put in `callerPrincipalId` (`user:discord-user:<id>`,

@@ -407,7 +407,7 @@ the kernel's pool. From 1.3.0 the plugin has its own schema.
 |---|---|
 | Verified by tests against Postgres | everything in this repository, on a fake kernel with a simulated channel and a fake clock (spec 9, criteria 1 to 64: `docs/acceptance-matrix.md`) |
 | Verified in a browser | the moderations view, in Chrome, through `scripts/ui-preview.mjs` with a mock API |
-| Not verified here | the kernel's implementation of the services, a real Teams tenant (criterion 13), the moderations view inside the web UI's frame, a real `facilitation.followup` integration |
+| Not verified here | the kernel's implementation of the services, a real Teams tenant (criterion 13), the moderations view inside the frame of idaria Admin, a real `facilitation.followup` integration |
 
 ## Development
 

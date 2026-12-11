@@ -99,7 +99,7 @@
 
   var PHASES = ['configuring', 'active', 'concluding', 'closed', 'aborted'];
   var COLUMNS = ['facilitator', 'conversation', 'phase', 'participants', 'counts', 'dates', 'actions'];
-  // Behind the web UI the API is under /bot-api, on the kernel under /api.
+  // Behind idaria Admin the API is under /bot-api, on the kernel under /api.
   var API_BASES = ['/bot-api/v1/facilitation', '/api/v1/facilitation'];
 
   function pickLanguage() {

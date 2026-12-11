@@ -107,7 +107,7 @@ createServer(async (req, res) => {
     }
     return json(res, 200, envelope({ goal: 'Sample goal', protocol: 'Protocol: Sample goal\nModerator: Mira\nStarted by: Anna\nParticipants: Anna, Bert, Cara, Dave\n\nDecisions:\n- Venue: Harbour (Harbour 10, Old Town 6)' }));
   }
-  // Like the web UI's proxy for a path that does not exist behind it.
+  // Like the proxy of idaria Admin for a path that does not exist behind it.
   res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
   res.end('<!doctype html><title>404</title>');
 }).listen(port, '127.0.0.1', () => {

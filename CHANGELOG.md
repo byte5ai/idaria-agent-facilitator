@@ -16,8 +16,10 @@
   stopped)". Code names follow the kernel and are unchanged: plugin id, manifest kind
   `archetype`, blueprint id `facilitator`, tool names (`facilitation_*`), tables, config
   keys, the access scope `facilitation.content`, routes, the session key and service
-  names. Tests that assert the texts are adjusted; test names are unchanged. No version
-  bump.
+  names. Tests that assert the texts are adjusted; test names are unchanged. The
+  interface for administrators is called idaria Admin (formerly "the web UI") and the
+  standard source of the store the idaria Hub, in README, comments and the error message of
+  the packaging script. No version bump.
 
 ## 1.10.0
 

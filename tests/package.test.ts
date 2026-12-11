@@ -1,6 +1,6 @@
 // The artifact that is published, checked the way a kernel will check it.
 //
-// 1.0.0 declared `compat.core >=1.0`: the Hub offered it to kernels that
+// 1.0.0 declared `compat.core >=1.0`: the idaria Hub offered it to kernels that
 // cannot run it, where it would have replaced a working 0.7.3. And a sibling
 // package was refused at install for one file the kernel's zip ingest does
 // not accept. Both are properties of the built package, so this suite builds

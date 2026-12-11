@@ -5,7 +5,7 @@
 // can name who said something. A contribution read from free text counts only
 // after its author confirmed the echo.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { insert, update } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -27,7 +27,7 @@ export const mention = (p: Pick<Participant, 'principalId' | 'displayName'>): { 
  * it saw the message being created; a message it never saw created predates
  * its reading of the chat.
  */
-export async function writtenAfterStart(w: Pick<Work, 'tx' | 'f'>, record: ConversationMessageRecord): Promise<boolean> {
+export async function writtenAfterStart(w: Pick<Work, 'tx' | 'f'>, record: ChatMessageRecord): Promise<boolean> {
   if (!w.f.activatedAt) return false;
   // A card answer is its own event, not a revision of an older message.
   const created = record.kind === 'created' || record.kind === 'card_answer' ? new Date(record.occurredAt) : await store.writtenAt(w.tx, w.f.id, record.messageId);
@@ -35,8 +35,8 @@ export async function writtenAfterStart(w: Pick<Work, 'tx' | 'f'>, record: Conve
 }
 
 /** Who may contribute with this message, or why not. */
-export async function authorOf(w: Work, record: ConversationMessageRecord): Promise<Participant> {
-  if (record.channelType !== w.f.channelType || record.conversationId !== w.f.conversationId) {
+export async function authorOf(w: Work, record: ChatMessageRecord): Promise<Participant> {
+  if (record.channelType !== w.f.channelType || record.chatId !== w.f.chatId) {
     throw new Refusal('foreign_message', 'That message belongs to another chat.');
   }
   if (record.kind === 'deleted') throw new Refusal('deleted_message', 'That message was deleted.');
@@ -57,7 +57,7 @@ export async function authorOf(w: Work, record: ConversationMessageRecord): Prom
 }
 
 export interface RecordInput {
-  record: ConversationMessageRecord;
+  record: ChatMessageRecord;
   author: Participant;
   step: Step;
   kind: ContributionKind;
@@ -184,7 +184,7 @@ export async function recordContribution(w: Work, input: RecordInput): Promise<C
 /** The channel can set a reaction as the moderator (kernel `react`, and
  *  the channel declares `reactions`). */
 export function canReact(w: Pick<Work, 'engine' | 'f'>): boolean {
-  const sends = w.engine.deps.kernel.conversationSend();
+  const sends = w.engine.deps.kernel.chatSend();
   return typeof sends?.react === 'function' && sends.capabilities(w.f.channelType)?.reactions === true;
 }
 
@@ -193,7 +193,7 @@ export function canReact(w: Pick<Work, 'engine' | 'f'>): boolean {
  * gets a reaction on its message where the channel supports reactions, and
  * nothing otherwise. A card answer has no message of its own to react to.
  */
-export function acknowledge(w: Work, record: ConversationMessageRecord): void {
+export function acknowledge(w: Work, record: ChatMessageRecord): void {
   if (record.kind !== 'created' && record.kind !== 'edited') return;
   if (!canReact(w)) return;
   w.post({
@@ -322,7 +322,7 @@ export async function withdrawByMessage(w: Work, messageId: string): Promise<boo
 /** One clarifying question per message; the contribution stays out until resolved. */
 export async function askClarification(
   w: Work,
-  input: { record: ConversationMessageRecord; author: Participant; step: Step; question: string },
+  input: { record: ChatMessageRecord; author: Participant; step: Step; question: string },
 ): Promise<'asked' | 'already_asked'> {
   const [existing] = await ownLiveParts(w, input.record.messageId);
   if (existing && existing.sourceRevision === input.record.revision) {

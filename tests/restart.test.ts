@@ -30,8 +30,8 @@ test('the manifest asks for no shared pool: the database is the plugin\'s own ac
   assert.match(manifest, /ledger: "plg_idaria_agent_facilitator_migrations"/);
 });
 
-test('without the operator\'s grant the engine is down; the activation that follows the grant resumes the running facilitation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('rs-late-grant', FOUR);
+test('without the administrator\'s grant the engine is down; the activation that follows the grant resumes the running facilitation', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('rs-late-grant', FOUR);
   const f = await startActive(h, conv, VOTE);
   await h.kernel.say(conv, 'anna', 'A');
   await h.settle();
@@ -69,7 +69,7 @@ test('without the operator\'s grant the engine is down; the activation that foll
   }
 });
 
-test('a kernel that cannot give an archetype plugin its own database is named as the reason', { skip: PG_SKIP }, async () => {
+test('a kernel that cannot give a blueprint plugin its own database is named as the reason', { skip: PG_SKIP }, async () => {
   const { ctx } = kernelContext(h.kernel, h.db, { oldKernel: true });
   const handle = await activate(ctx);
   try {
@@ -81,7 +81,7 @@ test('a kernel that cannot give an archetype plugin its own database is named as
 });
 
 test('migrations that failed at activation are tried again: the next pass of the scheduler, or a tool call, brings the engine up', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('rs-tool', FOUR);
+  const conv = h.kernel.chat('rs-tool', FOUR);
   const migrations = { failing: true };
   const { ctx, jobs } = kernelContext(h.kernel, h.db, { migrations });
   const handle = await activate(ctx);

@@ -8,7 +8,7 @@
 // Idempotent by event id (the inbound ledger); the cursor on the moderation
 // lets a restart replay what it missed.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import * as store from '../db/store.js';
 import { principalKey } from '../kernel.js';
@@ -38,7 +38,7 @@ export interface InboundResult {
 
 export interface InboundContext {
   w: Work;
-  record: ConversationMessageRecord;
+  record: ChatMessageRecord;
   /** The author's participant row; undefined for somebody who is not one. */
   author: Participant | undefined;
   /** Lower-cased text without a leading mention or "/facilitator". */
@@ -154,7 +154,7 @@ async function pickAck(w: Work, pending: Ack[], replyTo: string | undefined): Pr
   return only && (await isLatestAsk(w, only)) ? only : undefined;
 }
 
-export type AckResolver = (w: Work, ack: Ack, author: Participant, record: ConversationMessageRecord, confirmed: boolean) => Promise<void>;
+export type AckResolver = (w: Work, ack: Ack, author: Participant, record: ChatMessageRecord, confirmed: boolean) => Promise<void>;
 
 /** How each kind of acknowledgement is resolved. Later modules add theirs. */
 export const ackResolvers: Record<string, AckResolver> = {
@@ -279,17 +279,17 @@ export function registerAfterInbound(hook: AfterInbound): void {
   if (!afterInbound.includes(hook)) afterInbound.push(hook);
 }
 
-async function resolveAuthor(w: Work, record: ConversationMessageRecord): Promise<Participant | undefined> {
+async function resolveAuthor(w: Work, record: ChatMessageRecord): Promise<Participant | undefined> {
   const key = principalKey(record.author);
   let author = await store.getParticipant(w.tx, w.f.id, key);
   // In a linked session chat nobody becomes a home participant by
   // writing: a person there is a session participant (5.3, 5.5).
-  if (record.conversationId !== w.f.conversationId) {
+  if (record.chatId !== w.f.chatId) {
     if (author?.status === 'active') return author;
     // In a step run inside this session, its participants contribute (5.5).
     const step = await store.openStepOf(w.tx, w.f.id);
     if (!step?.electorateSessionId) return undefined;
-    const own = await w.tx.query(`SELECT 1 FROM plg_idaria_agent_facilitator_sessions WHERE id = $1 AND conversation_id = $2`, [step.electorateSessionId, record.conversationId]);
+    const own = await w.tx.query(`SELECT 1 FROM plg_idaria_agent_facilitator_sessions WHERE id = $1 AND conversation_id = $2`, [step.electorateSessionId, record.chatId]);
     if (own.rows.length === 0) return undefined;
     const member = await sessionMember(w.tx, step.electorateSessionId, key);
     return member ? asParticipant(member) : undefined;
@@ -344,7 +344,7 @@ async function resolveAuthor(w: Work, record: ConversationMessageRecord): Promis
 /** Is a moderation of this moderator live in the chat? Then the
  *  kernel suppresses the moderator's ordinary turn there. */
 export async function ordinaryTurnSuppressed(w: Work): Promise<boolean> {
-  const live = await store.findLiveByConversation(w.tx, w.f.channelType, w.f.conversationId);
+  const live = await store.findLiveByChat(w.tx, w.f.channelType, w.f.chatId);
   return live !== undefined && live.facilitatorAgent === w.f.facilitatorAgent;
 }
 
@@ -381,7 +381,7 @@ export interface InboundOptions {
  * engine's. So does a mention where another moderation of this moderator
  * is live, because the kernel suppresses the turn there.
  */
-async function notForTheEventPath(w: Work, record: ConversationMessageRecord, opts: InboundOptions): Promise<'left_to_hook' | 'left_to_turn' | undefined> {
+async function notForTheEventPath(w: Work, record: ChatMessageRecord, opts: InboundOptions): Promise<'left_to_hook' | 'left_to_turn' | undefined> {
   if (opts.fromHook === true) return undefined;
   // Taken through the kernel's question a moment ago, without a stored event
   // to dedupe on.
@@ -393,7 +393,7 @@ async function notForTheEventPath(w: Work, record: ConversationMessageRecord, op
 }
 
 /** One stored event, inside the moderation's unit of work. */
-export async function handleInbound(w: Work, record: ConversationMessageRecord, opts: InboundOptions = {}): Promise<InboundResult> {
+export async function handleInbound(w: Work, record: ChatMessageRecord, opts: InboundOptions = {}): Promise<InboundResult> {
   // A session chat is read through its own subscription and cursor.
   const moveCursor = async (): Promise<unknown> => {
     if (opts.keepCursor === true) return undefined;
@@ -475,7 +475,7 @@ export async function handleInbound(w: Work, record: ConversationMessageRecord, 
   return result;
 }
 
-const ledgerRow = (facilitationId: string, record: ConversationMessageRecord, now: Date): InboundRow => ({
+const ledgerRow = (facilitationId: string, record: ChatMessageRecord, now: Date): InboundRow => ({
   facilitationId,
   eventId: record.eventId,
   messageId: record.messageId,
@@ -495,13 +495,13 @@ const ledgerRow = (facilitationId: string, record: ConversationMessageRecord, no
  * a bound it is given up, and the group is told once that a message could not
  * be processed, so nobody waits for an echo that will not come.
  */
-export async function processRecord(engine: EngineCore, agentSlug: string, record: ConversationMessageRecord, opts: InboundOptions = {}): Promise<{ facilitationId: string; result: InboundResult } | undefined> {
+export async function processRecord(engine: EngineCore, agentSlug: string, record: ChatMessageRecord, opts: InboundOptions = {}): Promise<{ facilitationId: string; result: InboundResult } | undefined> {
   // The kernel states which moderation a record was stored for (a reply to
   // one of its messages, an answer to one of its cards, or simply the one
   // that reads the chat). A record without it is routed by its
   // chat.
   const processId = (record as { processId?: string }).processId;
-  const f = processId !== undefined ? await store.getFacilitation(engine.db(), processId) : await store.findRoutableByConversation(engine.db(), record.channelType, record.conversationId);
+  const f = processId !== undefined ? await store.getFacilitation(engine.db(), processId) : await store.findRoutableByChat(engine.db(), record.channelType, record.chatId);
   if (!f || f.facilitatorAgent !== agentSlug) return undefined;
   try {
     const result = await engine.work(f.id, (w) => handleInbound(w, record, opts));
@@ -515,7 +515,7 @@ export async function processRecord(engine: EngineCore, agentSlug: string, recor
   }
 }
 
-async function tellUnprocessed(engine: EngineCore, facilitationId: string, record: ConversationMessageRecord): Promise<void> {
+async function tellUnprocessed(engine: EngineCore, facilitationId: string, record: ChatMessageRecord): Promise<void> {
   try {
     await engine.work(facilitationId, async (w) => {
       await w.event('message_unprocessed', 'engine', { messageId: record.messageId, eventId: record.eventId });

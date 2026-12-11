@@ -24,7 +24,7 @@ after(async () => {
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
 const last = (conv: string): string => posts(conv).at(-1) ?? '';
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string, opts = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
   await h.settle();
@@ -66,7 +66,7 @@ test('a snapshot diff reports what was gained and lost', () => {
 });
 
 test('the handshake says what the facilitator perceives; readiness that could not be verified is said too', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('se-handshake', FOUR);
+  const conv = h.kernel.chat('se-handshake', FOUR);
   h.kernel.capabilities(conv, ['text', 'message_edits'], ['text', 'mentions']);
   h.kernel.absent.add('readiness');
   const started = await tool(conv, 'facilitation_start', { goal: 'g', definitionOfDone: 'd' });
@@ -81,18 +81,18 @@ test('the handshake says what the facilitator perceives; readiness that could no
 });
 
 test('missing consent is repaired once; when the repair fails nothing starts', { skip: PG_SKIP }, async () => {
-  const fixable = h.kernel.conversation('se-repair', [ANNA, BERT]);
+  const fixable = h.kernel.chat('se-repair', [ANNA, BERT]);
   h.kernel.notReady.set(`mira|${fixable}`, [{ code: 'consent_missing', message: 'RSC consent is outdated' }]);
   h.kernel.repairable.add(`mira|${fixable}`);
   assert.match(await tool(fixable, 'facilitation_start', { goal: 'g', definitionOfDone: 'd' }), /^Moderation created/);
-  const broken = h.kernel.conversation('se-repair-fails', [ANNA, BERT]);
+  const broken = h.kernel.chat('se-repair-fails', [ANNA, BERT]);
   h.kernel.notReady.set(`mira|${broken}`, [{ code: 'package_outdated', message: 'the app package is older than the manifest' }]);
   assert.match(await tool(broken, 'facilitation_start', { goal: 'g', definitionOfDone: 'd' }), /^Refused \(not_ready\).*package_outdated: the app package is older than the manifest/);
   assert.deepEqual(h.kernel.repairs, [`mira|${fixable}`, `mira|${broken}`]);
 });
 
 test('a vote goes out as a poll card where the session has polls; poll answers are ballots, an unverified one waits for its owner', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('se-poll', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('se-poll', [ANNA, BERT, CARA]);
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls', 'private_messages']);
   const f = await startActive(h, conv, { method: 'single', options: ['Thai', 'Pizza'] });
   const poll = h.kernel.groupPosts(conv).find((p) => p.poll !== undefined);
@@ -129,7 +129,7 @@ test('a vote goes out as a poll card where the session has polls; poll answers a
 });
 
 test('an approval vote goes out as a poll with several answers; its optionIds answer is one approval ballot (idaria#2155)', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('se-poll-approval', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('se-poll-approval', [ANNA, BERT, CARA]);
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls', 'private_messages']);
   const f = await startActive(h, conv, { method: 'approval', options: ['Thai', 'Pizza', 'Sushi'] });
   const poll = h.kernel.groupPosts(conv).find((p) => p.poll !== undefined);
@@ -144,7 +144,7 @@ test('an approval vote goes out as a poll with several answers; its optionIds an
 });
 
 test('without polls the same vote runs as chat ballots, with no card', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('se-nopoll', [ANNA, BERT]);
+  const conv = h.kernel.chat('se-nopoll', [ANNA, BERT]);
   h.kernel.capabilities(conv, ['text'], ['text']);
   await startActive(h, conv, { method: 'single', options: ['Thai', 'Pizza'] });
   assert.equal(h.kernel.groupPosts(conv).filter((p) => p.poll !== undefined).length, 0);
@@ -154,7 +154,7 @@ test('without polls the same vote runs as chat ballots, with no card', { skip: P
 });
 
 test('a meeting: agenda before it, start on time with what is perceived, time check, end; replayed session events change nothing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('se-meeting', FOUR);
+  const conv = h.kernel.chat('se-meeting', FOUR);
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls', 'private_messages']);
   h.kernel.capabilities(conv, ['text', 'card_answers', 'presence'], ['text', 'polls', 'private_messages'], { sessionRef: 'meeting-1', modality: 'online' });
   await tool(conv, 'facilitation_start', { goal: 'Quarterly planning', definitionOfDone: 'Priorities are agreed', agenda: [{ kind: 'collect', title: 'Topics' }, { kind: 'discuss', title: 'Discuss priorities', timeboxMinutes: 20 }, { kind: 'close', title: 'Close' }] });
@@ -200,7 +200,7 @@ test('a meeting: agenda before it, start on time with what is perceived, time ch
 });
 
 test('hybrid: the speaking order puts remote voices first when the room has spoken more, and rotates who starts', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('se-hybrid', FOUR);
+  const conv = h.kernel.chat('se-hybrid', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Team rules', definitionOfDone: 'Rules agreed', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
   assert.match(await tool(conv, 'facilitation_speaking_order'), /^Posted: Anna, Bert, Cara, Dave\.$/);
@@ -221,7 +221,7 @@ test('hybrid: the speaking order puts remote voices first when the room has spok
 });
 
 test('adaptation mid-session: transcribed speech appears, the facilitator announces it and waits for consent, then records speech as unconfirmed; no restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('se-adapt', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('se-adapt', [ANNA, BERT, CARA]);
   h.kernel.capabilities(conv, ['text'], ['text', 'private_messages']);
   const f = await startActive(h, conv, { method: 'single', options: ['Thai', 'Pizza'] });
   // Speech before the session gives any is not processed.
@@ -268,7 +268,7 @@ test('adaptation mid-session: transcribed speech appears, the facilitator announ
 test('explicit consent per participant: silence is not enough', { skip: PG_SKIP }, async () => {
   const strict = await createHarness({ start: '2026-11-18T09:00:00Z', config: { mediaConsentExplicit: true } });
   try {
-    const conv = strict.kernel.conversation('se-explicit', [ANNA, BERT]);
+    const conv = strict.kernel.chat('se-explicit', [ANNA, BERT]);
     strict.kernel.capabilities(conv, ['text'], ['text']);
     await startActive(strict, conv, { method: 'single', options: ['Thai', 'Pizza'] });
     await strict.kernel.changeCapabilities('mira', strict.kernel.capabilities(conv, ['text', 'transcribed_speech'], ['text']));
@@ -284,7 +284,7 @@ test('explicit consent per participant: silence is not enough', { skip: PG_SKIP 
 });
 
 test('review 7: consent to processing speech is never given by a message that is not a reply to the request', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('se-consent-bound', [ANNA, BERT]);
+  const conv = h.kernel.chat('se-consent-bound', [ANNA, BERT]);
   h.kernel.capabilities(conv, ['text'], ['text']);
   await startActive(h, conv, { method: 'consent', statement: 'We record our meetings' });
   await h.kernel.changeCapabilities('mira', h.kernel.capabilities(conv, ['text', 'transcribed_speech'], ['text']));

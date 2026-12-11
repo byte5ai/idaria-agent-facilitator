@@ -78,7 +78,7 @@ async function turn(conv: string, who: string, text: string, answer: Harness['ke
 }
 
 test('S3: the group never reads from the facilitator who has not contributed; a neutral line goes out instead', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tg-names', FOUR);
+  const conv = h.kernel.chat('tg-names', FOUR);
   const f = await startActive(h, conv, VOTE);
   await h.kernel.say(conv, 'bert', 'A');
   await h.kernel.say(conv, 'cara', 'B');
@@ -90,7 +90,7 @@ test('S3: the group never reads from the facilitator who has not contributed; a 
 });
 
 test('S6: a claim that the vote is closed is replaced by what is true', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tg-closed', FOUR);
+  const conv = h.kernel.chat('tg-closed', FOUR);
   await startActive(h, conv, { ...VOTE, deadline: new Date(h.clock.now().getTime() + 5 * 3600_000).toISOString(), closeRule: 'at_deadline' });
   for (const who of ['anna', 'bert', 'cara', 'dave']) await h.kernel.say(conv, who, 'A');
   await h.settle();
@@ -101,7 +101,7 @@ test('S6: a claim that the vote is closed is replaced by what is true', { skip: 
 });
 
 test('S5: a turn whose tool refused does not end in silence: the group reads why', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tg-refused', FOUR);
+  const conv = h.kernel.chat('tg-refused', FOUR);
   // An assignment closes when every item has its owner; it cannot be closed on request.
   await startActive(h, conv, { method: 'assignment', options: ['Notes', 'Room'] });
   const { buildTools } = await import('../src/tools/index.js');
@@ -115,7 +115,7 @@ test('S5: a turn whose tool refused does not end in silence: the group reads why
 });
 
 test('D28: asked to close a vote that waits for its deadline, the tool puts "close now" to the group instead of refusing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tg-close-now', FOUR);
+  const conv = h.kernel.chat('tg-close-now', FOUR);
   await startActive(h, conv, { ...VOTE, deadline: new Date(h.clock.now().getTime() + 5 * 3600_000).toISOString(), closeRule: 'at_deadline' });
   for (const who of ['anna', 'bert', 'cara', 'dave']) await h.kernel.say(conv, who, 'A');
   await h.settle();
@@ -131,7 +131,7 @@ test('D28: asked to close a vote that waits for its deadline, the tool puts "clo
 });
 
 test('S5: a refusal the model already explained is not said twice, and a turn without a refusal stays silent', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tg-refused-said', FOUR);
+  const conv = h.kernel.chat('tg-refused-said', FOUR);
   await startActive(h, conv, VOTE);
   const { buildTools } = await import('../src/tools/index.js');
   const said = await turn(conv, 'dave', 'Please close the vote now', async (request) => {

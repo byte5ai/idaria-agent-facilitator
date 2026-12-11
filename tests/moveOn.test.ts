@@ -25,9 +25,9 @@ async function say(conv: string, who: string, text: string) {
   return record;
 }
 async function collectStep(conv: string, language?: 'de'): Promise<string> {
-  h.kernel.conversation(conv, FOUR);
-  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', format: 'decision', ...(language ? { language } : {}) }, { conversation: conv });
-  await h.tool('facilitation_open', {}, { conversation: conv });
+  h.kernel.chat(conv, FOUR);
+  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', format: 'decision', ...(language ? { language } : {}) }, { chat: conv });
+  await h.tool('facilitation_open', {}, { chat: conv });
   return (await h.facilitation(conv)).id;
 }
 const collected = async (id: string): Promise<string[]> => (await store.listContributions(h.db.pool, id)).filter((c) => c.status === 'valid').map((c) => String(c.payload['text']));
@@ -82,11 +82,11 @@ test('a message about the process reaches the facilitator turn instead of being 
 // ── S4: the discussing step ─────────────────────────────────────────────────
 
 async function discussStep(conv: string, language?: 'de'): Promise<string> {
-  h.kernel.conversation(conv, FOUR);
+  h.kernel.chat(conv, FOUR);
   await h.tool(
     'facilitation_start',
     { goal: 'Pick a venue', agenda: [{ kind: 'discuss', title: 'Talk it through' }, { kind: 'decide', title: 'Vote', method: 'single', options: ['Harbour', 'Garden'] }], open: true, ...(language ? { language } : {}) },
-    { conversation: conv },
+    { chat: conv },
   );
   return (await h.facilitation(conv)).id;
 }
@@ -117,6 +117,6 @@ test('S4: in German the word is "weiter", and the speaking order no longer uses 
 test('S4: after the silent voices were invited, the group is told how the step ends', { skip: PG_SKIP }, async () => {
   await discussStep('mo-discuss-invite');
   await say('mo-discuss-invite', 'anna', 'I prefer the harbour because of the space');
-  await h.tool('facilitation_step', { action: 'close' }, { conversation: 'mo-discuss-invite' });
+  await h.tool('facilitation_step', { action: 'close' }, { chat: 'mo-discuss-invite' });
   assert.match(posts('mo-discuss-invite').at(-1) ?? '', /write "next" to close this step/);
 });

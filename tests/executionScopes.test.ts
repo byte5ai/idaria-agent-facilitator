@@ -31,7 +31,7 @@ after(async () => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string) {
   const record = await h.kernel.say(conv, who, text);
   await h.settle();
@@ -43,8 +43,8 @@ const people = (processId: string, kind: 'configuring' | 'active' | 'closing' | 
   (h.kernel.scopeOf(processId, kind, eventId)?.targets ?? []).flatMap((t) => (t.kind === 'person' ? [`${t.principalId}${t.restriction ? `:${t.restriction}` : ''}`] : [])).sort();
 const authorized = (processId: string) => h.kernel.authorizations.filter((a) => a.processId === processId);
 
-test('the five scopes follow the lifecycle: configuring takes the reservation, the handshake opens active, the result its closing, and the close gives the conversation back', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('es-life', THREE);
+test('the five scopes follow the lifecycle: configuring takes the reservation, the handshake opens active, the result its closing, and the close gives the chat back', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('es-life', THREE);
   const deadline = new Date(h.clock.now().getTime() + 2 * DAY_MS);
   assert.match(await tool(conv, 'facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', deadline: deadline.toISOString(), ...VOTE }), /^Moderation created/);
   const f = await h.facilitation(conv);
@@ -90,7 +90,7 @@ test('the five scopes follow the lifecycle: configuring takes the reservation, t
 });
 
 test('nothing is posted, written privately or asked of the model without an authorization from the scope of the phase', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('es-all', THREE);
+  const conv = h.kernel.chat('es-all', THREE);
   const f = await startActive(h, conv, { ...VOTE, deadline: new Date(h.clock.now().getTime() + 3 * HOUR_MS).toISOString(), reminderMinutesBefore: [60] });
   h.kernel.onTurn = () => 'Let us hear from everybody first.';
   try {
@@ -122,45 +122,45 @@ test('nothing is posted, written privately or asked of the model without an auth
 });
 
 test('a kernel without execution scopes: nothing starts, and the facilitator is told what is missing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('es-old-kernel', THREE);
-  for (const missing of [['execution'], ['agentTurn', 'conversationSend'], ['messages']] as const) {
+  const conv = h.kernel.chat('es-old-kernel', THREE);
+  for (const missing of [['execution'], ['agentTurn', 'chatSend'], ['messages']] as const) {
     for (const name of missing) h.kernel.absent.add(name);
     try {
       const answer = await tool(conv, 'facilitation_start', { goal: 'Pick a venue', ...VOTE });
       assert.match(answer, /^Refused \(instance_too_old\)/);
       assert.match(answer, /Nothing was started/);
-      for (const name of missing) assert.match(answer, new RegExp({ execution: 'executionAuthorization', agentTurn: 'agentTurn@2', conversationSend: 'conversationSend@2', messages: 'conversationMessages@2' }[name]));
+      for (const name of missing) assert.match(answer, new RegExp({ execution: 'executionAuthorization', agentTurn: 'agentTurn@2', chatSend: 'chatSend@2', messages: 'chatMessages@2' }[name]));
     } finally {
       for (const name of missing) h.kernel.absent.delete(name);
     }
   }
   assert.equal((await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv])).rows.length, 0);
   assert.deepEqual(posts(conv), []);
-  assert.equal(h.kernel.scopes.filter((s) => s.targets.some((t) => t.kind === 'conversation' && t.conversationId === conv)).length, 0);
+  assert.equal(h.kernel.scopes.filter((s) => s.targets.some((t) => t.kind === 'chat' && t.chatId === conv)).length, 0);
 });
 
-test('a conversation an agent discussion holds is not taken; a start that fails later gives its scope and the reservation back', { skip: PG_SKIP }, async () => {
-  const busy = h.kernel.conversation('es-busy', THREE);
+test('a chat an agent discussion holds is not taken; a start that fails later gives its scope and the reservation back', { skip: PG_SKIP }, async () => {
+  const busy = h.kernel.chat('es-busy', THREE);
   h.kernel.discussions.add(busy);
   const answer = await tool(busy, 'facilitation_start', { goal: 'Pick a venue', ...VOTE });
-  assert.match(answer, /^Refused \(conversation_taken\)/);
+  assert.match(answer, /^Refused \(chat_taken\)/);
   assert.match(answer, /agent discussion/);
   h.kernel.discussions.delete(busy);
 
-  const unready = h.kernel.conversation('es-unready', THREE);
+  const unready = h.kernel.chat('es-unready', THREE);
   h.kernel.notReady.set(`mira|${unready}`, [{ code: 'app_not_installed', message: 'the app is not installed in this chat' }]);
   assert.match(await tool(unready, 'facilitation_start', { goal: 'Pick a venue', ...VOTE }), /^Refused \(not_ready\).*app_not_installed/);
   h.kernel.notReady.delete(`mira|${unready}`);
-  const left = h.kernel.scopes.filter((s) => s.targets.some((t) => t.kind === 'conversation' && t.conversationId === unready));
+  const left = h.kernel.scopes.filter((s) => s.targets.some((t) => t.kind === 'chat' && t.chatId === unready));
   assert.deepEqual(left.map((s) => s.state), ['ended']);
-  assert.ok(h.kernel.reservations.filter((r) => r.conversationId === unready).every((r) => r.releasedAt !== undefined));
+  assert.ok(h.kernel.reservations.filter((r) => r.chatId === unready).every((r) => r.releasedAt !== undefined));
   assert.equal((await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_scopes s WHERE NOT EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_facilitations f WHERE f.id = s.facilitation_id)`)).rows.length, 0, 'no scope on record without its moderation');
   // And it can start once the channel is ready.
   assert.match(await tool(unready, 'facilitation_start', { goal: 'Pick a venue', ...VOTE }), /^Moderation created/);
 });
 
-test("an operator's stop: no turn, no post, no scheduler action; it is on record, and what is essential goes out when the stop is lifted", { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('es-stop', THREE);
+test("an administrator's stop: no turn, no post, no scheduler action; it is on record, and what is essential goes out when the stop is lifted", { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('es-stop', THREE);
   const deadline = new Date(h.clock.now().getTime() + 2 * HOUR_MS);
   const f = await startActive(h, conv, { ...VOTE, deadline: deadline.toISOString() });
   const before = posts(conv).length;
@@ -196,7 +196,7 @@ test("an operator's stop: no turn, no post, no scheduler action; it is on record
   assert.ok(posts(conv).length > before);
 
   // A moderator that is stopped cannot open a moderation, and says why.
-  const other = h.kernel.conversation('es-stop-open', THREE);
+  const other = h.kernel.chat('es-stop-open', THREE);
   await tool(other, 'facilitation_start', { goal: 'Pick a venue', ...VOTE });
   h.kernel.killSwitch.agents.add('mira');
   try {
@@ -209,7 +209,7 @@ test("an operator's stop: no turn, no post, no scheduler action; it is on record
 });
 
 test('a turn that needs more model calls than it reserved returns no text, and the group is told; a used-up budget is said once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('es-budget', THREE);
+  const conv = h.kernel.chat('es-budget', THREE);
   const f = await startActive(h, conv, VOTE);
   h.kernel.onTurn = () => 'This text must never be posted.';
   h.kernel.turnModelCalls = TURN_MODEL_CALLS + 3;
@@ -240,7 +240,7 @@ test('a turn that needs more model calls than it reserved returns no text, and t
 });
 
 test('a deadline the facilitation gets later moves the scope of the moderation with it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('es-deadline', THREE);
+  const conv = h.kernel.chat('es-deadline', THREE);
   const f = await startActive(h, conv, VOTE);
   const before = h.kernel.scopeOf(f.id, 'active')?.deadline;
   const deadline = new Date(h.clock.now().getTime() + 5 * DAY_MS);
@@ -253,8 +253,8 @@ test('a deadline the facilitation gets later moves the scope of the moderation w
   assert.equal(after, new Date(deadline.getTime() + SCOPE_MARGIN_MS).toISOString());
 });
 
-test('setting up is bounded: when the configuring scope runs out the facilitation ends with a short note and gives the conversation back', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('es-setup', THREE);
+test('setting up is bounded: when the configuring scope runs out the facilitation ends with a short note and gives the chat back', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('es-setup', THREE);
   await tool(conv, 'facilitation_start', { goal: 'Pick a venue', ...VOTE });
   const f = await h.facilitation(conv);
   h.clock.advance(71 * HOUR_MS);
@@ -270,8 +270,8 @@ test('setting up is bounded: when the configuring scope runs out the facilitatio
   assert.deepEqual(h.kernel.scopes.filter((s) => s.processId === f.id).map((s) => `${s.kind}${s.eventId ? `/${s.eventId}` : ''}`), ['configuring', 'closing/abort']);
 });
 
-test('a stop ends without a result under a closing scope of its own, and the report still goes out after the conversation was given back', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('es-abort', FOUR);
+test('a stop ends without a result under a closing scope of its own, and the report still goes out after the chat was given back', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('es-abort', FOUR);
   const f = await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'stop');
   assert.equal((await h.facilitation(conv)).phase, 'aborted');

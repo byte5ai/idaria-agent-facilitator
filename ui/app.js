@@ -21,7 +21,7 @@
       empty: 'No moderations match.',
       columns: {
         facilitator: 'Moderator',
-        conversation: 'Chat',
+        chat: 'Chat',
         phase: 'Phase and format',
         participants: 'Participants',
         counts: 'Counts',
@@ -63,7 +63,7 @@
       empty: 'Keine passenden Moderationen.',
       columns: {
         facilitator: 'Moderator',
-        conversation: 'Chat',
+        chat: 'Chat',
         phase: 'Phase und Format',
         participants: 'Teilnehmende',
         counts: 'Zahlen',
@@ -98,7 +98,7 @@
   };
 
   var PHASES = ['configuring', 'active', 'concluding', 'closed', 'aborted'];
-  var COLUMNS = ['facilitator', 'conversation', 'phase', 'participants', 'counts', 'dates', 'actions'];
+  var COLUMNS = ['facilitator', 'chat', 'phase', 'participants', 'counts', 'dates', 'actions'];
   // Behind idaria Admin the API is under /bot-api, on the kernel under /api.
   var API_BASES = ['/bot-api/v1/facilitation', '/api/v1/facilitation'];
 
@@ -193,7 +193,7 @@
       };
       tr.appendChild(node('td', f.facilitator));
       // Chat ids are long and have no spaces: let them break anywhere.
-      tr.appendChild(node('td', f.channelType + ' · ' + f.conversationId, { class: 'break-all font-mono text-sm' }));
+      tr.appendChild(node('td', f.channelType + ' · ' + f.chatId, { class: 'break-all font-mono text-sm' }));
       var state = document.createElement('td');
       state.appendChild(node('div', phase));
       state.appendChild(node('div', t.formats[f.format] || f.format, { class: 'harness-subtitle' }));

@@ -5,7 +5,7 @@
 // every item is done or past its due date.
 
 import { correlate } from './correlation.js';
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../clock.js';
 import { insert, one, update } from '../db/sql.js';
@@ -167,7 +167,7 @@ export async function markActionDone(w: Work, item: ActionItem, owner: Pick<Part
  * ago), the follow-up answers it; this moderation
  * does not start a turn for it as well.
  */
-async function meantForFollowup(w: Work, record: ConversationMessageRecord, principal: string): Promise<boolean> {
+async function meantForFollowup(w: Work, record: ChatMessageRecord, principal: string): Promise<boolean> {
   if (record.addressedToBot !== true || w.f.phase !== 'active') return false;
   // The follow-up may have handled the message first: the item is done by
   // then, and with the last item the follow-up itself has ended.
@@ -176,7 +176,7 @@ async function meantForFollowup(w: Work, record: ConversationMessageRecord, prin
       WHERE f.id <> $1 AND f.facilitator_agent = $2 AND f.channel_type = $3 AND f.conversation_id = $4 AND a.owner_principal = $5
         AND ((a.status = 'confirmed' AND f.followup_state = 'active') OR (a.status = 'done' AND a.done_at > $6))
       LIMIT 1`,
-    [w.f.id, w.f.facilitatorAgent, w.f.channelType, w.f.conversationId, principal, new Date(w.now.getTime() - MINUTE_MS)],
+    [w.f.id, w.f.facilitatorAgent, w.f.channelType, w.f.chatId, principal, new Date(w.now.getTime() - MINUTE_MS)],
   );
   return theirs.rows.length > 0;
 }
@@ -255,7 +255,7 @@ async function somethingElseWaits(w: Work, principal: string): Promise<boolean> 
         AND (EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_acks k WHERE k.facilitation_id = f.id AND k.status = 'pending' AND k.principal = $4)
              OR EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_proposals p WHERE p.facilitation_id = f.id AND p.status = 'open'))
       LIMIT 1`,
-    [w.f.id, w.f.channelType, w.f.conversationId, principal],
+    [w.f.id, w.f.channelType, w.f.chatId, principal],
   );
   return other.rows.length > 0;
 }
@@ -328,7 +328,7 @@ export function installActionItems(): void {
     // The group's reminder names its item in its key, so that a reply to it
     // is bound to that item (remindedItemOf).
     const inGroup = { purpose: 'action_reminder', key: `${item.id}:${job.id}`, text: t.actionReminderGroup(owner.displayName, item.number, item.description, due(w, item)), mentions: [mention(owner)] };
-    if (w.engine.deps.kernel.conversationSend() === undefined) {
+    if (w.engine.deps.kernel.chatSend() === undefined) {
       w.post({ ...inGroup, to: 'group', deliveryClass: 'droppable', versionBound: false });
     } else {
       w.post({

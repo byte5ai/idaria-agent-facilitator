@@ -22,7 +22,7 @@ test('two facilitators do not share a quota; one has its own limit; the instance
   const h = await createHarness({ config: { maxActivePerFacilitator: 2, maxActiveInstance: 3, startsPerHourPerFacilitator: 100, facilitatorLimits: { mira: { active: 1 } } } });
   try {
     const start = (agent: string, n: number): Promise<string> =>
-      h.tool('facilitation_start', { goal: `g${String(n)}`, definitionOfDone: 'd' }, { agent, conversation: h.kernel.conversation(`qt-${agent}-${String(n)}`, [ANNA, BERT]) });
+      h.tool('facilitation_start', { goal: `g${String(n)}`, definitionOfDone: 'd' }, { agent, chat: h.kernel.chat(`qt-${agent}-${String(n)}`, [ANNA, BERT]) });
     // Mira's own limit is one.
     assert.match(await start('mira', 1), /^Moderation created/);
     assert.match(await start('mira', 2), /^Refused \(quota_active\): System notice: this moderator already runs 1 moderations/);

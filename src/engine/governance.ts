@@ -35,7 +35,7 @@ export interface FacilitationMetadata {
   id: string;
   facilitator: string;
   channelType: string;
-  conversationId: string;
+  chatId: string;
   phase: Phase;
   /** Where it is in the lifecycle of the specification (5.2): the phase,
    *  and after the close `following_up` or `ended`. */
@@ -109,7 +109,7 @@ export async function listMetadata(q: Queryable, filter: { phase?: string; facil
       id: f.id,
       facilitator: f.facilitatorAgent,
       channelType: f.channelType,
-      conversationId: f.conversationId,
+      chatId: f.chatId,
       phase: f.phase,
       state: lifecycleOf(f),
       format: f.format,
@@ -151,7 +151,7 @@ async function audit(engine: EngineCore, facilitationId: string, action: AccessA
 
 /** Contents and protocol for an administrator: audited, with a stated reason, and
  *  noted in the moderation's own protocol. */
-export async function operatorContent(engine: EngineCore, facilitationId: string, actor: string, reason: string | undefined): Promise<{ protocol: string; goal: string }> {
+export async function adminContent(engine: EngineCore, facilitationId: string, actor: string, reason: string | undefined): Promise<{ protocol: string; goal: string }> {
   const stated = requireReason(reason);
   const f = await store.getFacilitation(engine.db(), facilitationId);
   if (!f) throw new Refusal('not_found', 'No such moderation.');
@@ -162,13 +162,13 @@ export async function operatorContent(engine: EngineCore, facilitationId: string
 }
 
 /** An administrator ends a moderation: audited, and reported in the group. */
-export async function operatorTerminate(engine: EngineCore, facilitationId: string, actor: string, reason: string | undefined): Promise<Facilitation> {
+export async function adminTerminate(engine: EngineCore, facilitationId: string, actor: string, reason: string | undefined): Promise<Facilitation> {
   const stated = requireReason(reason);
   const f = await store.getFacilitation(engine.db(), facilitationId);
   if (!f) throw new Refusal('not_found', 'No such moderation.');
   if (!LIVE_PHASES.includes(f.phase)) throw new Refusal('not_live', `The moderation is already ${f.phase}.`);
   await audit(engine, f.id, 'terminate', actor, stated);
-  return abortFacilitation(engine, f.id, { reason: texts(f.language).abortOperator(stated), actor: 'operator' });
+  return abortFacilitation(engine, f.id, { reason: texts(f.language).abortAdmin(stated), actor: 'operator' });
 }
 
 export const listAudit = (q: Queryable, facilitationId: string): Promise<AccessAudit[]> =>

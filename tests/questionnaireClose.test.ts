@@ -31,7 +31,7 @@ beforeEach(() => {
   if (!PG_SKIP) h.kernel.cardSupport = TEAMS;
 });
 
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, caller });
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
 const PAUSE = { title: 'Pause', questions: [{ id: 'minutes', label: 'Wie viele Minuten soll die Pause dauern?', kind: 'number', min: 5, max: 60 }] };
 const minutes = (text: string): CardAnswerValue[] => [{ questionId: 'minutes', kind: 'text', text }];
@@ -47,7 +47,7 @@ async function say(conv: string, who: string, text: string): Promise<void> {
 }
 
 test('D37: one participant answers the questionnaire the facilitation is for: it counts, the definition of done is met, and the result names the answer', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('qc-repro', FOUR);
+  const conv = h.kernel.chat('qc-repro', FOUR);
   assert.match(await tool(conv, 'facilitation_start', { goal: 'Pausendauer im Testlauf', definitionOfDone: 'Alle haben geantwortet', participants: ['Anna'], open: true }), /opened/);
   assert.match(await tool(conv, 'facilitation_questionnaire', PAUSE), /^Posted as a card/);
   const posted = h.kernel.cards(conv).at(-1);
@@ -68,7 +68,7 @@ test('D37: one participant answers the questionnaire the facilitation is for: it
 });
 
 test('D37: an answer is that person\'s contribution: the status lists it, the turn knows the answers, and only who did not answer is invited', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('qc-status', FOUR);
+  const conv = h.kernel.chat('qc-status', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna', 'Bert', 'Cara'], open: true });
   await tool(conv, 'facilitation_questionnaire', PAUSE);
   await answer(conv, 'anna', '15min');
@@ -93,7 +93,7 @@ test('D37: an answer is that person\'s contribution: the status lists it, the tu
 });
 
 test('D37: a questionnaire posted as what the facilitation is for closes it when the last participant answered', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('qc-flag', FOUR);
+  const conv = h.kernel.chat('qc-flag', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Die Umfrage ist ausgewertet', participants: ['Anna', 'Bert'], open: true });
   assert.match(await tool(conv, 'facilitation_questionnaire', { ...PAUSE, closesWhenAllAnswered: true }), /The moderation closes by itself, with the answers as the result, once everybody answered/);
   await answer(conv, 'anna', '15');
@@ -105,13 +105,13 @@ test('D37: a questionnaire posted as what the facilitation is for closes it when
 });
 
 test('D37: without that, and with another definition of done, answers do not end anything; next to a vote an answer is no vote', { skip: PG_SKIP }, async () => {
-  const open = h.kernel.conversation('qc-not-ending', FOUR);
+  const open = h.kernel.chat('qc-not-ending', FOUR);
   await tool(open, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna'], open: true });
   await tool(open, 'facilitation_questionnaire', PAUSE);
   await answer(open, 'anna', '15');
   assert.equal((await h.facilitation(open)).phase, 'active');
 
-  const vote = h.kernel.conversation('qc-vote', FOUR);
+  const vote = h.kernel.chat('qc-vote', FOUR);
   await tool(vote, 'facilitation_start', { goal: 'Samstag oder Sonntag?', method: 'single', options: ['Samstag', 'Sonntag'], participants: ['Anna', 'Bert'], open: true });
   await tool(vote, 'facilitation_questionnaire', PAUSE);
   await answer(vote, 'anna', '15');
@@ -121,7 +121,7 @@ test('D37: without that, and with another definition of done, answers do not end
 
 test('D38: closing on request is one tool call: the only participant concludes at once, and the result holds the answers', { skip: PG_SKIP }, async () => {
   assert.equal(TURN_MODEL_CALLS, 16, 'a turn reserves sixteen model calls');
-  const conv = h.kernel.conversation('qc-close-one', FOUR);
+  const conv = h.kernel.chat('qc-close-one', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna'], open: true });
   await tool(conv, 'facilitation_questionnaire', PAUSE);
   await answer(conv, 'anna', '15min');
@@ -141,7 +141,7 @@ test('D38: closing on request is one tool call: the only participant concludes a
 });
 
 test('D38: closing the last step does not leave the facilitation open: the close follows in the same call', { skip: PG_SKIP }, async () => {
-  const one = h.kernel.conversation('qc-step-one', FOUR);
+  const one = h.kernel.chat('qc-step-one', FOUR);
   await tool(one, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna'], open: true });
   await tool(one, 'facilitation_questionnaire', PAUSE);
   await answer(one, 'anna', '15');
@@ -152,7 +152,7 @@ test('D38: closing the last step does not leave the facilitation open: the close
   // With others in the group it is theirs to object: the moderation
   // concludes and the final summary is put to them inside the closing; it is
   // confirmed when no objection stands at the end of its window (spec 5.2).
-  const three = h.kernel.conversation('qc-step-three', FOUR);
+  const three = h.kernel.chat('qc-step-three', FOUR);
   await tool(three, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna', 'Bert', 'Cara'], open: true });
   await tool(three, 'facilitation_questionnaire', PAUSE);
   for (const who of ['anna', 'bert', 'cara']) await answer(three, who, '15');
@@ -174,7 +174,7 @@ test('D38: closing the last step does not leave the facilitation open: the close
 });
 
 test('D39: a deadline given as a span from now is set by the engine, and the answer of the start says which deadline holds', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('qc-deadline', FOUR);
+  const conv = h.kernel.chat('qc-deadline', FOUR);
   const now = h.clock.now().getTime();
   const started = await tool(conv, 'facilitation_start', { goal: 'Samstag oder Sonntag?', method: 'single', options: ['Samstag', 'Sonntag'], deadlineInMinutes: 90, open: true });
   assert.match(started, /\nDeadline: /);
@@ -186,14 +186,14 @@ test('D39: a deadline given as a span from now is set by the engine, and the ans
   const scope = h.kernel.scopeOf(f.id, 'active');
   assert.ok(scope && new Date(scope.deadline).getTime() < now + 3 * 60 * MINUTE_MS, 'the active scope ends with the deadline, not after thirty days');
 
-  const other = h.kernel.conversation('qc-deadline-other', FOUR);
+  const other = h.kernel.chat('qc-deadline-other', FOUR);
   assert.match(await tool(other, 'facilitation_start', { goal: 'x', deadlineInMinutes: 90, deadline: '2026-11-21T17:00:00+01:00' }), /^Refused \(bad_deadline\)/);
   assert.match(await tool(other, 'facilitation_start', { goal: 'x', deadlineInMinutes: 0 }), /^Refused \(bad_deadline\)/);
   assert.match(await tool(other, 'facilitation_start', { goal: 'Samstag oder Sonntag?', method: 'single', options: ['Samstag', 'Sonntag'] }), /No deadline is set\. If the request named one, call facilitation_start again/);
 });
 
 test('1.5.7: a questionnaire answer is acknowledged in the group as "who, and how many", without the question or the answer; a chat ballot is recorded quietly', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('qc-echo', FOUR);
+  const conv = h.kernel.chat('qc-echo', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna', 'Bert', 'Cara'], open: true });
   await tool(conv, 'facilitation_questionnaire', PAUSE);
   const before = posts(conv).length;
@@ -204,7 +204,7 @@ test('1.5.7: a questionnaire answer is acknowledged in the group as "who, and ho
   assert.deepEqual(echoes, ['Antwort von Anna erfasst (1 von 3)', 'Antwort von Bert erfasst (2 von 3)', 'Antwort von Anna geändert (2 von 3)']);
   assert.ok(echoes.every((e) => !/Minuten|15|10|20/.test(e.replace(/\(\d von \d\)/, ''))), 'neither the question nor an answer');
 
-  const vote = h.kernel.conversation('qc-echo-vote', FOUR);
+  const vote = h.kernel.chat('qc-echo-vote', FOUR);
   await tool(vote, 'facilitation_start', { goal: 'Samstag oder Sonntag?', method: 'single', options: ['Samstag', 'Sonntag'], participants: ['Anna', 'Bert'], open: true });
   // A chat ballot is recorded quietly (spec 5.3, 5.14): no echo at all.
   const quiet = posts(vote).length;
@@ -215,7 +215,7 @@ test('1.5.7: a questionnaire answer is acknowledged in the group as "who, and ho
 });
 
 test('1.5.7: a facilitation closed with a questionnaire nobody answered says so in its result; without a questionnaire the line is not there', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('qc-unanswered', FOUR);
+  const conv = h.kernel.chat('qc-unanswered', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna'], open: true });
   await tool(conv, 'facilitation_questionnaire', PAUSE);
   assert.match(await tool(conv, 'facilitation_close'), /^Concluded/);
@@ -226,7 +226,7 @@ test('1.5.7: a facilitation closed with a questionnaire nobody answered says so 
   assert.equal(result, 'Ergebnis zu "Pause planen":\nAuf den Fragebogen "Pause" hat niemand geantwortet, deshalb gibt es keine Antworten zu berichten.\nDiese Moderation ist abgeschlossen. Danke euch.');
   assert.ok(posts(conv).includes(`${result}\n\nErgebnis-Status: veröffentlicht`));
 
-  const plain = h.kernel.conversation('qc-no-questionnaire', FOUR);
+  const plain = h.kernel.chat('qc-no-questionnaire', FOUR);
   await tool(plain, 'facilitation_start', { goal: 'Pause planen', definitionOfDone: 'Wir wissen, wie lang die Pause ist', participants: ['Anna'], open: true });
   await tool(plain, 'facilitation_close');
   await h.settle();

@@ -53,8 +53,8 @@ after(async () => {
 });
 
 test('a ranked vote asked for with the "decision" format: the vote is open after the handshake and the first ballots conclude it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('sv-live', [ANNA, BERT]);
-  await h.tool('facilitation_start', { goal: 'Pick the name', format: 'decision', method: 'ranked', options: ['Alpha', 'Bravo', 'Charlie'], open: true }, { conversation: conv });
+  const conv = h.kernel.chat('sv-live', [ANNA, BERT]);
+  await h.tool('facilitation_start', { goal: 'Pick the name', format: 'decision', method: 'ranked', options: ['Alpha', 'Bravo', 'Charlie'], open: true }, { chat: conv });
   const f = await h.facilitation(conv);
   const steps = await store.listSteps(h.db.pool, f.id);
   assert.deepEqual(steps.map((s) => [s.kind, s.status]), [['decide', 'open']]);

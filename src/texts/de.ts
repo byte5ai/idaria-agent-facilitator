@@ -420,10 +420,10 @@ export const de: Texts = {
   guardFallback: () => 'Ich konnte meine Antwort gerade nicht in Worte fassen. Fragt nach dem "Status", um zu sehen, wo wir stehen.',
   abortConfiguringExpired: () => 'sie wurde nicht innerhalb der Zeit eröffnet, die das Einrichten einer Moderation dauern darf',
   abortLifetime: (days) => `die maximale Dauer von ${String(days)} Tagen ist erreicht`,
-  abortOperator: (reason) => `ein Administrator hat sie beendet (${reason})`,
+  abortAdmin: (reason) => `ein Administrator hat sie beendet (${reason})`,
   abortAgentDisabled: () => 'dieser Moderator wurde von einem Administrator deaktiviert und kann nicht mehr moderieren',
   abortAgentDeleted: () => 'dieser Moderator wird von einem Administrator gelöscht',
-  abortArchetypeRemoved: () => 'der Blueprint Moderator wird von dieser Instanz entfernt, deshalb kann hier kein Moderator mehr moderieren',
+  abortBlueprintRemoved: () => 'der Blueprint Moderator wird von dieser Instanz entfernt, deshalb kann hier kein Moderator mehr moderieren',
   notVisible: () => 'Du nimmst an dieser Moderation nicht teil, deshalb steht dir ihr Protokoll nicht zur Verfügung.',
 
   // ── Sessions und Medien ──────────────────────────────────────────────────

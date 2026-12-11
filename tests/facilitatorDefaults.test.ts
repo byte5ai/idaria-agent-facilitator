@@ -1,7 +1,7 @@
 // Per-moderator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066): the
 // administrator sets default methods and the reminder policy on the moderator's
 // page; the kernel hands them over with the moderator's profile
-// (`AgentProfile.archetypeSettings`). They sit over the instance settings,
+// (`AgentProfile.blueprintSettings`). They sit over the instance settings,
 // which stay the default for everything a moderator does not set.
 
 import assert from 'node:assert/strict';
@@ -81,10 +81,10 @@ after(async () => {
 const OPTIONS = ['Harbour', 'Old Town', 'Castle Hill'];
 const inHours = (hours: number): string => new Date(h.clock.now().getTime() + hours * HOUR_MS).toISOString();
 const steps = async (conv: string) => store.listSteps(h.db.pool, (await h.facilitation(conv)).id);
-const tool = (conv: string, name: string, args: Record<string, unknown>, agent = 'mira'): Promise<string> => h.tool(name, args, { conversation: conv, agent });
+const tool = (conv: string, name: string, args: Record<string, unknown>, agent = 'mira'): Promise<string> => h.tool(name, args, { chat: conv, agent });
 
 test("a facilitator's reminder offsets are its facilitations' reminder policy", { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('fd-reminders', [ANNA, BERT]);
+  const conv = h.kernel.chat('fd-reminders', [ANNA, BERT]);
   const f = await startActive(h, conv, { method: 'single', options: OPTIONS, deadline: inHours(96) });
   assert.deepEqual(f.reminderPolicy.offsetsHours, [48, 6]);
   assert.deepEqual(f.reminderPolicy.baseHours, [48, 6]);
@@ -92,7 +92,7 @@ test("a facilitator's reminder offsets are its facilitations' reminder policy", 
 });
 
 test('a vote that names options without a method uses the default decision method', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('fd-vote', [ANNA, BERT]);
+  const conv = h.kernel.chat('fd-vote', [ANNA, BERT]);
   await startActive(h, conv, { options: OPTIONS, deadline: inHours(72) });
   const [step] = await steps(conv);
   assert.equal(step?.method, 'approval');
@@ -100,21 +100,21 @@ test('a vote that names options without a method uses the default decision metho
 });
 
 test("templates take the facilitator's default methods; a consent step stays consent", { skip: PG_SKIP }, async () => {
-  const decision = h.kernel.conversation('fd-decision', [ANNA, BERT]);
+  const decision = h.kernel.chat('fd-decision', [ANNA, BERT]);
   await tool(decision, 'facilitation_start', { goal: 'Pick a venue', format: 'decision' });
   assert.equal((await steps(decision)).find((s) => s.kind === 'decide')?.method, 'approval');
 
-  const prioritisation = h.kernel.conversation('fd-prio', [ANNA, BERT]);
+  const prioritisation = h.kernel.chat('fd-prio', [ANNA, BERT]);
   await tool(prioritisation, 'facilitation_start', { goal: 'Order the backlog', format: 'prioritisation' });
   assert.equal((await steps(prioritisation)).find((s) => s.kind === 'prioritise')?.method, 'approval');
 
-  const alignment = h.kernel.conversation('fd-alignment', [ANNA, BERT]);
+  const alignment = h.kernel.chat('fd-alignment', [ANNA, BERT]);
   await tool(alignment, 'facilitation_start', { goal: 'Agree on the roadmap', format: 'alignment' });
   assert.equal((await steps(alignment)).find((s) => s.kind === 'decide')?.method, 'consent');
 });
 
 test("a ranked vote takes the facilitator's points per rank", { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('fd-points', [ANNA, BERT]);
+  const conv = h.kernel.chat('fd-points', [ANNA, BERT]);
   await startActive(h, conv, { options: OPTIONS, deadline: inHours(72) }, 'lena');
   const [step] = await steps(conv);
   assert.equal(step?.method, 'ranked');
@@ -122,19 +122,19 @@ test("a ranked vote takes the facilitator's points per rank", { skip: PG_SKIP },
 });
 
 test('a facilitator without settings follows the instance settings', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('fd-instance', [ANNA, BERT]);
+  const conv = h.kernel.chat('fd-instance', [ANNA, BERT]);
   const f = await startActive(h, conv, { method: 'ranked', options: OPTIONS, deadline: inHours(72) }, 'jonas');
   assert.deepEqual(f.reminderPolicy.offsetsHours, [24, 2]);
   const [step] = await steps(conv);
   assert.deepEqual(step?.methodConfig['points'], [3, 2, 1]);
 
-  const template = h.kernel.conversation('fd-instance-template', [ANNA, BERT]);
+  const template = h.kernel.chat('fd-instance-template', [ANNA, BERT]);
   await tool(template, 'facilitation_start', { goal: 'Pick a venue', format: 'decision' }, 'jonas');
   assert.equal((await steps(template)).find((s) => s.kind === 'decide')?.method, 'ranked');
 });
 
 test("a deadline change derives the reminders from the facilitator's offsets again", { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('fd-deadline', [ANNA, BERT]);
+  const conv = h.kernel.chat('fd-deadline', [ANNA, BERT]);
   const f = await startActive(h, conv, { method: 'single', options: OPTIONS, deadline: inHours(96) });
   const next = inHours(144);
   await tool(conv, 'facilitation_propose_change', { change: 'deadline', deadline: next });

@@ -13,9 +13,9 @@ import { ACCESS_SCOPE_REQUIRED_CODE } from '@idaria/plugin-api';
 
 import { Refusal } from '../engine/core.js';
 import type { FacilitationEngine } from '../engine/engine.js';
-import { listAudit, listMetadata, operatorContent, operatorTerminate } from '../engine/governance.js';
+import { listAudit, listMetadata, adminContent, adminTerminate } from '../engine/governance.js';
 
-export const OPERATOR_API_PREFIX = '/api/v1/facilitation';
+export const ADMIN_API_PREFIX = '/api/v1/facilitation';
 
 /** The access scope that opens the contents of a moderation (ADR 0424),
  *  declared in `permissions.access_scopes` of the manifest. */
@@ -105,11 +105,11 @@ export async function handle(engine: FacilitationEngine, request: ApiRequest): P
     // Reading contents is a POST: it writes the audit record and needs a
     // reason. `readsContents` above is this branch's condition; the gate ran.
     if (readsContents) {
-      return ok(await operatorContent(engine.core, id, request.actor, field(request.body, 'reason')));
+      return ok(await adminContent(engine.core, id, request.actor, field(request.body, 'reason')));
     }
 
     if (action === 'terminate' && method === 'POST') {
-      const ended = await operatorTerminate(engine.core, id, request.actor, field(request.body, 'reason'));
+      const ended = await adminTerminate(engine.core, id, request.actor, field(request.body, 'reason'));
       return ok({ id: ended.id, phase: ended.phase });
     }
 
@@ -153,7 +153,7 @@ export function router(engine: FacilitationEngine, resolveActor: ActorResolver, 
       const path = req.path ?? (req.url ?? '/').split('?')[0] ?? '/';
       const audited = req.method.toUpperCase() === 'POST';
       if (audited && !actor) {
-        res.status(403).json(fail(403, 'unknown_operator', 'The signed-in administrator could not be identified, so this action cannot be audited.').body);
+        res.status(403).json(fail(403, 'unknown_admin', 'The signed-in administrator could not be identified, so this action cannot be audited.').body);
         return;
       }
       const response = await handle(engine, {

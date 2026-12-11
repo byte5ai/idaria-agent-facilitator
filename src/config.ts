@@ -289,7 +289,7 @@ function readNumberList(raw: unknown): number[] | undefined {
 
 /**
  * The defaults the administrator set for ONE moderator (the kernel's blueprint
- * agent settings, `AgentProfile.archetypeSettings`) over the instance
+ * agent settings, `AgentProfile.blueprintSettings`) over the instance
  * settings. Pure. A setting that is absent leaves the instance value; one
  * that is not valid is ignored and logged, so a bad value never takes a
  * moderation down. A kernel without agent settings passes `undefined`.
@@ -331,5 +331,5 @@ export function facilitatorConfig(base: EngineConfig, settings: unknown, log: (m
 /** The settings of a kernel profile, read without trusting its type: a kernel
  *  older than the agent-settings contract has no such field. */
 export function profileSettings(profile: unknown): unknown {
-  return isRecord(profile) ? profile['archetypeSettings'] : undefined;
+  return isRecord(profile) ? profile['blueprintSettings'] : undefined;
 }

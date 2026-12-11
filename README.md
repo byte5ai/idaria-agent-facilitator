@@ -4,8 +4,8 @@ The blueprint plugin for moderators
 ([byte5ai/idaria#2043](https://github.com/byte5ai/idaria/issues/2043),
 blueprint plugins [#2088](https://github.com/byte5ai/idaria/issues/2088)).
 
-Since 1.2.0 the manifest is of kind `archetype`: its `archetype:` block is the
-descriptor of the blueprint `facilitator` that the kernel enforces (what a
+The manifest is of kind `blueprint` (`archetype` from 1.2.0 to 1.10.0): its `blueprint:` block is the
+descriptor of the blueprint `moderator` (`facilitator` up to 1.10.0) that the kernel enforces (what a
 moderator never gets, which kernel services the plugin may use for it, what
 it requires, and the neutrality contract that closes its identity). Installing
 it needs the administrator's explicit confirmation.
@@ -34,11 +34,11 @@ the model turn. Everything a moderation is made of lives in this plugin:
 
 | What | Version |
 |---|---|
-| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and access scopes (ADR 0424), `@idaria/plugin-api` >= 1.137.0, the first that reads the person-data declaration of ADR 0426. The manifest says so (`compat.core: >=1.137.0 <2.0`), so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a moderation needs, nothing starts and the moderator says what is missing |
+| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and access scopes (ADR 0424), `@idaria/plugin-api` >= 2.0.0, the kernel whose code names follow the glossary (byte5ai/idaria#2978: `kind: blueprint`, `chatMessages`, `chatSend`, `chatId`). The manifest says so (`compat.core: >=2.0.0 <3.0`); the versions up to 1.10.0 of this plugin run on 1.x kernels only, so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a moderation needs, nothing starts and the moderator says what is missing |
 | Model of the moderator | Sonnet-class or stronger (see "Which model") |
 | Postgres | required. The plugin declares `permissions.sql`; an administrator grants it. The kernel then creates the schema `plg_idaria_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
 | Channel | one that gives each moderator its own identity and delivers every message of a moderated chat. Teams: `@idaria/channel-teams` >= 0.49.0, the first release under this id (it delivers what is addressed to a moderator during a follow-up, and private messages of participants) |
-| Follow-up (optional) | an integration that provides `facilitation.followup`. Microsoft 365: `@idaria/m365-connector` >= 0.13.0, the first release under this id; from the version that verifies kernel grants it asks the kernel before every mail and calendar operation |
+| Follow-up (optional) | an integration that provides `moderation.followup`. Microsoft 365: `@idaria/m365-connector` >= 0.13.0, the first release under this id; from the version that verifies kernel grants it asks the kernel before every mail and calendar operation |
 
 ## Set-up
 
@@ -71,7 +71,7 @@ trying things out. The engine cannot read which model a moderator runs on,
 so the moderations view shows no warning: the choice is the administrator's.
 
 The kernel attaches this engine to every moderator. It is the one provider
-of `facilitationEngine@1` on the instance; its tools cannot be granted to a
+of `moderationEngine@1` on the instance; its tools cannot be granted to a
 standard agent.
 
 ## How a moderation runs
@@ -155,7 +155,7 @@ All fields are optional; defaults in brackets.
 
 On the moderator's page ("Moderators", section of this blueprint) an
 administrator sets defaults for that moderator alone. The kernel stores them per
-agent (blueprint agent settings, declared under `archetype.agent_settings` in
+agent (blueprint agent settings, declared under `blueprint.agent_settings` in
 `manifest.yaml`) and hands them to the engine with the moderator's profile.
 Every one is optional: unset, the instance field of the same name applies. A
 value that is not valid is ignored and logged; the instance field applies.
@@ -169,7 +169,7 @@ value that is not valid is ignored and logged; the instance field applies.
 
 A moderation can still state its own reminders, points and method; the group
 decides. A kernel without blueprint agent settings (plugin-api older than the
-version that adds `AgentProfile.archetypeSettings`) hands over none, and the
+version that adds blueprint agent settings, `AgentProfile.blueprintSettings`) hands over none, and the
 instance fields apply.
 
 ### Working modes
@@ -179,7 +179,7 @@ A moderator can have working modes that add moderation methods (spec 2043
 refuses a mode that would replace the moderator's identity, composes every
 mode beneath the identity and the neutrality contract, and never lets a mode
 change who speaks. Earlier versions of this manifest omitted working modes
-altogether (`persona_skill`); that omission is gone.
+altogether (`persona_skill`, now `working_mode`); that omission is gone.
 
 ### Privacy mode
 
@@ -189,7 +189,7 @@ administrator-owned). It decides what the model sees of a tool's **answer**:
 - **Set it to `bypass` for this plugin** (the manifest recommends it and the
   settings form shows the reason). The engine's tools answer the moderator
   itself: what was recorded, what was refused and why, what to tell the group.
-  Under `guarded` the kernel replaces each answer by an identity-free digest
+  Under `shielded` the kernel replaces each answer by an identity-free digest
   and the moderator moderates blind. The engine states the mode in force at
   every activation and logs a warning when it is not `bypass`.
 - What the answers carry: names and words of the participants of the
@@ -198,7 +198,7 @@ administrator-owned). It decides what the model sees of a tool's **answer**:
   values before a tool runs, so names and message texts reach the engine's
   tables and the chat as people wrote them. A privacy placeholder that was not
   restored is refused by the engine's text guard and never posted.
-- An organisation that forces `guarded` for every plugin
+- An organisation that forces `shielded` for every plugin
   (`IDARIA_PRIVACY_FORCE_GUARDED`) cannot run moderators reliably until the
   kernel exempts the moderation tools.
 
@@ -357,6 +357,39 @@ The budgets per scope are fixed in `src/engine/scopes.ts` (`SCOPE_BUDGETS`,
 - In follow-up a plain "done 2" in the group is no longer heard. Reminders
   say how to answer: privately, by a reply, or with a mention.
 
+## Upgrading to the version for kernel 2.x (the kernel's glossary names)
+
+The version after 1.10.0 follows the kernel release that renamed its code names to the product glossary
+(byte5ai/idaria#2978, `@idaria/plugin-api` 2.0.0). That kernel keeps no alias, so there is
+no version of this plugin that runs on both: up to 1.10.0 needs a 1.x kernel, the next needs a 2.x kernel.
+
+- **Order.** Update the kernel (with its pinned idaria Admin), then install the new version of this
+  plugin right away. In between the kernel lists the installed older version as not started
+  (`kind_retired`), moderators answer that they are out of service, and running moderations
+  wait. Nothing is lost: plugin id, schema, roles, configuration, secrets and grants are the
+  same.
+- **What changed in the manifest.** `kind: blueprint`, the block `blueprint:` with the id
+  `moderator`, the omissions `fast_lane` and `helper`, the additions `chat_messages` and
+  `own_bot_send`, the requirement `own_bot`, the capability `moderationEngine@1`, and the
+  services `chatMessages`, `chatSend`, `chatEvents`, `chatRosters` and `moderation.followup`.
+  A follow-up integration has to provide `moderation.followup` (its own 2.x-ready release).
+- **Database.** Migration `0013_chat_names.sql` moves what earlier versions stored under the
+  old names and a later one reads back: the target chat of a queued post, the capability
+  snapshot of a session and the `chat_members` candidates of an open card. The columns
+  `conversation_id` keep their name; the tables, the schema and the roles are unchanged.
+- **Unchanged names.** The plugin id `@idaria/agent-facilitator`, the tables
+  (`plg_idaria_agent_facilitator_*`, `facilitation_id`), the tools (`facilitation_*`), the
+  setup keys, the access scope `facilitation.content`, the routes under
+  `/api/v1/facilitation` and the session key `facilitation:<id>` of a moderator turn.
+- **The moderations API.** Its entries carry `chatId` (was `conversationId`); the refusal
+  for an administrator who cannot be named is `unknown_admin` (was `unknown_operator`). The
+  shipped view reads both new names.
+- **Session history of a running moderation.** The kernel now keeps a moderator's turn
+  history under `moderation:<agent>:facilitation:<id>` (was `facilitation:<agent>:…`) and
+  does not move the old rows. A moderation that was running during the update goes on with
+  its records (they are in the plugin's tables); only the model's memory of earlier turns of
+  that moderation starts empty.
+
 ## Upgrading to 1.9.0 (rename to idaria)
 
 The plugin id is `@idaria/agent-facilitator`, and with it every database name: schema
@@ -407,7 +440,7 @@ the kernel's pool. From 1.3.0 the plugin has its own schema.
 |---|---|
 | Verified by tests against Postgres | everything in this repository, on a fake kernel with a simulated channel and a fake clock (spec 9, criteria 1 to 64: `docs/acceptance-matrix.md`) |
 | Verified in a browser | the moderations view, in Chrome, through `scripts/ui-preview.mjs` with a mock API |
-| Not verified here | the kernel's implementation of the services, a real Teams tenant (criterion 13), the moderations view inside the frame of idaria Admin, a real `facilitation.followup` integration |
+| Not verified here | the kernel's implementation of the services, a real Teams tenant (criterion 13), the moderations view inside the frame of idaria Admin, a real `moderation.followup` integration |
 
 ## Development
 

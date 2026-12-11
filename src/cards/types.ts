@@ -37,7 +37,7 @@ export type CardQuestion = CardQuestionBase &
     | { kind: 'multiple_choice'; options: readonly CardOption[]; min?: number; max?: number }
     | { kind: 'ranking'; options: readonly CardOption[]; ranks?: number; rankLabels?: readonly string[] }
     | { kind: 'consent'; agreeLabel?: string; objectLabel?: string; reasonRequiredOnObject?: boolean }
-    | { kind: 'assignment'; candidates: 'conversation_members' | readonly CardOption[]; allowVolunteer?: boolean }
+    | { kind: 'assignment'; candidates: 'chat_members' | readonly CardOption[]; allowVolunteer?: boolean }
     | { kind: 'text'; multiline?: boolean; maxLength?: number; mode?: 'replace' | 'append'; expects?: ExpectedAnswer }
     | { kind: 'number'; min?: number; max?: number }
     | { kind: 'date' }
@@ -77,10 +77,10 @@ export type CardUpdate = { state: 'closed'; title: string; resultLines: readonly
 
 export type CardUpdateOutcome = { outcome: 'updated' } | { outcome: 'unreachable'; code: string; message: string };
 
-/** The members of 'conversationSend' a kernel with cards has in addition. */
+/** The members of 'chatSend' a kernel with cards has in addition. */
 export interface CardSendMembers {
   capabilities?(channelType: string): { card?: CardSupport } | undefined;
-  updateCard?(request: { agentSlug: string; channelType: string; conversationId: string; cardMessageId: string; update: CardUpdate }): Promise<CardUpdateOutcome>;
+  updateCard?(request: { agentSlug: string; channelType: string; chatId: string; cardMessageId: string; update: CardUpdate }): Promise<CardUpdateOutcome>;
 }
 
 /** What a `card_answer` event of a question card carries beside its value. */

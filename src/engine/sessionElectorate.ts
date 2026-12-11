@@ -97,11 +97,11 @@ export const sessionMember = (q: Queryable, sessionId: string, principal: string
  * Complete: the platform roster is the source and its people are the
  * session's members. Otherwise the session keeps a declared list.
  */
-export async function fixSessionElectorate(engine: EngineCore, f: Facilitation, sessionId: string, conversationId: string): Promise<void> {
+export async function fixSessionElectorate(engine: EngineCore, f: Facilitation, sessionId: string, chatId: string): Promise<void> {
   let status: RosterStatus = 'unknown';
   let humans: { principal: string; name: string }[] = [];
   try {
-    const roster = await engine.deps.kernel.rosters()?.getRoster(f.channelType, conversationId, { agentSlug: f.facilitatorAgent, fresh: true });
+    const roster = await engine.deps.kernel.rosters()?.getRoster(f.channelType, chatId, { agentSlug: f.facilitatorAgent, fresh: true });
     humans = (roster?.participants ?? [])
       .filter((p) => p.isBot !== true && !isBot({ kind: p.userRef.kind, id: p.userRef.id, ...(p.isBot !== undefined ? { isBot: p.isBot } : {}) }))
       .map((p) => ({ principal: principalKey(p.userRef), name: p.userRef.displayName ?? p.userRef.id }));
@@ -138,8 +138,8 @@ async function syncMembers(w: Work, sessionId: string, humans: readonly { princi
 export async function verifySessionElectorate(w: Work, session: Session): Promise<{ verified: true } | { verified: false; reason: Exclude<RosterStatus, 'complete'> }> {
   // A declared session list is never known to be complete: nobody named it
   // (5.5); a step of it is decided by its window, its timebox or the group.
-  if (session.electorateSource !== 'platform_roster' || !session.conversationId) return { verified: false, reason: 'unknown' };
-  const call = w.engine.deps.kernel.rosters()?.getRoster(w.f.channelType, session.conversationId, { agentSlug: w.f.facilitatorAgent, fresh: true });
+  if (session.electorateSource !== 'platform_roster' || !session.chatId) return { verified: false, reason: 'unknown' };
+  const call = w.engine.deps.kernel.rosters()?.getRoster(w.f.channelType, session.chatId, { agentSlug: w.f.facilitatorAgent, fresh: true });
   let timer: NodeJS.Timeout | undefined;
   // Bounded like the home check: the moderation's lock is held meanwhile.
   const roster = call
@@ -181,7 +181,7 @@ export async function declareStepElectorate(w: Work, scope: 'session' | 'home'):
   w.bump();
   await w.event('step_electorate', 'facilitator', { stepId: step.id, scope: 'session', sessionId: session.id });
   const t = sessionTexts(w.f.language);
-  w.post({ purpose: 'step_electorate', key: step.id, to: 'group', conversationId: session.conversationId as string, deliveryClass: 'essential', versionBound: false, text: t.stepElectorateSession(step.title, sessionTitleOf(session, w.f)) });
+  w.post({ purpose: 'step_electorate', key: step.id, to: 'group', chatId: session.chatId as string, deliveryClass: 'essential', versionBound: false, text: t.stepElectorateSession(step.title, sessionTitleOf(session, w.f)) });
   return { step: { ...step, electorateSessionId: session.id }, session };
 }
 

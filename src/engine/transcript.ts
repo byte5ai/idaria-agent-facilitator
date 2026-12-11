@@ -19,7 +19,7 @@
 // "stop listening" ends it (sessions.ts). Raw audio is never stored; the
 // text of a segment is kept for its moderation's retention.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { insertIfAbsent, one } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -47,11 +47,11 @@ const ADOPT = /^(mine|that was me|that's mine|meins|das war ich|übernehmen|uebe
 
 /** The session a segment belongs to: its own chat's, or the running
  *  meeting of the home chat. */
-async function sessionOf(w: Work, record: ConversationMessageRecord): Promise<Session | undefined> {
+async function sessionOf(w: Work, record: ChatMessageRecord): Promise<Session | undefined> {
   const sessions = await store.listSessions(w.tx, w.f.id);
-  const there = sessions.find((s) => s.conversationId === record.conversationId);
+  const there = sessions.find((s) => s.chatId === record.chatId);
   if (there) return there;
-  return sessions.find((s) => s.kind === 'live' && s.status === 'live' && s.conversationId === null) ?? sessions.find((s) => s.kind === 'async');
+  return sessions.find((s) => s.kind === 'live' && s.status === 'live' && s.chatId === null) ?? sessions.find((s) => s.kind === 'async');
 }
 
 const hears = (session: Session | undefined): boolean => {
@@ -165,7 +165,7 @@ const adoptions: InboundHandler = async ({ w, record, author, command }) => {
   return adopt(w, segment, author, record);
 };
 
-export async function adopt(w: Work, segment: TranscriptSegment, author: Participant, record: ConversationMessageRecord): Promise<{ outcome: string }> {
+export async function adopt(w: Work, segment: TranscriptSegment, author: Participant, record: ChatMessageRecord): Promise<{ outcome: string }> {
   const t = sessionTexts(w.f.language);
   // An older revision counts nothing.
   const newer = await one<{ revision: number }>(w.tx, `SELECT max(revision) AS revision FROM ${SEGMENTS} WHERE facilitation_id = $1 AND segment_id = $2`, [w.f.id, segment.segmentId]);

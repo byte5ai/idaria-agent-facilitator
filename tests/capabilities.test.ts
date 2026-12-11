@@ -27,7 +27,7 @@ after(async () => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string) {
   const record = await h.kernel.say(conv, who, text);
   await h.settle();
@@ -88,7 +88,7 @@ async function closedWithFollowup(conv: string, opts: { stakeholders?: boolean; 
 }
 
 test('a stakeholder counts only when the group confirmed; one the group refused is gone', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-stakeholder', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-stakeholder', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', { goal: 'g', definitionOfDone: 'd', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
   assert.match(await tool(conv, 'facilitation_stakeholder', { name: 'Olga Outside', role: 'receives_protocol' }), /^Refused \(bad_input\): A stakeholder who is not in this chat needs a mail address/);
@@ -103,7 +103,7 @@ test('a stakeholder counts only when the group confirmed; one the group refused 
 });
 
 test('stakeholders named in the start request are recorded one by one, wait for the opening, and go to the group once (live finding 2026-11-21)', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-start-stakeholders', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-start-stakeholders', [ANNA, BERT, CARA]);
   const answer = await tool(conv, 'facilitation_start', {
     goal: 'g',
     definitionOfDone: 'd',
@@ -153,7 +153,7 @@ test('stakeholders named in the start request are recorded one by one, wait for 
 });
 
 test('a pending stakeholder proposal never holds up a step close or the binding close; it is asked again afterwards', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-stakeholder-yields', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-stakeholder-yields', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', { goal: 'g', definitionOfDone: 'd', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'collect', title: 'More' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
   const f = await h.facilitation(conv);
@@ -184,7 +184,7 @@ test('a pending stakeholder proposal never holds up a step close or the binding 
 });
 
 test('a pending stakeholder proposal never holds up the media consent of a call', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-stakeholder-media', [ANNA, BERT]);
+  const conv = h.kernel.chat('ca-stakeholder-media', [ANNA, BERT]);
   h.kernel.capabilities(conv, ['text'], ['text']);
   await tool(conv, 'facilitation_start', { goal: 'g', definitionOfDone: 'd', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
@@ -197,7 +197,7 @@ test('a pending stakeholder proposal never holds up the media consent of a call'
 });
 
 test('at the close the protocol goes to participants and confirmed stakeholders, and the agreed follow-up meeting is created from free/busy', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-close', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-close', [ANNA, BERT, CARA]);
   followup.calendars.set('anna@example.com', [{ start: '2026-11-19T08:00:00Z', end: '2026-11-19T10:00:00Z' }]);
   followup.calendars.set('bert@example.com', []);
   followup.calendars.set('cara@example.com', [{ start: '2026-11-19T10:00:00Z', end: '2026-11-19T10:30:00Z' }]);
@@ -222,7 +222,7 @@ test('at the close the protocol goes to participants and confirmed stakeholders,
   assert.ok(posts(conv).includes('The protocol has been sent: privately to 2 participants and by mail to 4 addresses.'));
 
   // Follow-up scheduling: free/busy only, then the invitation for the first common free time.
-  const freeBusy = followup.calls.find((c) => c.method === 'freeBusy' && c.grant.facilitationId === f.id);
+  const freeBusy = followup.calls.find((c) => c.method === 'freeBusy' && c.grant.moderationId === f.id);
   assert.deepEqual([...(freeBusy?.request['attendees'] as string[])].sort(), ['anna@example.com', 'bert@example.com', 'cara@example.com', 'vera@example.com']);
   assert.equal(freeBusy?.request['from'], '2026-11-19T08:00:00.000Z');
   const invitation = followup.invitations.at(-1);
@@ -242,7 +242,7 @@ test('at the close the protocol goes to participants and confirmed stakeholders,
 });
 
 test('the facilitator cannot reach anybody the group did not confirm, and the integration is not even called', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-scope', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-scope', [ANNA, BERT, CARA]);
   const f = await closedWithFollowup(conv);
   const calls = followup.calls.length;
   const api = await scoped(h.engine.core, f.id);
@@ -257,11 +257,11 @@ test('the facilitator cannot reach anybody the group did not confirm, and the in
   assert.deepEqual(Object.keys(api).sort(), ['createInvitation', 'dispatchDone', 'freeBusy', 'grant', 'sendMail']);
   assert.equal(followup.calls.length, calls, 'refused by the engine before the integration is called');
   assert.equal((await store.listEvents(h.db.pool, f.id, ['capability_refused'])).length, 3);
-  assert.match(await h.tool('facilitation_plan_followup_meeting', { subject: 'x', durationMinutes: 60, earliest: '2026-11-19T08:00:00Z', latest: '2026-11-20T08:00:00Z' }, { conversation: conv }), /^Refused \(no_facilitation\)/, 'after the close the moderator has no tools here');
+  assert.match(await h.tool('facilitation_plan_followup_meeting', { subject: 'x', durationMinutes: 60, earliest: '2026-11-19T08:00:00Z', latest: '2026-11-20T08:00:00Z' }, { chat: conv }), /^Refused \(no_facilitation\)/, 'after the close the moderator has no tools here');
 });
 
 test('the grant is revoked when the follow-up ends: scheduling is refused afterwards', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-revoke', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-revoke', [ANNA, BERT, CARA]);
   const f = await closedWithFollowup(conv);
   assert.equal((await h.facilitation(conv)).settings.followupGrant, 'active');
   h.clock.advance(14 * DAY_MS + HOUR_MS);
@@ -277,7 +277,7 @@ test('the grant is revoked when the follow-up ends: scheduling is refused afterw
 });
 
 test('with action items the grant ends with their follow-up', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-items', [ANNA, BERT]);
+  const conv = h.kernel.chat('ca-items', [ANNA, BERT]);
   await tool(conv, 'facilitation_start', { goal: 'Next steps', definitionOfDone: 'Owners agreed', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
   await tool(conv, 'facilitation_record_action_item', { description: 'Book the boat', owner: 'Anna', dueDate: new Date(h.clock.now().getTime() + 2 * DAY_MS).toISOString() });
@@ -295,7 +295,7 @@ test('with action items the grant ends with their follow-up', { skip: PG_SKIP },
 
 test('no integration, or one that is not configured: the close stands and the group is told what to do itself', { skip: PG_SKIP }, async () => {
   followup.configured = false;
-  const conv = h.kernel.conversation('ca-unconfigured', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-unconfigured', [ANNA, BERT, CARA]);
   const f = await closedWithFollowup(conv, { meeting: true });
   followup.configured = true;
   assert.equal(f.phase, 'closed');
@@ -304,7 +304,7 @@ test('no integration, or one that is not configured: the close stands and the gr
   assert.ok(texts.includes('I could not schedule "Offsite follow-up" (no calendar integration is set up for this instance). Please send the invitation yourselves.'));
 
   h.kernel.absent.add('followup');
-  const none = h.kernel.conversation('ca-none', [ANNA, BERT, CARA]);
+  const none = h.kernel.chat('ca-none', [ANNA, BERT, CARA]);
   const g = await closedWithFollowup(none, { meeting: true });
   h.kernel.absent.delete('followup');
   assert.equal(g.phase, 'closed');
@@ -313,20 +313,20 @@ test('no integration, or one that is not configured: the close stands and the gr
 
 test('an invitation without a meeting link, and no common free time, are both said to the group', { skip: PG_SKIP }, async () => {
   followup.joinLinks = false;
-  const conv = h.kernel.conversation('ca-nolink', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-nolink', [ANNA, BERT, CARA]);
   await closedWithFollowup(conv, { meeting: true });
   followup.joinLinks = true;
   assert.match(posts(conv).at(-1) ?? '', /The invitation went out without a meeting link\./);
 
   followup.calendars.set('bert@example.com', [{ start: '2026-11-18T00:00:00Z', end: '2027-03-31T00:00:00Z' }]);
-  const full = h.kernel.conversation('ca-noslot', [ANNA, BERT, CARA]);
+  const full = h.kernel.chat('ca-noslot', [ANNA, BERT, CARA]);
   await closedWithFollowup(full, { meeting: true });
   followup.calendars.set('bert@example.com', []);
   assert.equal(posts(full).at(-1), 'I found no time between the agreed dates at which everybody is free for "Offsite follow-up". Please pick a time yourselves.');
 });
 
 test('review 4: the close is committed before any mail or calendar call, and no lock is held during them', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-commit-first', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-commit-first', [ANNA, BERT, CARA]);
   for (const person of ['anna', 'bert', 'cara']) followup.calendars.set(`${person}@example.com`, []);
   const seen: Array<{ method: string; phase: string | undefined; lockFree: boolean }> = [];
   followup.onCall = async (method) => {
@@ -346,7 +346,7 @@ test('review 4: the close is committed before any mail or calendar call, and no 
 });
 
 test('review 4: a mail or an invitation whose answer is lost is not sent a second time; the close stands and the group is told', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-lost-answer', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-lost-answer', [ANNA, BERT, CARA]);
   const mails = followup.mails.length;
   const invitations = followup.invitations.length;
   followup.afterEffects.set('sendMail', 'throw');
@@ -370,7 +370,7 @@ test('review 4: a mail or an invitation whose answer is lost is not sent a secon
 });
 
 test('review 4: a close that has to be repeated does not repeat the mail or the invitation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-close-twice', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-close-twice', [ANNA, BERT, CARA]);
   const mails = followup.mails.length;
   const invitations = followup.invitations.length;
   let failed = false;
@@ -394,11 +394,11 @@ test('review 4: a close that has to be repeated does not repeat the mail or the 
   assert.equal(followup.invitations.length, invitations + 1);
 });
 
-test('review 4: an integration that does not answer times out; the conversation is released once the follow-up work is done', { skip: PG_SKIP }, async () => {
+test('review 4: an integration that does not answer times out; the chat is released once the follow-up work is done', { skip: PG_SKIP }, async () => {
   const { followupLimits } = await import('../src/engine/capabilities.js');
   const before = { ...followupLimits };
   followupLimits.timeoutMs = 150;
-  const conv = h.kernel.conversation('ca-hang', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-hang', [ANNA, BERT, CARA]);
   followup.afterEffects.set('sendMail', 'hang');
   try {
     const f = await closedWithFollowup(conv, { tick: false });
@@ -423,7 +423,7 @@ test('review 4: an integration that does not answer times out; the conversation 
 // ── 1.4.0: kernel-issued grants (kernel #2078) ──────────────────────────────
 
 test('mail and calendar run under grants the kernel issued: per scope, for the people the group confirmed, handed to the integration and revoked when their work is done', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ca-grants', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-grants', [ANNA, BERT, CARA]);
   followup.calendars.set('anna@example.com', []);
   followup.calendars.set('bert@example.com', []);
   followup.calendars.set('cara@example.com', []);
@@ -447,7 +447,7 @@ test('mail and calendar run under grants the kernel issued: per scope, for the p
   assert.match(scheduling?.revokeReason ?? '', /invitation done/, 'revoked once the invitation is out');
 
   // Every call of the integration carried the grant, next to the recipient list.
-  const calls = followup.calls.filter((c) => c.grant.facilitationId === f.id);
+  const calls = followup.calls.filter((c) => c.grant.moderationId === f.id);
   assert.deepEqual(calls.map((c) => [c.method, (c.grant as { grantId?: string }).grantId]), [
     ['sendMail', dispatch?.id],
     ['sendMail', dispatch?.id],
@@ -466,7 +466,7 @@ test('without a grant nothing is sent: an instance that cannot grant, and a kern
   const calls = followup.calls.length;
   h.kernel.absent.add('grants');
   try {
-    const conv = h.kernel.conversation('ca-no-grants', [ANNA, BERT, CARA]);
+    const conv = h.kernel.chat('ca-no-grants', [ANNA, BERT, CARA]);
     const f = await closedWithFollowup(conv, { meeting: true });
     assert.equal(f.phase, 'closed', 'the close stands');
     assert.ok(posts(conv).includes('The protocol could not be mailed (this instance cannot grant a moderation mail or calendar access). It is in this group, and 2 participants got it privately.'), posts(conv).slice(-4).join('\n---\n'));
@@ -477,7 +477,7 @@ test('without a grant nothing is sent: an instance that cannot grant, and a kern
   assert.equal(followup.calls.length, calls, 'the integration was not called');
 
   // The integration asks the kernel with the grant; a stop refuses its use.
-  const conv = h.kernel.conversation('ca-grant-refused', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ca-grant-refused', [ANNA, BERT, CARA]);
   followup.onCall = () => {
     h.kernel.killSwitch.instance = true;
   };

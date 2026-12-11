@@ -25,7 +25,7 @@ after(async () => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string, opts: { replyTo?: string } = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
   await h.settle();
@@ -38,7 +38,7 @@ const people = (processId: string, kind: 'active' | 'follow_up'): string[] =>
 
 /** A moderation that closed with action items of Anna in follow-up. */
 async function followUp(conv: string, count: number, members = [ANNA, BERT]) {
-  h.kernel.conversation(conv, members);
+  h.kernel.chat(conv, members);
   await tool(conv, 'facilitation_start', { goal: `Next steps ${conv}`, followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true });
   for (let n = 1; n <= count; n += 1) {
     await tool(conv, 'facilitation_record_action_item', { description: `Task ${String(n)}`, owner: 'Anna', dueDate: inHours(48) });
@@ -112,7 +112,7 @@ test('a new facilitation next to a follow-up: each reads for itself, and a reply
 
 test('a participant asks for the status in a private chat and gets the status of their facilitation; anybody else, and anything else, gets the ordinary answer', { skip: PG_SKIP }, async () => {
   // A moderator of its own: nobody here takes part in another moderation of it.
-  const conv = h.kernel.conversation('pb-status', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('pb-status', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { ...VOTE, goal: 'Pick the venue for the offsite' }, 'rita');
   await h.kernel.say(conv, 'anna', 'A');
   await h.settle();
@@ -137,16 +137,16 @@ test('a participant asks for the status in a private chat and gets the status of
 
   // While it is being set up, a participant who is not the initiator may
   // still ask for the status, and gets that only.
-  const setup = h.kernel.conversation('pb-status-setup', [DAVE, EVE]);
-  await h.tool('facilitation_start', { goal: 'Plan the retro', ...VOTE }, { agent: 'rita', conversation: setup, caller: 'dave' });
+  const setup = h.kernel.chat('pb-status-setup', [DAVE, EVE]);
+  await h.tool('facilitation_start', { goal: 'Plan the retro', ...VOTE }, { agent: 'rita', chat: setup, caller: 'dave' });
   assert.match((await h.kernel.privateMessage('rita', 'eve', 'status')) ?? '', /Plan the retro/);
   const setupId = (await h.facilitation(setup)).id;
   assert.deepEqual(h.kernel.authorizations.filter((a) => a.processId === setupId).at(-1)?.purpose, 'status');
 });
 
 test('somebody who takes part in several facilitations is asked which one is meant', { skip: PG_SKIP }, async () => {
-  const one = h.kernel.conversation('pb-several-1', [ANNA, BERT]);
-  const two = h.kernel.conversation('pb-several-2', [ANNA, CARA]);
+  const one = h.kernel.chat('pb-several-1', [ANNA, BERT]);
+  const two = h.kernel.chat('pb-several-2', [ANNA, CARA]);
   // Anna takes part in other moderations of this file as well: a
   // moderator of her own keeps this test to these two.
   await startActive(h, one, { ...VOTE, goal: 'Name the team' }, 'nora');
@@ -165,7 +165,7 @@ test('somebody who takes part in several facilitations is asked which one is mea
 
 test('an owner reports an item as done in the private chat: decided from the state, asked which when there are several, and the group is told', { skip: PG_SKIP }, async () => {
   const single = 'pb-done-one';
-  h.kernel.conversation(single, [ANNA, BERT]);
+  h.kernel.chat(single, [ANNA, BERT]);
   await followUpAs('otto', single, 1);
   // A private chat has no reply reference: "done" means the one open item.
   const noted = await h.kernel.privateMessage('otto', 'anna', 'Erledigt');
@@ -175,7 +175,7 @@ test('an owner reports an item as done in the private chat: decided from the sta
   assert.equal((await h.facilitation(single)).followupState, 'ended');
 
   const several = 'pb-done-two';
-  h.kernel.conversation(several, [ANNA, BERT]);
+  h.kernel.chat(several, [ANNA, BERT]);
   await followUpAs('otto', several, 2);
   const which = await h.kernel.privateMessage('otto', 'anna', 'done');
   assert.equal(which, 'Which of your action items is done? Answer with "done" and its number:\n1. Task 1\n2. Task 2');
@@ -189,7 +189,7 @@ test('an owner reports an item as done in the private chat: decided from the sta
 });
 
 async function followUpAs(agent: string, conv: string, count: number): Promise<void> {
-  const at = { agent, conversation: conv };
+  const at = { agent, chat: conv };
   await h.tool('facilitation_start', { goal: `Next steps ${conv}`, followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true }, at);
   for (let n = 1; n <= count; n += 1) {
     await h.tool('facilitation_record_action_item', { description: `Task ${String(n)}`, owner: 'Anna', dueDate: inHours(48) }, at);
@@ -206,7 +206,7 @@ test('a kernel without private status requests: the engine runs as before and no
   h.kernel.privateMessages = false;
   try {
     await h.restart();
-    const conv = h.kernel.conversation('pb-no-private', [ANNA, BERT]);
+    const conv = h.kernel.chat('pb-no-private', [ANNA, BERT]);
     await startActive(h, conv, VOTE, 'pia');
     assert.equal(await h.kernel.privateMessage('pia', 'bert', 'status'), undefined);
     await say(conv, 'anna', 'A');
@@ -219,7 +219,7 @@ test('a kernel without private status requests: the engine runs as before and no
 });
 
 test('a facilitation from before execution scopes is taken over: its scopes are opened in the kernel\'s order, it reads as itself, and the old subscription is given back', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pb-takeover', [ANNA, BERT]);
+  const conv = h.kernel.chat('pb-takeover', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE, 'lena');
   await say(conv, 'anna', 'A');
   // As 1.3.0 left it: no scope, no process subscription, a subscription of the first major.
@@ -247,12 +247,12 @@ test('a facilitation from before execution scopes is taken over: its scopes are 
 // ── 1.5.3: a kernel without the first majors (K6.3) ─────────────────────────
 
 for (const [kernel, arrange] of [
-  ['answers nothing for conversationMessages@1', (k: Harness['kernel']) => void k.absent.add('legacyMessages')],
+  ['answers nothing for chatMessages@1', (k: Harness['kernel']) => void k.absent.add('legacyMessages')],
   ['answers the name with a service that has no unsubscribe', (k: Harness['kernel']) => void (k.legacyAnswer = { subscribe: async () => ({ outcome: 'subscribed', mode: 'all' }) })],
 ] as const) {
   test(`take-over on a kernel that ${kernel}: no give-back is attempted, nothing fails, the facilitation goes on`, { skip: PG_SKIP }, async () => {
     const agent = kernel.startsWith('answers nothing') ? 'ines' : 'jana';
-    const conv = h.kernel.conversation(`pb-takeover-${agent}`, [ANNA, BERT]);
+    const conv = h.kernel.chat(`pb-takeover-${agent}`, [ANNA, BERT]);
     const f = await startActive(h, conv, VOTE, agent);
     await say(conv, 'anna', 'A');
     // As 1.3.0 left it; the kernel has ended the old subscription itself.
@@ -276,7 +276,7 @@ for (const [kernel, arrange] of [
       // A moderation started on this kernel, and the one taken over, run as usual.
       await say(conv, 'bert', 'A');
       assert.equal((await h.facilitation(conv)).phase, 'closed');
-      const fresh = h.kernel.conversation(`pb-fresh-${agent}`, [ANNA, BERT]);
+      const fresh = h.kernel.chat(`pb-fresh-${agent}`, [ANNA, BERT]);
       await startActive(h, fresh, VOTE, agent);
       await say(fresh, 'anna', 'B');
       await say(fresh, 'bert', 'B');

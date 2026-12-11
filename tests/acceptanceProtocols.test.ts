@@ -27,7 +27,7 @@ after(async () => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 const say = async (conv: string, who: string, text: string): Promise<void> => {
   await h.kernel.say(conv, who, text);
   await h.settle();
@@ -40,8 +40,8 @@ const inMinutes = (minutes: number): string => new Date(h.clock.now().getTime() 
 const SESSION_SUMMARY = /Summary of the session "Kick-off call"/;
 
 test('63. a first session closes while the facilitation continues: participants get the session protocol, stakeholders nothing; only the close dispatches the facilitation protocol to them', { skip: PG_SKIP }, async () => {
-  const home = h.kernel.conversation('ap-63-home', [ANNA, BERT, CARA]);
-  const meeting = h.kernel.conversation('ap-63-meeting', [ANNA, BERT, CARA]);
+  const home = h.kernel.chat('ap-63-home', [ANNA, BERT, CARA]);
+  const meeting = h.kernel.chat('ap-63-meeting', [ANNA, BERT, CARA]);
   const goal = 'Offsite plan 63';
   await tool(home, 'facilitation_start', { goal, definitionOfDone: 'A plan is agreed', agenda: [{ kind: 'collect', title: 'Ideas' }, { kind: 'close', title: 'Close' }] });
   await tool(home, 'facilitation_open');

@@ -511,10 +511,10 @@ export const en = {
   guardFallback: (): string => 'I could not put my answer into words just now. Ask "status" for where we stand.',
   abortConfiguringExpired: (): string => 'it was not opened within the time a moderation may take to be set up',
   abortLifetime: (days: number): string => `the maximum duration of ${String(days)} days was reached`,
-  abortOperator: (reason: string): string => `an administrator ended it (${reason})`,
+  abortAdmin: (reason: string): string => `an administrator ended it (${reason})`,
   abortAgentDisabled: (): string => 'this moderator was disabled by an administrator and can no longer moderate',
   abortAgentDeleted: (): string => 'this moderator is being deleted by an administrator',
-  abortArchetypeRemoved: (): string => 'the moderator blueprint is being removed from this instance, so no moderator can moderate here any more',
+  abortBlueprintRemoved: (): string => 'the moderator blueprint is being removed from this instance, so no moderator can moderate here any more',
   notVisible: (): string => 'You are not a participant of this moderation, so its protocol is not available to you.',
 
   // ── sessions and media ───────────────────────────────────────────────────

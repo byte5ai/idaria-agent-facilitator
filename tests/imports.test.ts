@@ -17,7 +17,7 @@ after(async () => {
   if (!PG_SKIP) await h.close();
 });
 
-const tool = (conv: string, name: string, args: Record<string, unknown>, caller = 'bert'): Promise<string> => h.tool(name, args, { conversation: conv, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown>, caller = 'bert'): Promise<string> => h.tool(name, args, { chat: conv, caller });
 async function say(conv: string, who: string, text: string, replyTo?: string) {
   const record = await h.kernel.say(conv, who, text, replyTo ? { replyTo } : {});
   await h.settle();
@@ -29,7 +29,7 @@ const byStatus = async (conv: string, who: string) => {
 };
 
 test('an import survives an edit of the message it came in; the importer\'s own contribution in that message is recorded too', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('im-edit', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('im-edit', [ANNA, BERT, CARA]);
   await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] });
   const brought = await say(conv, 'bert', 'Last week Anna said Garden; I am still unsure myself');
   assert.match(await tool(conv, 'facilitation_record_import', { messageId: brought.messageId, person: 'Anna', origin: 'last week\'s chat', summary: 'Garden', ballot: 'B' }), /^Recorded for Anna as imported/);

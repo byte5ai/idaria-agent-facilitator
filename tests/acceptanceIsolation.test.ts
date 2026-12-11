@@ -37,7 +37,7 @@ const GUS = { id: 'gus', displayName: 'Gus', email: 'gus@example.com' };
 const HAL = { id: 'hal', displayName: 'Hal', email: 'hal@example.com' };
 const VOTE = { method: 'single', options: ['Harbour', 'Garden'] };
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, agent = 'mira', caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, agent, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, agent = 'mira', caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, agent, caller });
 async function say(conv: string, who: string, text: string, opts: { replyTo?: string } = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
   await h.settle();
@@ -55,7 +55,7 @@ const ballotOf = async (conv: string, who: string): Promise<unknown[]> => {
 test('64. one ballot per person and round: text A then card B counts B; a retried event and a late edit of the old text change nothing', { skip: PG_SKIP }, async () => {
   h.kernel.cardSupport = { kinds: ['single_choice'], maxQuestions: 5, update: true };
   try {
-    const conv = h.kernel.conversation('ai-64-card', THREE);
+    const conv = h.kernel.chat('ai-64-card', THREE);
     await tool(conv, 'facilitation_start', { goal: 'Pick a venue', ...VOTE, open: true });
     const card = h.kernel.cards(conv).at(-1);
     assert.ok(card, 'the vote is a card');
@@ -85,7 +85,7 @@ test('64. one ballot per person and round: text A then card B counts B; a retrie
 });
 
 test('64. in a runoff only runoff ballots count: nobody has voted because of the first round, and an edit of a first-round ballot changes nothing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-64-runoff', [ANNA, BERT]);
+  const conv = h.kernel.chat('ai-64-runoff', [ANNA, BERT]);
   await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'A');
   const bertFirst = await say(conv, 'bert', 'B');
@@ -111,7 +111,7 @@ test('64. in a runoff only runoff ballots count: nobody has voted because of the
 // ── 36. Preparation ────────────────────────────────────────────────────────
 
 test('36. a first request without definition of done or deadline opens `configuring` with the reservation and its scope; a preparation over several turns survives a restart; the handshake switches to `active` at once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-36-prep', THREE);
+  const conv = h.kernel.chat('ai-36-prep', THREE);
   assert.match(await tool(conv, 'facilitation_start', { goal: 'Prepare our retrospective', format: 'retrospective' }), /^Moderation created/);
   const f = await h.facilitation(conv);
   assert.equal(f.phase, 'configuring');
@@ -142,8 +142,8 @@ test('36. a first request without definition of done or deadline opens `configur
   await tool(conv, 'facilitation_stop', { reason: 'test over' });
 });
 
-test('36. an abandoned preparation ends `aborted` with one note after its 72 h and frees the conversation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-36-abandoned', THREE);
+test('36. an abandoned preparation ends `aborted` with one note after its 72 h and frees the chat', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('ai-36-abandoned', THREE);
   await tool(conv, 'facilitation_start', { goal: 'Prepare our retrospective' });
   const f = await h.facilitation(conv);
   h.clock.advance(70 * HOUR_MS);
@@ -165,7 +165,7 @@ test('36. an abandoned preparation ends `aborted` with one note after its 72 h a
 });
 
 test('36. a question to the facilitator outside a facilitation is answered without taking a reservation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-36-question', [GUS, HAL]);
+  const conv = h.kernel.chat('ai-36-question', [GUS, HAL]);
   const reservations = h.kernel.reservations.length;
   const scopes = h.kernel.scopes.length;
   const { answeredBy } = await h.kernel.mention(conv, 'gus', 'what can you do as a moderator?');
@@ -181,7 +181,7 @@ test('36. a question to the facilitator outside a facilitation is answered witho
 // ── 41. Private status in every phase ──────────────────────────────────────
 
 test('41. a participant who is neither initiator nor owner asks privately in `configuring`, `active`, `concluding` and `following_up` and gets the status each time', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-41', THREE);
+  const conv = h.kernel.chat('ai-41', THREE);
   const agent = 'pia'; // a moderator of its own: Bert takes part in nothing else of it
   const at = (name: string, args: Record<string, unknown> = {}): Promise<string> => tool(conv, name, args, agent);
   const ask = async (): Promise<string> => (await h.kernel.privateMessage(agent, 'bert', 'status')) ?? '';
@@ -220,11 +220,11 @@ test('41. a participant who is neither initiator nor owner asks privately in `co
 const inboundOf = async (facilitationId: string): Promise<string[]> =>
   (await h.db.pool.query<{ message_id: string }>('SELECT message_id FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [facilitationId])).rows.map((r) => r.message_id);
 const readable = async (agent: string, conv: string, processId: string): Promise<string[]> =>
-  ((await h.engine.core.deps.kernel.messages()?.listSince({ agentSlug: agent, channelType: 'teams', conversationId: conv, processId }))?.events ?? []).map((e) => e.messageId);
+  ((await h.engine.core.deps.kernel.messages()?.listSince({ agentSlug: agent, channelType: 'teams', chatId: conv, processId }))?.events ?? []).map((e) => e.messageId);
 const turnsOf = (processId: string): string[] => h.kernel.turns.filter((t) => t.processId === processId).map((t) => JSON.stringify(t));
 
 test('53. two facilitations one after another with the old events still stored: the second gets none of the first\'s on any read path; the first still resumes its own closing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-53-seq', [ANNA, BERT]);
+  const conv = h.kernel.chat('ai-53-seq', [ANNA, BERT]);
   const agent = 'quin';
   const first = await startActive(h, conv, { ...VOTE, goal: 'Name the boat' }, agent);
   const own = [await say(conv, 'anna', 'A')];
@@ -233,7 +233,7 @@ test('53. two facilitations one after another with the old events still stored: 
   own.push(await say(conv, 'bert', 'A'));
   assert.equal((await h.facilitation(conv)).phase, 'closed');
   assert.equal((await resultClosingOf(h.db.pool, first.id))?.part, 'dispatch', 'the first moderation\'s closing is still running');
-  assert.ok(h.kernel.events.some((e) => e.conversationId === conv && e.messageId === own[0]?.messageId), 'the old events are still stored');
+  assert.ok(h.kernel.events.some((e) => e.chatId === conv && e.messageId === own[0]?.messageId), 'the old events are still stored');
 
   const second = await startActive(h, conv, { ...VOTE, goal: 'Pick the colour' }, agent);
   assert.notEqual(second.id, first.id);
@@ -269,8 +269,8 @@ test('53. two facilitations one after another with the old events still stored: 
   await tool(conv, 'facilitation_stop', { reason: 'test over' }, agent);
 });
 
-test('53. overlap: F1 follows up while F2 runs in the same conversation; a completion and a status request bound to F1 change only F1 and reach neither F2\'s events, replay nor model context, also after a restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-53-overlap', [ANNA, BERT]);
+test('53. overlap: F1 follows up while F2 runs in the same chat; a completion and a status request bound to F1 change only F1 and reach neither F2\'s events, replay nor model context, also after a restart', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('ai-53-overlap', [ANNA, BERT]);
   const agent = 'rolf';
   const at = (name: string, args: Record<string, unknown> = {}): Promise<string> => tool(conv, name, args, agent);
   await at('facilitation_start', { goal: 'Next steps of the offsite', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true });
@@ -317,7 +317,7 @@ test('53. overlap: F1 follows up while F2 runs in the same conversation; a compl
 // ── 55. Stakeholders ───────────────────────────────────────────────────────
 
 test('55. a confirmed stakeholder receives an agreed invitation and the final protocol, but no contribution, status or anything else of the running facilitation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-55', THREE);
+  const conv = h.kernel.chat('ai-55', THREE);
   const agent = 'sina';
   const at = (name: string, args: Record<string, unknown> = {}): Promise<string> => tool(conv, name, args, agent);
   const agreed = async (): Promise<void> => {
@@ -371,7 +371,7 @@ test('55. a confirmed stakeholder receives an agreed invitation and the final pr
 
 /** One moderation of `agent` in each phase of criterion 58. */
 async function fourPhases(agent: string): Promise<Record<'configuring' | 'active' | 'concluding' | 'following_up', string>> {
-  const conv = (phase: string): string => h.kernel.conversation(`ai-58-${agent}-${phase}`, THREE);
+  const conv = (phase: string): string => h.kernel.chat(`ai-58-${agent}-${phase}`, THREE);
   const at = (c: string, name: string, args: Record<string, unknown> = {}): Promise<string> => tool(c, name, args, agent);
   const agreed = async (c: string): Promise<void> => {
     for (const who of ['anna', 'bert', 'cara']) await say(c, who, 'agreed');

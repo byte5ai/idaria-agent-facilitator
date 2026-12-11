@@ -18,11 +18,11 @@ after(async () => {
 
 const T0 = new Date('2026-11-18T09:00:00Z');
 
-function newFacilitation(conversationId: string, overrides: Partial<store.NewFacilitation> = {}): store.NewFacilitation {
+function newFacilitation(chatId: string, overrides: Partial<store.NewFacilitation> = {}): store.NewFacilitation {
   return {
     facilitatorAgent: 'mira',
     channelType: 'teams',
-    conversationId,
+    chatId,
     initiatorPrincipal: 'user:anna',
     goal: 'Pick a venue',
     format: 'decision',
@@ -77,13 +77,13 @@ test('migrations create every table of spec 5.1 and are recorded in the plugin l
   assert.equal(again.ledger, 'plg_idaria_agent_facilitator_migrations');
 });
 
-test('one active facilitation per conversation; a closed one frees the conversation', { skip: PG_SKIP }, async () => {
+test('one active facilitation per chat; a closed one frees the chat', { skip: PG_SKIP }, async () => {
   const first = await store.createFacilitation(db.pool, newFacilitation('conv-unique'));
   await assert.rejects(store.createFacilitation(db.pool, newFacilitation('conv-unique')), /plg_idaria_agent_facilitator_one_active_per_conversation/);
   await store.patchFacilitation(db.pool, first.id, { phase: 'closed', closedAt: T0 });
   const second = await store.createFacilitation(db.pool, newFacilitation('conv-unique'));
   assert.notEqual(second.id, first.id);
-  assert.equal((await store.findLiveByConversation(db.pool, 'teams', 'conv-unique'))?.id, second.id);
+  assert.equal((await store.findLiveByChat(db.pool, 'teams', 'conv-unique'))?.id, second.id);
 });
 
 test('rows round-trip with typed columns: jsonb, timestamps, defaults', { skip: PG_SKIP }, async () => {
@@ -231,4 +231,49 @@ test('review 10: every table is inside the kernel-reserved plg_<plugin>_ namespa
   for (const file of readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort()) {
     await db.asMigrationRole(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
   }
+});
+
+test('migration 0013: what an earlier version stored under the old chat names is moved, nothing else changes', { skip: PG_SKIP }, async () => {
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { MIGRATIONS_DIR } = await import('./pg.js');
+  const f = await store.createFacilitation(db.pool, newFacilitation('conv-0013'));
+  assert.equal(f.chatId, 'conv-0013', 'the column conversation_id is read as chatId');
+  assert.equal((await db.pool.query(`SELECT conversation_id FROM plg_idaria_agent_facilitator_facilitations WHERE id = $1`, [f.id])).rows[0]?.conversation_id, 'conv-0013');
+
+  await db.pool.query(
+    `INSERT INTO plg_idaria_agent_facilitator_outbox (facilitation_id, idempotency_key, purpose, target_kind, payload, delivery_class, owner, created_at)
+     VALUES ($1, '0013:old', 'proposal', 'group', $2, 'essential', 'test', now()),
+            ($1, '0013:home', 'proposal', 'group', $3, 'essential', 'test', now())`,
+    [f.id, JSON.stringify({ text: 'to the session chat', conversationId: 'conv-session' }), JSON.stringify({ text: 'to the home chat' })],
+  );
+  await db.pool.query(
+    `INSERT INTO plg_idaria_agent_facilitator_sessions (facilitation_id, kind, modality, capability_snapshot, status, created_at)
+     VALUES ($1, 'live', 'online', $2, 'scheduled', now())`,
+    [f.id, JSON.stringify({ channelType: 'teams', conversationId: 'conv-0013', inputs: ['typed_text'] })],
+  );
+  const card = { cardId: 'c-0013', title: 'Who?', questions: [{ id: 'q1', label: 'Who takes it?', kind: 'assignment', candidates: 'conversation_members' }, { id: 'q2', label: 'conversation_members', kind: 'text' }] };
+  await db.pool.query(
+    `INSERT INTO plg_idaria_agent_facilitator_cards (card_id, facilitation_id, purpose, proposal_id, proposal_version, card, created_at)
+     VALUES ('c-0013', $1, 'questionnaire', 'p-0013', 1, $2, now())`,
+    [f.id, JSON.stringify(card)],
+  );
+
+  const migration = readFileSync(join(MIGRATIONS_DIR, '0013_chat_names.sql'), 'utf8');
+  await db.asMigrationRole(migration);
+  await db.asMigrationRole(migration);
+
+  const outbox = await db.pool.query<{ idempotency_key: string; payload: Record<string, unknown> }>(
+    `SELECT idempotency_key, payload FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 ORDER BY idempotency_key`,
+    [f.id],
+  );
+  assert.deepEqual(outbox.rows.map((r) => [r.idempotency_key, r.payload]), [
+    ['0013:home', { text: 'to the home chat' }],
+    ['0013:old', { text: 'to the session chat', chatId: 'conv-session' }],
+  ]);
+  const session = (await store.listSessions(db.pool, f.id))[0];
+  assert.deepEqual(session?.capabilitySnapshot, { channelType: 'teams', chatId: 'conv-0013', inputs: ['typed_text'] });
+  const stored = (await db.pool.query<{ card: typeof card }>(`SELECT card FROM plg_idaria_agent_facilitator_cards WHERE card_id = 'c-0013'`)).rows[0]?.card;
+  assert.equal(stored?.questions[0]?.candidates, 'chat_members');
+  assert.equal(stored?.questions[1]?.label, 'conversation_members', 'a text that only contains the word is not touched');
 });

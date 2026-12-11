@@ -38,7 +38,7 @@ import { endResultClosingForAbort } from './closing.js';
 import type { EngineCore, Work } from './core.js';
 import { Refusal } from './core.js';
 import { refusalText } from './refusals.js';
-import { endScope, ensureScope, stoppedByOperator, syncScopes } from './scopes.js';
+import { endScope, ensureScope, stoppedByAdmin, syncScopes } from './scopes.js';
 
 // ISO 8601 date-time WITH an explicit offset or Z. A bare local time is
 // ambiguous (whose timezone?) and refused rather than guessed.
@@ -51,13 +51,13 @@ export function parseInstant(raw: string): Date | undefined {
   return Number.isFinite(ms) ? new Date(ms) : undefined;
 }
 
-export interface ConversationRef {
+export interface ChatRef {
   agentSlug: string;
   channelType: string;
-  conversationId: string;
+  chatId: string;
 }
 
-export interface ConfigureInput extends ConversationRef {
+export interface ConfigureInput extends ChatRef {
   /** Kernel-stated principal of the person the turn answers. */
   callerPrincipalId: string;
   /** The caller's name, when the kernel states it. */
@@ -250,7 +250,7 @@ export const DONE_WHEN_ALL =
 const REPAIRABLE = new Set(['consent_missing', 'package_outdated']);
 const READINESS_UNVERIFIED = 'The channel could not confirm that I can read every message here (no readiness check available).';
 
-const OWN_IDENTITY_REQUIRED =
+const OWN_BOT_REQUIRED =
   'This moderator has no identity of its own on this channel. A moderator never speaks through another bot, so it cannot start a moderation here. An administrator has to give it a bot of its own on this channel first.';
 
 const PARTICIPANTS_UNKNOWN =
@@ -260,7 +260,7 @@ const PARTICIPANTS_UNKNOWN =
 async function rollFor(engine: EngineCore, input: ConfigureInput): Promise<Roll & { source: ElectorateSource }> {
   // Read as the moderator: its own bot is the one that is in the chat.
   // Fresh: the source of the electorate is fixed on this answer (spec 5.5).
-  const roster = await engine.deps.kernel.rosters()?.getRoster(input.channelType, input.conversationId, { agentSlug: input.agentSlug, fresh: true });
+  const roster = await engine.deps.kernel.rosters()?.getRoster(input.channelType, input.chatId, { agentSlug: input.agentSlug, fresh: true });
   const members = (roster?.participants ?? []).filter((p) => p.isBot !== true);
   const statedName = input.callerDisplayName && !isPlaceholderName(input.callerDisplayName, input.callerPrincipalId) ? input.callerDisplayName : undefined;
   const source = electorateSourceAtStart(rosterStatusOf(roster), members.length);
@@ -345,7 +345,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
   const protocolMail = mailAsked && kernel.followup() !== undefined;
   if (mailAsked && !protocolMail) notes.push('Sending the protocol by mail is not available on this instance (no mail integration is installed). The protocol goes to the participants privately, or into this group where that is not possible.');
 
-  const existing = await store.findLiveByConversation(db, input.channelType, input.conversationId);
+  const existing = await store.findLiveByChat(db, input.channelType, input.chatId);
   // Reminders somebody asked for are kept as asked; the others follow from
   // the time to the deadline, so that none is announced that cannot happen.
   const askedHours =
@@ -360,7 +360,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
     );
   }
   if (existing && existing.facilitatorAgent !== input.agentSlug) {
-    throw new Refusal('conversation_taken', 'Another moderator already moderates this chat. One moderation per chat at a time.');
+    throw new Refusal('chat_taken', 'Another moderator already moderates this chat. One moderation per chat at a time.');
   }
   if (existing && existing.phase !== 'configuring') {
     throw new Refusal(
@@ -424,7 +424,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
   const missing = missingServices(kernel);
   const messages = kernel.messages();
   const execution = kernel.execution();
-  const sends = kernel.conversationSend();
+  const sends = kernel.chatSend();
   if (missing.length > 0 || !messages || !execution || !sends) {
     throw new Refusal(
       'instance_too_old',
@@ -454,12 +454,12 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
   // The id is fixed before anything is stored: the kernel's scope, the
   // reservation of the chat and the subscription all name it.
   const facilitationId = randomUUID();
-  const process = { agentSlug: input.agentSlug, channelType: input.channelType, conversationId: input.conversationId, processId: facilitationId };
+  const process = { agentSlug: input.agentSlug, channelType: input.channelType, chatId: input.chatId, processId: facilitationId };
   const draft = {
     id: facilitationId,
     facilitatorAgent: input.agentSlug,
     channelType: input.channelType,
-    conversationId: input.conversationId,
+    chatId: input.chatId,
     createdAt: now,
     phase: 'configuring',
     followupState: 'none',
@@ -472,14 +472,14 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
   // moderation or an agent discussion that holds it is the kernel's answer.
   const scope = await ensureScope(engine, draft, 'configuring');
   if (!scope.ok) {
-    if (scope.code === 'conversation_busy') throw new Refusal('conversation_taken', `This chat is already in use (${scope.message}). One moderation or discussion per chat at a time. Nothing was started.`);
+    if (scope.code === 'chat_busy') throw new Refusal('chat_taken', `This chat is already in use (${scope.message}). One moderation or discussion per chat at a time. Nothing was started.`);
     throw new Refusal(scope.code, `${refusalText(scope.code, scope.message)} Nothing was started.`);
   }
   /** Nothing was created: give back what was taken for it. */
   const giveBack = async (reason: string): Promise<void> => {
     try {
       await endScope(engine, scope.scope, reason);
-      await execution.releaseConversation({ processId: facilitationId, channelType: input.channelType, conversationId: input.conversationId, reason });
+      await execution.releaseChat({ processId: facilitationId, channelType: input.channelType, chatId: input.chatId, reason });
       await db.query('DELETE FROM plg_idaria_agent_facilitator_scopes WHERE facilitation_id = $1', [facilitationId]);
     } catch (err) {
       engine.log(`moderation ${facilitationId}: giving back its scope failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -522,7 +522,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
   const subscription = await messages.subscribe(process, { mode: 'all' });
   if (subscription.outcome === 'refused') {
     await giveBack('subscription refused');
-    throw new Refusal(subscription.code, subscription.code === 'no_identity' ? OWN_IDENTITY_REQUIRED : `I cannot read this chat: ${subscription.message}. Nothing was started.`);
+    throw new Refusal(subscription.code, subscription.code === 'no_identity' ? OWN_BOT_REQUIRED : `I cannot read this chat: ${subscription.message}. Nothing was started.`);
   }
 
   try {
@@ -531,7 +531,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
         id: facilitationId,
         facilitatorAgent: input.agentSlug,
         channelType: input.channelType,
-        conversationId: input.conversationId,
+        chatId: input.chatId,
         initiatorPrincipal: input.callerPrincipalId,
         initiatorParticipant: input.callerPrincipalId,
         goal: input.goal,
@@ -673,7 +673,7 @@ export async function openFacilitation(engine: EngineCore, facilitationId: strin
   if (before?.phase === 'configuring') {
     // Opening a scope is not an action the kernel's stop refuses; the
     // handshake is. Asked first, so that nothing is opened that cannot be said.
-    const stop = await stoppedByOperator(engine, before);
+    const stop = await stoppedByAdmin(engine, before);
     if (stop.stopped) throw new Refusal('kill_switch', `${refusalText('kill_switch', stop.message)} The moderation was not opened.`);
     const scope = await ensureScope(engine, { ...before, phase: 'active' }, 'active');
     if (!scope.ok) throw new Refusal(scope.code, `${refusalText(scope.code, scope.message)} The moderation was not opened.`);
@@ -795,13 +795,13 @@ export async function abortFacilitation(engine: EngineCore, facilitationId: stri
     await abortInWork(w, input);
     return w.f;
   });
-  await releaseConversation(engine, ended);
+  await releaseChat(engine, ended);
   return ended;
 }
 
 /** A moderation ended: its chat is given back and its scopes are
  *  ended as their work is done. Called outside the lock. Idempotent. */
-export async function releaseConversation(engine: EngineCore, f: Facilitation): Promise<void> {
+export async function releaseChat(engine: EngineCore, f: Facilitation): Promise<void> {
   try {
     await syncScopes(engine, f.id);
   } catch (err) {

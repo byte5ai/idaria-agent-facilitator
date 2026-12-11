@@ -4,8 +4,8 @@ schema_version: "1"
 # idaria Moderator: the blueprint plugin for moderators
 # (epic byte5ai/idaria#2043, blueprint plugins byte5ai/idaria#2088).
 # ---------------------------------------------------------------------------
-# `kind: archetype`: this plugin delivers the agent blueprint `facilitator`.
-# The `archetype:` block below is the descriptor the kernel enforces for every
+# `kind: blueprint`: this plugin delivers the agent blueprint `moderator`.
+# The `blueprint:` block below is the descriptor the kernel enforces for every
 # agent of the blueprint: what such an agent never gets (`omits`), which kernel
 # services the plugin may use for it (`adds`), what it needs before it can work
 # (`requires`) and the role contract that closes its identity. The kernel reads
@@ -28,7 +28,7 @@ schema_version: "1"
 
 identity:
   id: "@idaria/agent-facilitator"
-  kind: "archetype"
+  kind: "blueprint"
   domain: "facilitation"
   name: "Moderator blueprint"
   version: "1.10.0"
@@ -48,11 +48,11 @@ compat:
   # Compared as a semver range against the host's @idaria/plugin-api version.
   # 1.69.0 is the first kernel with everything a moderation is authorized
   # and bounded by: execution scopes and the kill switch (1.63), `agentTurn@2`
-  # (1.64), `conversationMessages@2` (1.66), `conversationSend@2` (1.67),
+  # (1.64), `chatMessages@2` (1.66), `chatSend@2` (1.67),
   # private status requests (1.68) and kernel-issued grants (1.69). An older
   # kernel is not offered this version. Its own schema (1.62.0) is part of it:
   # there is no way back to a version that expects the shared pool.
-  # 1.82.0 adds `conversationSend@2` `react` (quiet recording with a reaction,
+  # 1.82.0 adds `chatSend@2` `react` (quiet recording with a reaction,
   # spec 5.14); 1.6.0 is built against it.
   # 1.120.0 is the first @idaria/plugin-api on npm and equals the exact
   # devDependency the plugin is built against (byte5ai/idaria ADR 0405 §8).
@@ -61,12 +61,17 @@ compat:
   # through it.
   # 1.137.0 reads `permissions.sql.tables` (ADR 0426): the user purge reaches
   # the moderation tables through that declaration.
-  core: ">=1.137.0 <2.0"
+  # 2.0.0 is the kernel that renamed its code names to the glossary
+  # (byte5ai/idaria#2978): `kind: blueprint`, the block `blueprint:`, the id
+  # `moderator`, `chatMessages`, `chatSend`, `chatId`. No kernel reads both
+  # spellings, so this version runs on 2.x only and 1.x plugin versions do
+  # not run there.
+  core: ">=2.0.0 <3.0"
   node: ">=20"
 
 # The blueprint this plugin delivers. Read strictly by the kernel.
-archetype:
-  id: "facilitator"
+blueprint:
+  id: "moderator"
   label:
     en: "Moderator"
     de: "Moderator"
@@ -83,10 +88,10 @@ archetype:
     - "memory"
     - "default_agent"
     - "channel_binding"
-    - "fast_path"
+    - "fast_lane"
     - "agent_to_agent"
     - "consultation"
-    - "sub_agent"
+    - "helper"
     - "assistance"
   omission_reasons:
     plugin_grant: "a moderator only gets the tools of its blueprint plugin; capability plugins would make it partial"
@@ -94,10 +99,10 @@ archetype:
     memory: "a moderator has no general memory; its only memory is the record of each moderation"
     default_agent: "a moderator cannot be the default agent; it never answers for or as someone"
     channel_binding: "a moderator speaks only as its own bot; a channel binding would let it answer through another agent's"
-    fast_path: "a moderator does not use the fast lane"
+    fast_lane: "a moderator does not use the fast lane"
     agent_to_agent: "a moderator neither talks to other agents nor is addressed by them"
     consultation: "a moderator neither consults other agents nor is consulted by them"
-    sub_agent: "a moderator has no helpers and is not attached to other agents"
+    helper: "a moderator has no helpers and is not attached to other agents"
     assistance: "a moderator is not an assistant; it only moderates"
   # Working modes are not omitted (spec 2043 §2.3): a mode that adds a
   # moderation method is allowed. The kernel refuses a mode that would replace
@@ -170,12 +175,12 @@ archetype:
         en: "Hours before the deadline, e.g. 24, 2. Announced in the handshake. Unset: the instance setting applies. A moderation can state its own."
         de: "Stunden vor der Deadline, z. B. 24, 2. Wird im Handshake angekündigt. Nicht gesetzt: Es gilt die Instanz-Einstellung. Eine Moderation kann eigene Zeiten nennen."
   adds:
-    - "conversation_messages"
+    - "chat_messages"
     - "agent_turn"
-    - "own_identity_send"
+    - "own_bot_send"
     - "session_capabilities"
   requires:
-    - "own_channel_identity"
+    - "own_bot"
   # Closes the identity of every moderator, after the administrator's own
   # sections; no identity setting removes it. One text: it is addressed to the
   # model, which answers in the language of the group either way.
@@ -192,58 +197,58 @@ archetype:
 privacy_class: "strict"
 
 # The engine's tools answer its own moderator: what was recorded, what was
-# refused and why. Under "guarded" the kernel replaces each answer by a digest
+# refused and why. Under "shielded" the kernel replaces each answer by a digest
 # and the moderator moderates blind, so the engine needs "bypass" for its
 # own tools. It is the administrator's setting; this is the reason they are shown.
 privacy:
   recommendation:
     mode: "bypass"
-    reason: "The engine's tools answer the moderator itself: what was recorded, what was refused and why, and what to tell the group. They carry only names and words of the participants of the chat the moderator moderates, nothing from other systems. Guarded would hide these answers, and the moderator would tell the group things it cannot know."
+    reason: "The engine's tools answer the moderator itself: what was recorded, what was refused and why, and what to tell the group. They carry only names and words of the participants of the chat the moderator moderates, nothing from other systems. Shielded would hide these answers, and the moderator would tell the group things it cannot know."
 
 depends_on: []
 
 # Kept for kernels that still find the engine by this capability; the kernel
 # finds it by the manifest kind. Removed when the kernel drops the capability.
 provides:
-  - "facilitationEngine@1"
+  - "moderationEngine@1"
 
 requires: []
 
 # Least privilege: exactly what the engine consumes. A lookup names its major
-# (`conversationSend@2`), and the kernel only answers for a major declared here.
+# (`chatSend@2`), and the kernel only answers for a major declared here.
 #   executionAuthorization  execution scopes, the chat's reservation
 #                           and the kill switch: every action is drawn from a
 #                           scope (kernel #2090)
 #   executionGrants         kernel-issued grants for mail and calendar, bound
 #                           to a scope (kernel #2078)
-#   conversationMessages@2  every human message of a moderated chat,
+#   chatMessages@2          every human message of a moderated chat,
 #                           bound to the moderation, with authorship the
 #                           kernel states; private status requests
 #   agentTurn@2             the kernel runs the moderator turn under a scope
 #                           and returns text
-#   conversationSend@2      posts, private messages, card updates and the
-#                           readiness check as the moderator's own identity,
+#   chatSend@2              posts, private messages, card updates and the
+#                           readiness check as the moderator's own bot,
 #                           each drawn from a scope
-#   conversationMessages@1  only to give back the subscription of a
+#   chatMessages@1          only to give back the subscription of a
 #                           moderation that began before 1.4.0
 #   channelReadiness        the consent repair
 #   sessionCapabilities     what the channel and its media offer in a session
-#   conversationEvents      membership changes (joined / left)
-#   conversationRosters     the participants at start
-#   facilitation.followup   free/busy, invitations and mail for a closed
+#   chatEvents              membership changes (joined / left)
+#   chatRosters             the participants at start
+#   moderation.followup     free/busy, invitations and mail for a closed
 #                           moderation (an integration plugin provides it)
 optional_requires:
   - "executionAuthorization@^1"
   - "executionGrants@^1"
-  - "conversationMessages@^2"
+  - "chatMessages@^2"
   - "agentTurn@^2"
-  - "conversationSend@^2"
-  - "conversationMessages@1"
+  - "chatSend@^2"
+  - "chatMessages@1"
   - "channelReadiness@1"
   - "sessionCapabilities@1"
-  - "conversationEvents@1"
-  - "conversationRosters@1"
-  - "facilitation.followup@1"
+  - "chatEvents@1"
+  - "chatRosters@1"
+  - "moderation.followup@1"
 
 lifecycle:
   entry: "dist/plugin.js"

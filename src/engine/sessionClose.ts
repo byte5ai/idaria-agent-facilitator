@@ -28,7 +28,7 @@
 // ends at once on stop or abort, its document sent again without a consent
 // request and marked "not confirmed (moderation stopped)".
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { one, rows, update } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -130,12 +130,12 @@ export async function closeSession(w: Work, session: Session, opts: { stopped?: 
  * chat. Stakeholders never get a session protocol.
  */
 function protocolToHome(w: Work, session: Session, closing: Closing, mark: ResultMark): void {
-  if (!session.conversationId) return;
+  if (!session.chatId) return;
   w.post({
     purpose: 'session_protocol',
     key: `${closing.id}:home`,
     to: 'group',
-    conversationId: w.f.conversationId,
+    chatId: w.f.chatId,
     deliveryClass: 'essential',
     versionBound: false,
     text: markDocument(w.f.language, mark, closing.document),
@@ -149,7 +149,7 @@ function postDocument(w: Work, session: Session, closing: Closing, text: string,
     purpose,
     key,
     to: 'group',
-    ...(session.conversationId ? { conversationId: session.conversationId } : {}),
+    ...(session.chatId ? { chatId: session.chatId } : {}),
     deliveryClass: 'essential',
     versionBound: false,
     text,
@@ -270,7 +270,7 @@ async function recordDelivery(w: Work, closingId: string): Promise<void> {
  *  objection, an objection needs a reason. Only answers bound to the
  *  summary count: a reply or a reaction to it, or any message in the
  *  session's own chat while it is `confirming`. */
-async function consentAnswer(w: Work, record: ConversationMessageRecord, bySession?: Session): Promise<InboundResult | undefined> {
+async function consentAnswer(w: Work, record: ChatMessageRecord, bySession?: Session): Promise<InboundResult | undefined> {
   if (record.kind !== 'created' && record.kind !== 'reaction') return undefined;
   const target = record.kind === 'reaction' ? record.messageId : record.replyToMessageId;
   const open = await rows<Closing>(w.tx, `SELECT * FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'session' AND ended_at IS NULL AND requires_confirmation AND result_status IS NULL ORDER BY started_at`, [w.f.id]);
@@ -348,7 +348,7 @@ async function windowEnded(w: Work, closingId: string): Promise<void> {
     purpose: 'session_consent_hint',
     key: `${closing.id}:unverified`,
     to: 'group',
-    ...(session?.conversationId ? { conversationId: session.conversationId } : {}),
+    ...(session?.chatId ? { chatId: session.chatId } : {}),
     deliveryClass: 'droppable',
     versionBound: false,
     closingEvent: closing.eventId,
@@ -378,7 +378,7 @@ async function cancelScheduled(w: Work, session: Session): Promise<void> {
   await update(w.tx, SESSIONS, { id: session.id }, { status: 'cancelled' });
   w.bump();
   await w.event('session_cancelled', 'engine', { sessionId: session.id });
-  if (!session.conversationId) return;
+  if (!session.chatId) return;
   // Drawn from the session's own closing scope: the moderation's
   // moderation is over, and so is the reservation of that chat.
   const closing = await openClosing(w.tx, { facilitationId: w.f.id, kind: 'session', sessionId: session.id, document: sessionTexts(w.f.language).sessionCancelledThere(sessionTitleOf(session, w.f)), requiresConfirmation: false, now: w.now });
@@ -399,7 +399,7 @@ export async function sessionsAtConclusion(w: Work): Promise<void> {
 /** A live session at the end: an ad-hoc meeting just ends, an agreed
  *  session gets its binding close. */
 async function endLive(w: Work, session: Session, opts: { stopped?: boolean } = {}): Promise<void> {
-  if (session.title === null && session.scheduledStart === null && session.conversationId === null) {
+  if (session.title === null && session.scheduledStart === null && session.chatId === null) {
     await update(w.tx, SESSIONS, { id: session.id }, { status: 'closed', endedAt: w.now });
     return;
   }
@@ -437,7 +437,7 @@ async function chatPhaseEnds(w: Work): Promise<void> {
 /** Consent answers to a session summary in the home chat (a reply to
  *  the summary of a session that ran there). */
 const homeConsentAnswers: InboundHandler = async ({ w, record }) => {
-  if (record.conversationId !== w.f.conversationId) return undefined;
+  if (record.chatId !== w.f.chatId) return undefined;
   return consentAnswer(w, record);
 };
 

@@ -11,7 +11,7 @@
  * until it is there.
  */
 
-import { CONVERSATION_MESSAGES_SERVICE_NAME, FACILITATION_ENGINE_CAPABILITY } from '@idaria/plugin-api';
+import { MODERATION_ENGINE_CAPABILITY } from '@idaria/plugin-api';
 import type { PluginContext } from '@idaria/plugin-api';
 
 import { systemClock } from './clock.js';
@@ -19,19 +19,19 @@ import { CONFIG_KEYS, OBSOLETE_CONFIG_KEYS, isKernelKey, parseConfig } from './c
 import type { KernelSql } from './db/pool.js';
 import { lockLog } from './db/tx.js';
 import type { EngineConfig } from './config.js';
-import { ARCHETYPE_PROCESSES_SERVICE_NAME } from './engine/endOfService.js';
-import type { ArchetypeProcessesService } from './engine/endOfService.js';
+import { BLUEPRINT_PROCESSES_SERVICE_NAME } from './engine/endOfService.js';
+import type { BlueprintProcessesService } from './engine/endOfService.js';
 import { FacilitationEngine } from './engine/engine.js';
-import { CONTENT_ACCESS_SCOPE, OPERATOR_API_PREFIX, router as operatorRouter } from './http/operatorApi.js';
-import { KERNEL_SERVICE_NAMES, createKernel, resolveService } from './kernel.js';
+import { CONTENT_ACCESS_SCOPE, ADMIN_API_PREFIX, router as adminRouter } from './http/adminApi.js';
+import { CHAT_MESSAGES_V1_SERVICE_NAME, KERNEL_SERVICE_NAMES, createKernel, resolveService } from './kernel.js';
 import { buildTools } from './tools/index.js';
 
 export const PLUGIN_ID = '@idaria/agent-facilitator' as const;
 export const ENGINE_VERSION = '1.10.0' as const;
-/** `facilitationEngine@1` without the version suffix: the registry key. */
-export const ENGINE_SERVICE_NAME = FACILITATION_ENGINE_CAPABILITY.split('@')[0] ?? 'facilitationEngine';
+/** `moderationEngine@1` without the version suffix: the registry key. */
+export const ENGINE_SERVICE_NAME = MODERATION_ENGINE_CAPABILITY.split('@')[0] ?? 'moderationEngine';
 
-/** What the kernel sees behind `facilitationEngine`. */
+/** What the kernel sees behind `moderationEngine`. */
 export interface FacilitationEngineInfo {
   readonly pluginId: string;
   readonly version: string;
@@ -74,7 +74,7 @@ const PRIVACY_MODE_KEY = '_privacy_mode';
  * What the privacy mode in force means for a moderator, for the log.
  *
  * The engine's tools answer its own moderator: what was recorded, what was
- * refused and why, what to say next. Under 'guarded' the kernel replaces every
+ * refused and why, what to say next. Under 'shielded' the kernel replaces every
  * such answer by an identity-free digest, and the moderator would tell the
  * group that something happened without knowing whether it did. So the engine
  * needs 'bypass' for its own tools. It is never assumed silently: the mode in
@@ -84,8 +84,8 @@ export function privacyNote(mode: unknown): string {
   if (mode === 'bypass') {
     return "privacy: mode 'bypass' is set for this plugin, as the manifest recommends: the moderator reads what the engine's tools answer (state, refusals, names of the participants of the chat it moderates). Tool inputs are restored by the kernel either way.";
   }
-  const stated = typeof mode === 'string' && mode !== '' ? `'${mode}'` : "not set, which means 'guarded'";
-  return `privacy: WARNING: the privacy mode of this plugin is ${stated}. Under 'guarded' a moderator cannot read what its tools answer (what was recorded, what was refused and why) and will moderate blind. Set the plugin's privacy mode to 'bypass' (see the recommendation in its settings), or 'per_tool' with every facilitation_* tool listed.`;
+  const stated = typeof mode === 'string' && mode !== '' ? `'${mode}'` : "not set, which means 'shielded'";
+  return `privacy: WARNING: the privacy mode of this plugin is ${stated}. Under 'shielded' a moderator cannot read what its tools answer (what was recorded, what was refused and why) and will moderate blind. Set the plugin's privacy mode to 'bypass' (see the recommendation in its settings), or 'per_tool' with every facilitation_* tool listed.`;
 }
 
 /**
@@ -133,7 +133,7 @@ export async function activate(ctx: PluginContext): Promise<FacilitatorHandle> {
   for (const name of KERNEL_SERVICE_NAMES) {
     // The first major of the message service is only asked to give back a
     // subscription from before 1.4.0. A kernel without it lacks nothing.
-    if (name === CONVERSATION_MESSAGES_SERVICE_NAME) continue;
+    if (name === CHAT_MESSAGES_V1_SERVICE_NAME) continue;
     if (resolveService(ctx.services, name) === undefined) {
       log(`kernel service '${name}' is not published (yet) — the matching feature degrades until it appears`);
     }
@@ -220,8 +220,8 @@ export async function activate(ctx: PluginContext): Promise<FacilitatorHandle> {
   // End of service (plugin-api 1.61.0): before the kernel disables or deletes
   // a moderator, or removes this plugin, it asks here to end that agent's
   // moderations with their reports. A kernel that never asks ignores it.
-  const processes: ArchetypeProcessesService = { endProcessesOfAgent: (request) => engine.endProcessesOfAgent(request) };
-  disposers.push(ctx.services.provide(ARCHETYPE_PROCESSES_SERVICE_NAME, processes));
+  const processes: BlueprintProcessesService = { endProcessesOfAgent: (request) => engine.endProcessesOfAgent(request) };
+  disposers.push(ctx.services.provide(BLUEPRINT_PROCESSES_SERVICE_NAME, processes));
 
   // The tools are registered even without a database: a moderator then
   // answers "not available, and why" instead of having no tools at all. A
@@ -239,8 +239,8 @@ export async function activate(ctx: PluginContext): Promise<FacilitatorHandle> {
     : undefined;
   disposers.push(
     ctx.routes.register(
-      OPERATOR_API_PREFIX,
-      operatorRouter(engine, async (cookie) => (await ctx.operatorAuth?.sessionPrincipal?.(cookie))?.email, contentAccess),
+      ADMIN_API_PREFIX,
+      adminRouter(engine, async (cookie) => (await ctx.adminSession?.sessionPrincipal?.(cookie))?.email, contentAccess),
       { auth: 'session', body: 'json' },
     ),
   );

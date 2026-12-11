@@ -20,7 +20,7 @@ after(async () => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text);
   await h.settle();
@@ -39,7 +39,7 @@ test('a reminder offset below one hour is printed in minutes', () => {
 });
 
 test('a bare "yes" in a collecting step is not a collected point', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st-yes', FOUR);
+  const conv = h.kernel.chat('st-yes', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Next steps', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }], open: true });
   const f = await h.facilitation(conv);
   await tool(conv, 'facilitation_record_action_item', { description: 'Write the summary', owner: 'Anna', dueDate: inHours(48) });
@@ -51,7 +51,7 @@ test('a bare "yes" in a collecting step is not a collected point', { skip: PG_SK
 });
 
 test('a close at the deadline counts who voted, not who said anything earlier', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st-count', FOUR);
+  const conv = h.kernel.chat('st-count', FOUR);
   await tool(conv, 'facilitation_start', {
     goal: 'Pick a venue',
     deadline: inHours(3),
@@ -72,7 +72,7 @@ test('a close at the deadline counts who voted, not who said anything earlier', 
 });
 
 async function followUp(conv: string, items: number): Promise<void> {
-  h.kernel.conversation(conv, [ANNA, BERT]);
+  h.kernel.chat(conv, [ANNA, BERT]);
   await tool(conv, 'facilitation_start', { goal: 'Next steps', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true });
   for (let n = 1; n <= items; n += 1) {
     await tool(conv, 'facilitation_record_action_item', { description: `Task ${String(n)}`, owner: 'Anna', dueDate: inHours(48) });

@@ -215,7 +215,7 @@ byte5ai/idaria `docs/adr/`.
 ## Contributions (spec 5.3, 5.14; #2061 criteria 23, 50; ADR 0025)
 
 - Recording is quiet: a contribution in the announced format posts no text. Where the
-  channel declares reactions (`conversationSend@2` `capabilities(channelType).reactions` and
+  channel declares reactions (`chatSend@2` `capabilities(channelType).reactions` and
   `react`, plugin-api 1.82.0) the engine queues an outbox row with `reaction` (purpose
   `reaction`, droppable, not a message) that sets a thumbs-up on the person's message,
   named by its stored event id; elsewhere nothing is said. Card answers get no reaction
@@ -253,7 +253,7 @@ byte5ai/idaria `docs/adr/`.
 
 ## Working modes (spec 2043 §2.3; byte5ai/idaria#2060)
 
-- 2026-11-20: the manifest no longer omits `persona_skill`. A working mode adds a moderation
+- 2026-11-20: the manifest no longer omits `persona_skill` (today `working_mode`). A working mode adds a moderation
   method; the kernel refuses a mode that would replace the moderator's identity and composes
   every mode beneath the identity and the neutrality contract. ADR in byte5ai/idaria
   `docs/adr/` ("working modes for moderators").
@@ -261,8 +261,8 @@ byte5ai/idaria `docs/adr/`.
 ## Per-moderator defaults (spec 2043 §5.6, §7; byte5ai/idaria#2066)
 
 - 2026-11-20: default methods, points per rank and reminder offsets are blueprint agent
-  settings: declared in `archetype.agent_settings`, stored per agent by the kernel, edited on
-  the moderator's page, handed to the engine as `AgentProfile.archetypeSettings`
+  settings: declared in `blueprint.agent_settings`, stored per agent by the kernel, edited on
+  the moderator's page, handed to the engine as `AgentProfile.blueprintSettings`
   (`facilitatorConfig` in `src/config.ts`). They sit over the instance setup fields, which
   stay the default; an invalid value is ignored and logged.
 - The engine keeps no copy of the settings. A moderation stores what it started with
@@ -270,9 +270,9 @@ byte5ai/idaria `docs/adr/`.
   later change of the moderator's defaults does not change a running moderation, and a
   deadline change derives the reminders from the moderator's offsets again.
 
-## Readiness per channel identity (byte5ai/idaria#2066, review change 2026-11-18)
+## Readiness per bot (byte5ai/idaria#2066, review change 2026-11-18)
 
-- A moderator is ready in a chat when it has its own identity on that
+- A moderator is ready in a chat when it has its own bot on that
   chat's channel; Teams installation and RSC are checked only for Teams.
 - The simulated transport (`tests/fakeKernel.ts`) takes a channel type and per-agent
   identities; `tests/fieldScenarioChannels.test.ts` runs the field scenario on Slack, Discord
@@ -284,11 +284,11 @@ byte5ai/idaria `docs/adr/`.
 - `src/engine/sessionLinks.ts`: link requests (`onLinkRequest`) name a running moderation;
   only an active home participant, from inside the target chat, links it. The kernel's
   session state of the reservation is the read table; the engine's session status is the
-  truth and `syncSessionConversations` (after every unit of work and on every pass) moves
+  truth and `syncSessionChats` (after every unit of work and on every pass) moves
   the kernel along. `live` only through `goLiveAtKernel` (readiness, criterion 60).
 - A message of a session chat is gated by `gateSessionRecord` (scheduled:
   questions and status/stop; confirming: consent answers, status, stop) and answered in
-  that chat (`Work.answerIn`, `Outgoing.conversationId`). Session chats have
+  that chat (`Work.answerIn`, `Outgoing.chatId`). Session chats have
   their own cursor (`sessions.inbound_cursor`).
 - Session participants (`session_participants`) are never home participants; they are
   `status_only` targets and get only their sessions' status privately.

@@ -33,7 +33,7 @@ after(async () => {
 
 const THREE = [ANNA, BERT, CARA];
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, caller });
 const say = async (conv: string, who: string, text: string): Promise<void> => {
   await h.kernel.say(conv, who, text);
   await h.settle();
@@ -50,7 +50,7 @@ const stakeholder = async (conv: string, name: string, address: string, disclosu
 const mailTo = (address: string, since: number) => followup.mails.slice(since).filter((m) => m.recipients.includes(address));
 
 test('30. a mixed protocol to stakeholders with full, existence and none: full gets every part it may know, existence a note, none neither content nor a hint', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('dp-30', THREE);
+  const conv = h.kernel.chat('dp-30', THREE);
   await startActive(h, conv, { goal: 'Offsite plan', definitionOfDone: 'Plan agreed', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }] });
   await say(conv, 'anna', 'A boat trip');
   await tool(conv, 'facilitation_propose_summary', { text: 'The group leans towards an outdoor day' });
@@ -86,7 +86,7 @@ test('30. a mixed protocol to stakeholders with full, existence and none: full g
 test('39. stakeholders receive a published, a confirmed, a not-confirmed and an aborted protocol, each marked with its status', { skip: PG_SKIP }, async () => {
   const marked: string[] = [];
   const run = async (id: string, setup: Record<string, unknown>, finish: (conv: string) => Promise<void>): Promise<void> => {
-    const conv = h.kernel.conversation(`dp-39-${id}`, THREE);
+    const conv = h.kernel.chat(`dp-39-${id}`, THREE);
     await startActive(h, conv, setup);
     await stakeholder(conv, 'Sam Sponsor', `sam-${id}@example.com`);
     const since = followup.mails.length;
@@ -117,7 +117,7 @@ test('39. stakeholders receive a published, a confirmed, a not-confirmed and an 
 });
 
 test('47. a follow-up meeting is agreed, its invitations not sent; stop and restart: no free/busy, no invitation; the abort report lists what was already sent', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('dp-47', THREE);
+  const conv = h.kernel.chat('dp-47', THREE);
   const f = await startActive(h, conv, { goal: 'Offsite plan', definitionOfDone: 'Plan agreed', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_plan_followup_meeting', { subject: 'Offsite follow-up', durationMinutes: 60, earliest: h.clock.now().toISOString(), latest: new Date(h.clock.now().getTime() + 8 * DAY_MS).toISOString() });
   await all(conv, 'agreed');
@@ -142,7 +142,7 @@ test('47. a follow-up meeting is agreed, its invitations not sent; stop and rest
 test('52. a pending follow-up invitation survives a regular close but not a stop after `concluding`', { skip: PG_SKIP }, async () => {
   const plan = { subject: 'Review', durationMinutes: 30, earliest: h.clock.now().toISOString(), latest: new Date(h.clock.now().getTime() + 5 * DAY_MS).toISOString() };
   for (const [id, stop] of [['regular', false], ['stopped', true]] as const) {
-    const conv = h.kernel.conversation(`dp-52-${id}`, THREE);
+    const conv = h.kernel.chat(`dp-52-${id}`, THREE);
     const f = await startActive(h, conv, { goal: 'Align', definitionOfDone: 'Everybody can live with it' });
     await tool(conv, 'facilitation_plan_followup_meeting', plan);
     await all(conv, 'agreed');
@@ -158,7 +158,7 @@ test('52. a pending follow-up invitation survives a regular close but not a stop
 });
 
 test('20. the dispatch grant ends 7 days after the protocol became final when sends never get through, also across a restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('dp-20-seven', THREE);
+  const conv = h.kernel.chat('dp-20-seven', THREE);
   const f = await startActive(h, conv, { goal: 'Venue', definitionOfDone: 'A venue is chosen', method: 'single', options: ['Harbour', 'Old Town'] });
   // Bert cannot be reached privately right now: his protocol keeps failing.
   h.kernel.dmBlocked.set('user:bert', 'throttled');
@@ -181,7 +181,7 @@ test('20. the dispatch grant ends 7 days after the protocol became final when se
 });
 
 test('20. without action items: the dispatch grant is revoked when its sends are confirmed; the closing ends and its scope with it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('dp-20-confirmed', THREE);
+  const conv = h.kernel.chat('dp-20-confirmed', THREE);
   const f = await startActive(h, conv, { goal: 'Venue', definitionOfDone: 'A venue is chosen', method: 'single', options: ['Harbour', 'Old Town'] });
   await stakeholder(conv, 'Sam Sponsor', 'sam-20@example.com');
   await all(conv, 'B');

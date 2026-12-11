@@ -40,7 +40,7 @@ test('a runoff is in the protocol with what it was between, in the language of t
     ['en', 'Changes to the rules', /: runoff between Harbour and Garden$/],
     ['de', 'Regeländerungen', /: Stichwahl zwischen Harbour und Garden$/],
   ] as const) {
-    const conv = h.kernel.conversation(`pt-runoff-${language}`, FOUR);
+    const conv = h.kernel.chat(`pt-runoff-${language}`, FOUR);
     await startActive(h, conv, { ...VOTE, language });
     await say(conv, 'anna', 'A');
     await say(conv, 'bert', 'A');
@@ -58,8 +58,8 @@ test('a runoff is in the protocol with what it was between, in the language of t
 });
 
 test('a grant for nobody is not in the protocol, and the initiator and the participants read the same about capabilities', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pt-grant', NO_MAIL);
-  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VOTE, open: true }, { conversation: conv, caller: 'nora' });
+  const conv = h.kernel.chat('pt-grant', NO_MAIL);
+  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VOTE, open: true }, { chat: conv, caller: 'nora' });
   await say(conv, 'nora', 'A');
   await say(conv, 'omar', 'A');
   assert.equal((await h.facilitation(conv)).phase, 'closed');
@@ -71,7 +71,7 @@ test('a grant for nobody is not in the protocol, and the initiator and the parti
 });
 
 test('with mail addresses both protocols still say the same about capabilities', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pt-grant-mail', FOUR.slice(0, 2));
+  const conv = h.kernel.chat('pt-grant-mail', FOUR.slice(0, 2));
   await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'A');
@@ -85,7 +85,7 @@ test('the handshake says "no private messages" only when the facilitator really 
   // but private messages work: the handshake must not deny it.
   h.kernel.absent.add('sessionCapabilities');
   try {
-    const works = h.kernel.conversation('pt-dm-works', FOUR);
+    const works = h.kernel.chat('pt-dm-works', FOUR);
     await startActive(h, works, { ...VOTE, deadline: new Date(h.clock.now().getTime() + 3 * 3600_000).toISOString(), reminderOffsetsHours: [1] });
     assert.doesNotMatch(h.kernel.groupPosts(works)[0]?.text ?? '', /cannot write to anyone privately/);
 
@@ -101,14 +101,14 @@ test('what the protocol says about capabilities is in the language of the group,
   const ENGLISH = /\b(protocol|sent|privately|participants?|grant|issued|revoked|addresses|refused|mailed)\b/i;
 
   // One person: the initiator has the protocol with the report, nobody else gets one.
-  const alone = h.kernel.conversation('pt-de-alone', [NO_MAIL[0] as FakeUser]);
-  await h.tool('facilitation_start', { goal: 'Ort wählen', language: 'de', ...VOTE, open: true }, { conversation: alone, caller: 'nora' });
+  const alone = h.kernel.chat('pt-de-alone', [NO_MAIL[0] as FakeUser]);
+  await h.tool('facilitation_start', { goal: 'Ort wählen', language: 'de', ...VOTE, open: true }, { chat: alone, caller: 'nora' });
   await say(alone, 'nora', 'A');
   const single = sectionOf(await buildProtocol(h.db.pool, await h.facilitation(alone)), 'Nutzung der zweckgebundenen Fähigkeiten');
   assert.deepEqual(single, ['- keine']);
 
-  const conv = h.kernel.conversation('pt-de-two', FOUR.slice(0, 2));
-  await h.tool('facilitation_start', { goal: 'Ort wählen', language: 'de', ...VOTE, open: true }, { conversation: conv });
+  const conv = h.kernel.chat('pt-de-two', FOUR.slice(0, 2));
+  await h.tool('facilitation_start', { goal: 'Ort wählen', language: 'de', ...VOTE, open: true }, { chat: conv });
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'A');
   await h.tick();

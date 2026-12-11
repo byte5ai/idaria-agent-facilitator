@@ -12,8 +12,8 @@ import type { SessionCapabilitySnapshot, SessionInputCapability, SessionOutputCa
 import type { Texts } from '../texts/index.js';
 
 /** Text in, text out: what every channel offers. */
-export function baselineSnapshot(channelType: string, conversationId: string, capturedAt: Date): SessionCapabilitySnapshot {
-  return { channelType, conversationId, modality: 'chat', inputs: ['text'], outputs: ['text'], capturedAt: capturedAt.toISOString() };
+export function baselineSnapshot(channelType: string, chatId: string, capturedAt: Date): SessionCapabilitySnapshot {
+  return { channelType, chatId, modality: 'chat', inputs: ['text'], outputs: ['text'], capturedAt: capturedAt.toISOString() };
 }
 
 /**

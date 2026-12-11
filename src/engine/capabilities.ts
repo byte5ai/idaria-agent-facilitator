@@ -12,7 +12,7 @@
 // before the integration is called (the integration checks again), and every
 // use is written to the protocol.
 
-import type { ExecutionGrantKind, FacilitationFollowupService, FollowupGrant, FollowupRefusal } from '@idaria/plugin-api';
+import type { ExecutionGrantKind, ModerationFollowupService, FollowupGrant, FollowupRefusal } from '@idaria/plugin-api';
 
 import { DAY_MS, HOUR_MS } from '../clock.js';
 import { principalKey } from '../kernel.js';
@@ -58,7 +58,7 @@ async function peopleOf(w: { tx: Queryable; f: Facilitation }): Promise<People> 
 export async function grantOf(w: { tx: Queryable; f: Facilitation }): Promise<FollowupGrant> {
   const { participants, stakeholders } = await peopleOf(w);
   const allowed = [...participants.map((p) => p.email), ...stakeholders.map((s) => s.address)].filter((a): a is string => typeof a === 'string' && a.includes('@')).map(lower);
-  return { facilitationId: w.f.id, allowed: [...new Set(allowed)] };
+  return { moderationId: w.f.id, allowed: [...new Set(allowed)] };
 }
 
 const isAddress = (a: string | null | undefined): a is string => typeof a === 'string' && a.includes('@');
@@ -80,7 +80,7 @@ export async function refreshAddresses(engine: EngineCore, facilitationId: strin
   let found = 0;
   if (missing.length > 0) {
     try {
-      const roster = await engine.deps.kernel.rosters()?.getRoster(f.channelType, f.conversationId, { agentSlug: f.facilitatorAgent });
+      const roster = await engine.deps.kernel.rosters()?.getRoster(f.channelType, f.chatId, { agentSlug: f.facilitatorAgent });
       const addresses = new Map<string, string>();
       for (const member of roster?.participants ?? []) {
         const address = member.userRef.email ?? member.userPrincipalName;
@@ -122,7 +122,7 @@ export async function scoped(engine: EngineCore, facilitationId: string) {
   const f = await store.getFacilitation(db, facilitationId);
   if (!f) throw new Refusal('unknown_facilitation', 'No such moderation.');
   const grant = await grantOf({ tx: db, f });
-  const service: FacilitationFollowupService | undefined = engine.deps.kernel.followup();
+  const service: ModerationFollowupService | undefined = engine.deps.kernel.followup();
 
   // The protocol is read by the group: every line is in its language.
   const log = texts(f.language).capabilityLog;
@@ -167,7 +167,7 @@ export async function scoped(engine: EngineCore, facilitationId: string) {
     kind: ExecutionGrantKind,
     recipients: readonly string[],
     summary: string,
-    run: (svc: FacilitationFollowupService, grant: FollowupGrant) => Promise<T | FollowupRefusal>,
+    run: (svc: ModerationFollowupService, grant: FollowupGrant) => Promise<T | FollowupRefusal>,
     /** The operation that completes what the grant was for: revoked after it. */
     last = false,
   ): Promise<ScopedOutcome<T>> => {

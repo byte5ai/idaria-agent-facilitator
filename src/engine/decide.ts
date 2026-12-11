@@ -5,7 +5,7 @@
 // the tables, asks it, and acts: decision, runoff, objection, conclusion.
 
 import { namesOf, withoutMention } from './addressing.js';
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { HOUR_MS } from '../clock.js';
 import { insert, update } from '../db/sql.js';
@@ -21,7 +21,7 @@ import type { EngineCore, Work } from './core.js';
 import { PRIORITY, ackResolvers, registerAfterInbound, registerInboundHandler } from './inbound.js';
 import type { InboundHandler } from './inbound.js';
 import { cancelJobs, scheduleJob } from './jobs.js';
-import { abortInWork, announceVote, displayNameOf, markEnded, onOpened, releaseConversation, releaseOnEnd, setStopAfterConcluding } from './lifecycle.js';
+import { abortInWork, announceVote, displayNameOf, markEnded, onOpened, releaseChat, releaseOnEnd, setStopAfterConcluding } from './lifecycle.js';
 import { openResultClosing, setResultFinal, stopResultClosing } from './closing.js';
 import { resolveImport } from './imports.js';
 import { onMembershipChange } from './membership.js';
@@ -156,7 +156,7 @@ export async function evaluatedWithKnownElectorate(w: Work, step: Step, closing:
 // ── recording ───────────────────────────────────────────────────────────────
 
 export interface BallotInput {
-  record: ConversationMessageRecord;
+  record: ChatMessageRecord;
   author: Participant;
   step: Step;
   ballot: Ballot;
@@ -408,7 +408,7 @@ export async function stopAfterConcluding(w: Work, actor: string): Promise<void>
  *  kernel. */
 export async function releaseWhenEnded(engine: EngineCore, facilitationId: string): Promise<void> {
   const f = await store.getFacilitation(engine.db(), facilitationId);
-  if (f && (f.phase === 'closed' || f.phase === 'aborted')) await releaseConversation(engine, f);
+  if (f && (f.phase === 'closed' || f.phase === 'aborted')) await releaseChat(engine, f);
 }
 
 const abort = (w: Work, reason: string): Promise<void> => abortInWork(w, { reason, actor: 'engine' });

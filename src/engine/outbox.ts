@@ -75,8 +75,8 @@ const CARD_REFUSED = 'channel_error';
  */
 async function send(engine: EngineCore, q: Queryable, f: Facilitation, row: OutboxRow): Promise<SendResult> {
   const payload = row.payload as StoredPayload;
-  const service = engine.deps.kernel.conversationSend();
-  if (!service) return { ok: false, code: 'no_service', message: "kernel service 'conversationSend@2' is not available" };
+  const service = engine.deps.kernel.chatSend();
+  if (!service) return { ok: false, code: 'no_service', message: "kernel service 'chatSend@2' is not available" };
   const found = payload.closingEvent ? await closingScopeAction(engine, f, payload.closingEvent) : await scopeForAction(engine, f, row.purpose);
   if (!found.ok) return failed(`not_authorized:${found.code}`, found.message);
   const authorization: SendAuthorization = {
@@ -85,7 +85,7 @@ async function send(engine: EngineCore, q: Queryable, f: Facilitation, row: Outb
     emission: payload.emission === 'prose' ? 'prose' : 'template',
   };
   // A linked session chat, or the home chat (5.3).
-  const to = { agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId: payload.conversationId ?? f.conversationId };
+  const to = { agentSlug: f.facilitatorAgent, channelType: f.channelType, chatId: payload.chatId ?? f.chatId };
 
   if (payload.reaction) {
     // A reaction instead of an echo (spec 5.14). Queued only where the
@@ -106,7 +106,7 @@ async function send(engine: EngineCore, q: Queryable, f: Facilitation, row: Outb
 
   if (row.targetKind === 'group') {
     if (payload.card) {
-      const withCard = await service.sendToConversation({ ...to, message: { text: payload.text, card: payload.card } as never, authorization });
+      const withCard = await service.sendToChat({ ...to, message: { text: payload.text, card: payload.card } as never, authorization });
       if (withCard.outcome === 'delivered') {
         const cardMessageId = withCard.cardMessageId ?? withCard.messageId;
         await store.appendEvent(q, { facilitationId: f.id, kind: 'card_posted', actor: 'engine', occurredAt: engine.now(), payload: { cardId: payload.card.cardId, kinds: payload.card.questions.map((question) => question.kind) } });
@@ -117,14 +117,14 @@ async function send(engine: EngineCore, q: Queryable, f: Facilitation, row: Outb
       // text, and the chat ballot is the way to answer.
       await store.patchCard(q, payload.card.cardId, { state: 'closed', closedAt: engine.now() });
       engine.log(`moderation ${f.id}: the channel refused the card (${withCard.message}); the question is posted as text`);
-      const asText = await service.sendToConversation({ ...to, message: { text: payload.cardFallbackText ?? payload.text }, authorization });
+      const asText = await service.sendToChat({ ...to, message: { text: payload.cardFallbackText ?? payload.text }, authorization });
       // On record as what happened: the channel refused the card, and
       // whether the question reached the group as text instead.
       await store.appendEvent(q, { facilitationId: f.id, kind: 'card_refused', actor: 'engine', occurredAt: engine.now(), payload: { cardId: payload.card.cardId, kinds: payload.card.questions.map((question) => question.kind), reason: withCard.message, postedAsText: asText.outcome === 'delivered' } });
       if (asText.outcome !== 'delivered') return unreachable(asText);
       return { ok: true, ...(asText.messageId !== undefined ? { messageId: asText.messageId } : {}) };
     }
-    const outcome = await service.sendToConversation({
+    const outcome = await service.sendToChat({
       ...to,
       // The text always carries the whole question, so a channel without
       // polls loses nothing.

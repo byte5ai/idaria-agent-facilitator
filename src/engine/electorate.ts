@@ -29,7 +29,7 @@
 import { HOUR_MS } from '../clock.js';
 import * as store from '../db/store.js';
 import { principalKey, rosterStatusOf } from '../kernel.js';
-import type { ConversationRoster, RosterParticipant, RosterStatus } from '../kernel.js';
+import type { ChatRoster, RosterParticipant, RosterStatus } from '../kernel.js';
 import type { ElectorateSource, Participant, Step } from '../model.js';
 import { texts } from '../texts/index.js';
 import type { Work } from './core.js';
@@ -144,8 +144,8 @@ async function check_(w: Work, notice: boolean): Promise<ElectorateCheck> {
  */
 export const FRESH_ROSTER_TIMEOUT_MS = 5000;
 
-async function freshRoster(w: Work): Promise<ConversationRoster | undefined> {
-  const call = w.engine.deps.kernel.rosters()?.getRoster(w.f.channelType, w.f.conversationId, { agentSlug: w.f.facilitatorAgent, fresh: true });
+async function freshRoster(w: Work): Promise<ChatRoster | undefined> {
+  const call = w.engine.deps.kernel.rosters()?.getRoster(w.f.channelType, w.f.chatId, { agentSlug: w.f.facilitatorAgent, fresh: true });
   if (!call) return undefined;
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<undefined>((resolve) => {

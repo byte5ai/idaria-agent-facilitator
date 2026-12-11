@@ -40,15 +40,15 @@ for (const channel of CHANNELS) {
   test(`29. ${channel}: the link is confirmed in the session chat before the session starts; after the slot a consent answer without a mention counts, a late vote is refused, stop works during \`confirming\``, { skip: PG_SKIP }, async () => {
     const h = await createHarness({ start: '2026-11-20T09:00:00Z', channel });
     try {
-      const home = h.kernel.conversation(`sp29-${channel}-home`, [ANNA, BERT, CARA]);
-      const meeting = h.kernel.conversation(`sp29-${channel}-meeting`, [ANNA, BERT, CARA]);
+      const home = h.kernel.chat(`sp29-${channel}-home`, [ANNA, BERT, CARA]);
+      const meeting = h.kernel.chat(`sp29-${channel}-meeting`, [ANNA, BERT, CARA]);
       const goal = `Lunch place ${channel}`;
       // A free-text definition of done (the agenda's vote gets its options
       // only once open, so nothing is checked automatically).
-      await h.tool('facilitation_start', { goal, definitionOfDone: 'Everybody can live with the place', agenda: [{ kind: 'decide', title: 'Vote' }, { kind: 'discuss', title: 'Wrap-up' }] }, { conversation: home });
-      await h.tool('facilitation_open', {}, { conversation: home });
-      assert.match(await h.tool('facilitation_set_decision', { method: 'single', options: ['Thai', 'Pizza'], title: 'Vote' }, { conversation: home }), /^Set\./);
-      await h.tool('facilitation_session', { action: 'schedule', title: 'Lunch call', start: at(h, 60), end: at(h, 120), modality: 'online' }, { conversation: home });
+      await h.tool('facilitation_start', { goal, definitionOfDone: 'Everybody can live with the place', agenda: [{ kind: 'decide', title: 'Vote' }, { kind: 'discuss', title: 'Wrap-up' }] }, { chat: home });
+      await h.tool('facilitation_open', {}, { chat: home });
+      assert.match(await h.tool('facilitation_set_decision', { method: 'single', options: ['Thai', 'Pizza'], title: 'Vote' }, { chat: home }), /^Set\./);
+      await h.tool('facilitation_session', { action: 'schedule', title: 'Lunch call', start: at(h, 60), end: at(h, 120), modality: 'online' }, { chat: home });
       const f = await h.facilitation(home);
       assert.equal(f.channelType, channel);
 
@@ -98,15 +98,15 @@ for (const channel of CHANNELS) {
     }
   });
 
-  test(`60. ${channel}: a meeting chat that gets mentions but not every message does not go live and the home conversation is told; once permitted, contributions without a mention count`, { skip: PG_SKIP }, async () => {
+  test(`60. ${channel}: a meeting chat that gets mentions but not every message does not go live and the home chat is told; once permitted, contributions without a mention count`, { skip: PG_SKIP }, async () => {
     const h = await createHarness({ start: '2026-11-20T09:00:00Z', channel });
     try {
-      const home = h.kernel.conversation(`sp60-${channel}-home`, [ANNA, BERT, CARA]);
-      const meeting = h.kernel.conversation(`sp60-${channel}-meeting`, [ANNA, BERT]);
+      const home = h.kernel.chat(`sp60-${channel}-home`, [ANNA, BERT, CARA]);
+      const meeting = h.kernel.chat(`sp60-${channel}-meeting`, [ANNA, BERT]);
       const goal = `Planning ${channel}`;
-      await h.tool('facilitation_start', { goal, definitionOfDone: 'Priorities are agreed', agenda: [{ kind: 'collect', title: 'Topics' }, { kind: 'close', title: 'Close' }] }, { conversation: home });
-      await h.tool('facilitation_open', {}, { conversation: home });
-      await h.tool('facilitation_session', { action: 'schedule', title: 'Planning call', start: at(h, 120), end: at(h, 180), modality: 'online' }, { conversation: home });
+      await h.tool('facilitation_start', { goal, definitionOfDone: 'Priorities are agreed', agenda: [{ kind: 'collect', title: 'Topics' }, { kind: 'close', title: 'Close' }] }, { chat: home });
+      await h.tool('facilitation_open', {}, { chat: home });
+      await h.tool('facilitation_session', { action: 'schedule', title: 'Planning call', start: at(h, 120), end: at(h, 180), modality: 'online' }, { chat: home });
       const f = await h.facilitation(home);
       assert.equal((await h.facilitation(home)).phase, 'active', 'the home chat is ready');
       h.kernel.notReady.set(`mira|${meeting}`, [{ code: 'not_ready', message: `the ${channel} bot cannot read every message in this chat` }]);
@@ -144,12 +144,12 @@ after(async () => {
 });
 
 test('22. preparation in A, live session in B linked from A, follow-up in A: a contribution from B counts only while the session is live', { skip: PG_SKIP }, async () => {
-  const home = h.kernel.conversation('sp22-home', [ANNA, BERT, CARA]);
-  const meeting = h.kernel.conversation('sp22-meeting', [ANNA, BERT]);
+  const home = h.kernel.chat('sp22-home', [ANNA, BERT, CARA]);
+  const meeting = h.kernel.chat('sp22-meeting', [ANNA, BERT]);
   const goal = 'Roadmap sp22';
-  await h.tool('facilitation_start', { goal, definitionOfDone: 'Topics are collected', agenda: [{ kind: 'collect', title: 'Topics' }, { kind: 'close', title: 'Close' }] }, { conversation: home });
-  await h.tool('facilitation_open', {}, { conversation: home });
-  await h.tool('facilitation_session', { action: 'schedule', title: 'Roadmap call', start: at(h, 60), end: at(h, 120), modality: 'online' }, { conversation: home });
+  await h.tool('facilitation_start', { goal, definitionOfDone: 'Topics are collected', agenda: [{ kind: 'collect', title: 'Topics' }, { kind: 'close', title: 'Close' }] }, { chat: home });
+  await h.tool('facilitation_open', {}, { chat: home });
+  await h.tool('facilitation_session', { action: 'schedule', title: 'Roadmap call', start: at(h, 60), end: at(h, 120), modality: 'online' }, { chat: home });
   await link(h, meeting, goal);
   const f = await h.facilitation(home);
   const sent: string[] = [];
@@ -179,15 +179,15 @@ test('22. preparation in A, live session in B linked from A, follow-up in A: a c
 test('46. a person with both memberships asks privately: each scope\'s part, the home status of one facilitation and only the session status of the other', { skip: PG_SKIP }, async () => {
   // Moderation one: Fay is a home participant.
   const fay: FakeUser = { id: 'fay-sp46', displayName: 'Fay' };
-  const homeOne = h.kernel.conversation('sp46-one', [ANNA, BERT, fay]);
+  const homeOne = h.kernel.chat('sp46-one', [ANNA, BERT, fay]);
   await startActive(h, homeOne, { goal: 'Offsite sp46', method: 'single', options: ['Lake', 'City'] });
   // Moderation two: Fay is only in its meeting chat, a guest.
-  const homeTwo = h.kernel.conversation('sp46-two', [ANNA, DAVE]);
-  const meeting = h.kernel.conversation('sp46-meeting', [ANNA, DAVE, fay]);
-  await h.tool('facilitation_start', { goal: 'Budget sp46', definitionOfDone: 'Budget agreed', agenda: [{ kind: 'collect', title: 'Items' }, { kind: 'close', title: 'Close' }] }, { conversation: homeTwo });
-  await h.tool('facilitation_open', {}, { conversation: homeTwo });
+  const homeTwo = h.kernel.chat('sp46-two', [ANNA, DAVE]);
+  const meeting = h.kernel.chat('sp46-meeting', [ANNA, DAVE, fay]);
+  await h.tool('facilitation_start', { goal: 'Budget sp46', definitionOfDone: 'Budget agreed', agenda: [{ kind: 'collect', title: 'Items' }, { kind: 'close', title: 'Close' }] }, { chat: homeTwo });
+  await h.tool('facilitation_open', {}, { chat: homeTwo });
   await say(h, homeTwo, 'dave', 'Something only the budget group knows');
-  await h.tool('facilitation_session', { action: 'schedule', title: 'Budget call', start: at(h, 30), modality: 'online' }, { conversation: homeTwo });
+  await h.tool('facilitation_session', { action: 'schedule', title: 'Budget call', start: at(h, 30), modality: 'online' }, { chat: homeTwo });
   await link(h, meeting, 'Budget sp46');
   h.clock.advance(31 * MINUTE_MS);
   await h.tick();
@@ -200,18 +200,18 @@ test('46. a person with both memberships asks privately: each scope\'s part, the
 });
 
 test('54. a session with an unknown roster is linked during `active` while home uses the platform roster: its declared list decides its step and its confirmation; home participants stay unchanged', { skip: PG_SKIP }, async () => {
-  const home = h.kernel.conversation('sp54-home', [ANNA, BERT, CARA]);
+  const home = h.kernel.chat('sp54-home', [ANNA, BERT, CARA]);
   const guest: FakeUser = { id: 'gina-sp54', displayName: 'Gina Guest' };
-  const meeting = h.kernel.conversation('sp54-meeting', [ANNA, guest], { partialRoster: true });
+  const meeting = h.kernel.chat('sp54-meeting', [ANNA, guest], { partialRoster: true });
   const goal = 'Venue sp54';
-  await h.tool('facilitation_start', { goal, definitionOfDone: 'Everybody can live with the venue', agenda: [{ kind: 'decide', title: 'Vote' }, { kind: 'discuss', title: 'Wrap-up' }] }, { conversation: home });
-  await h.tool('facilitation_open', {}, { conversation: home });
-  await h.tool('facilitation_set_decision', { method: 'single', options: ['Thai', 'Pizza'], title: 'Vote' }, { conversation: home });
+  await h.tool('facilitation_start', { goal, definitionOfDone: 'Everybody can live with the venue', agenda: [{ kind: 'decide', title: 'Vote' }, { kind: 'discuss', title: 'Wrap-up' }] }, { chat: home });
+  await h.tool('facilitation_open', {}, { chat: home });
+  await h.tool('facilitation_set_decision', { method: 'single', options: ['Thai', 'Pizza'], title: 'Vote' }, { chat: home });
   const f = await h.facilitation(home);
   assert.deepEqual([f.phase, f.electorateSource], ['active', 'platform_roster']);
   const homeBefore = (await store.listParticipants(h.db.pool, f.id)).map((p) => `${p.principalId}:${p.status}`).sort();
 
-  await h.tool('facilitation_session', { action: 'schedule', title: 'Venue call', start: at(h, 30), end: at(h, 90), modality: 'online' }, { conversation: home });
+  await h.tool('facilitation_session', { action: 'schedule', title: 'Venue call', start: at(h, 30), end: at(h, 90), modality: 'online' }, { chat: home });
   await link(h, meeting, goal);
   h.clock.advance(31 * MINUTE_MS);
   await h.tick();
@@ -220,7 +220,7 @@ test('54. a session with an unknown roster is linked during `active` while home 
 
   // The guest writes and so is on the declared list; the step is run by the session.
   await say(h, meeting, guest.id, 'Hello everybody');
-  await h.tool('facilitation_step_electorate', { scope: 'session' }, { conversation: home });
+  await h.tool('facilitation_step_electorate', { scope: 'session' }, { chat: home });
   await say(h, home, 'bert', 'B');
   const valid = async (): Promise<string[]> => (await store.listContributions(h.db.pool, f.id)).filter((c) => c.status === 'valid').map((c) => c.participantPrincipal).sort();
   assert.deepEqual(await valid(), [], 'a home-only person is not on the session list');

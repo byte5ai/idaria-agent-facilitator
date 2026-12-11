@@ -74,8 +74,8 @@ async function teams(conv: string, who: string, text: string): Promise<'engine' 
 }
 
 async function followUp(conv: string, count: number) {
-  h.kernel.conversation(conv, [ANNA, BERT]);
-  const at = { agent: 'mona', conversation: conv };
+  h.kernel.chat(conv, [ANNA, BERT]);
+  const at = { agent: 'mona', chat: conv };
   await h.tool('facilitation_start', { goal: `Next steps ${conv}`, followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true }, at);
   for (let n = 1; n <= count; n += 1) {
     await h.tool('facilitation_record_action_item', { description: `Task ${String(n)}`, owner: 'Anna', dueDate: inHours(48) }, at);
@@ -114,7 +114,7 @@ test('scenario A, follow-up: "Mona (Test) erledigt 1" is taken by the engine, th
 });
 
 test('scenario B, during a vote: a request with a real mention that does not end in "?" gets its turn, and a command after a mention is read', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tm-vote', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('tm-vote', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] }, 'mona');
   const turns = h.kernel.turns.length;
   h.kernel.onTurn = () => 'Noted, I put that to the group after the vote.';
@@ -142,7 +142,7 @@ test('scenario B, during a vote: a request with a real mention that does not end
 // ── 1.5.2 ───────────────────────────────────────────────────────────────────
 
 test('a ballot after a mention is a ballot: "Mona (Test) A" is counted for its author, without a model', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tm-ballot', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('tm-ballot', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] }, 'mona');
   const turns = h.kernel.turns.length;
   await teams(conv, 'anna', 'Mona (Test) A');

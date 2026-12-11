@@ -20,7 +20,7 @@
 // Nothing here is required of the kernel: without `capabilities` or without
 // the kind, no card is posted and the chat ballots work as before.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import type { CardAnswerValue, CardOption, CardQuestion, CardQuestionKind, ExpectedAnswer, CardSendMembers, CardSupport, QuestionCard, TypedCardAnswer } from '../cards/types.js';
 import { CARD_ID_PATTERN } from '../cards/types.js';
@@ -64,7 +64,7 @@ const KIND_OF_METHOD: Record<MethodId, CardQuestionKind> = { ranked: 'ranking', 
 
 /** What the channel of a moderation declares about cards, if anything. */
 export function cardSupport(engine: EngineCore, channelType: string): CardSupport | undefined {
-  const service = engine.deps.kernel.conversationSend() as (CardSendMembers & object) | undefined;
+  const service = engine.deps.kernel.chatSend() as (CardSendMembers & object) | undefined;
   try {
     const card = typeof service?.capabilities === 'function' ? service.capabilities(channelType)?.card : undefined;
     return card && Array.isArray(card.kinds) && card.maxQuestions >= 1 ? card : undefined;
@@ -104,13 +104,13 @@ function voteQuestions(f: Facilitation, step: Step, participants: readonly Parti
       if (options.length === 0 || options.length > support.maxQuestions) return undefined;
       const people = participants.filter((p) => p.status === 'active');
       const listable = people.length > 0 && people.length <= MAX_CANDIDATES && people.every((p) => CARD_ID_PATTERN.test(candidateId(p)));
-      const candidates = listable ? people.map((p) => ({ id: candidateId(p), label: p.displayName })) : ('conversation_members' as const);
+      const candidates = listable ? people.map((p) => ({ id: candidateId(p), label: p.displayName })) : ('chat_members' as const);
       // A channel shows "I'll take it" only on a card whose single question
       // is the assignment. One candidate is enough next to that button and
       // too few without it, so one candidate for several items stays in the
       // chat rather than on a card the channel has to refuse.
       const alone = options.length === 1;
-      if (candidates !== 'conversation_members' && candidates.length < (alone ? 1 : 2)) return undefined;
+      if (candidates !== 'chat_members' && candidates.length < (alone ? 1 : 2)) return undefined;
       // One question per item; nobody has to answer all of them.
       return options.map((o) => ({ id: o.id, kind: 'assignment' as const, label: o.label, candidates, allowVolunteer: alone, required: false }));
     }
@@ -328,7 +328,7 @@ function fits(question: CardQuestion, answer: CardAnswerValue): boolean {
       if (assignee === null || typeof assignee !== 'object' || !isText(assignee.id) || assignee.id === '') return false;
       // Channel ids come back in the channel's own case.
       const id = assignee.id.toLowerCase();
-      return q.candidates === 'conversation_members' || q.candidates.some((c) => c.id.toLowerCase() === id);
+      return q.candidates === 'chat_members' || q.candidates.some((c) => c.id.toLowerCase() === id);
     }
     case 'text': {
       const q = question as Extract<CardQuestion, { kind: 'text' }>;
@@ -452,7 +452,7 @@ function ballotOf(step: Step, answers: Map<string, CardAnswerValue>, author: Par
   }
 }
 
-export type CardAnswerReader = (w: Work, input: { card: CardRow; answers: Map<string, CardAnswerValue>; record: ConversationMessageRecord; author: Participant; verified: boolean }) => Promise<InboundResult>;
+export type CardAnswerReader = (w: Work, input: { card: CardRow; answers: Map<string, CardAnswerValue>; record: ChatMessageRecord; author: Participant; verified: boolean }) => Promise<InboundResult>;
 const readers = new Map<CardRow['purpose'], CardAnswerReader>();
 /** Who reads the checked answers of a card of one purpose. */
 export function registerCardReader(purpose: CardRow['purpose'], reader: CardAnswerReader): void {
@@ -495,7 +495,7 @@ export const cardAnswers: InboundHandler = async ({ w, record, author }) => {
 
 /** Every answer to one card carries the card's message id: key it by person
  *  (and by event, where each submission is a contribution of its own). */
-const ownRecord = (record: ConversationMessageRecord, perEvent: boolean): ConversationMessageRecord => ({
+const ownRecord = (record: ChatMessageRecord, perEvent: boolean): ChatMessageRecord => ({
   ...record,
   messageId: `${record.messageId}#${principalKey(record.author)}${perEvent ? `#${record.eventId}` : ''}`,
 });

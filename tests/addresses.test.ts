@@ -31,7 +31,7 @@ const NAMELESS: FakeUser[] = [
   { id: 'omar', displayName: 'Omar' },
 ];
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, caller });
 async function say(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text);
   await h.settle();
@@ -40,24 +40,24 @@ const VOTE = { goal: 'Pick a venue', method: 'single', options: ['Harbour', 'Gar
 const MEETING = { subject: 'Venue follow-up', durationMinutes: 30, earliest: '2026-11-19T08:00:00+00:00', latest: '2026-11-20T16:00:00+00:00' };
 
 test('participants known from their messages get their address from the member list once the channel gives it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ad-late', [ANNA, BERT], { noRoster: true });
+  const conv = h.kernel.chat('ad-late', [ANNA, BERT], { noRoster: true });
   await tool(conv, 'facilitation_start', { ...VOTE, participants: ['Anna', 'Bert'] });
   await say(conv, 'anna', 'A');
   const f = await h.facilitation(conv);
   assert.deepEqual((await store.listParticipants(h.db.pool, f.id)).map((p) => p.email), [null]);
   // The channel can list the members now (the moderator's own bot is asked).
-  h.kernel.conversation(conv, [ANNA, BERT]);
+  h.kernel.chat(conv, [ANNA, BERT]);
   const mailsBefore = followup.mails.length;
   await say(conv, 'bert', 'A');
   await h.tick();
   assert.equal((await h.facilitation(conv)).phase, 'closed');
   assert.deepEqual((await store.listParticipants(h.db.pool, f.id)).map((p) => p.email).sort(), ['anna@example.com', 'bert@example.com']);
   assert.deepEqual([...(followup.mails.slice(mailsBefore)[0]?.recipients ?? [])].sort(), ['anna@example.com', 'bert@example.com']);
-  assert.ok(h.kernel.rosterAsks.filter((a) => a.conversationId === conv).every((a) => a.agentSlug === 'mira'));
+  assert.ok(h.kernel.rosterAsks.filter((a) => a.chatId === conv).every((a) => a.agentSlug === 'mira'));
 });
 
 test('without addresses a follow-up meeting is refused with the reason, and nobody is asked for an address', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ad-none', NAMELESS);
+  const conv = h.kernel.chat('ad-none', NAMELESS);
   await tool(conv, 'facilitation_start', VOTE, 'nora');
   const answer = await tool(conv, 'facilitation_plan_followup_meeting', MEETING, 'nora');
   assert.match(answer, /^Refused \(no_addresses\)/);
@@ -67,7 +67,7 @@ test('without addresses a follow-up meeting is refused with the reason, and nobo
 });
 
 test('a protocol mail that has nobody to go to says why and puts the protocol in the group', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ad-mail', NAMELESS);
+  const conv = h.kernel.chat('ad-mail', NAMELESS);
   await tool(conv, 'facilitation_start', VOTE, 'nora');
   const mailsBefore = followup.mails.length;
   for (const who of ['nora', 'omar']) await say(conv, who, 'A');
@@ -80,7 +80,7 @@ test('a protocol mail that has nobody to go to says why and puts the protocol in
 });
 
 test('some participants without an address: the meeting is planned and the tool says who will not be invited by mail', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ad-some', [ANNA, NAMELESS[1] as FakeUser]);
+  const conv = h.kernel.chat('ad-some', [ANNA, NAMELESS[1] as FakeUser]);
   await tool(conv, 'facilitation_start', VOTE);
   const answer = await tool(conv, 'facilitation_plan_followup_meeting', MEETING);
   assert.match(answer, /^Put to the group\./);

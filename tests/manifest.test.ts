@@ -3,12 +3,12 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { FACILITATION_ENGINE_CAPABILITY } from '@idaria/plugin-api';
+import { MODERATION_ENGINE_CAPABILITY } from '@idaria/plugin-api';
 
 import { DEFAULT_DECISION_METHODS, DEFAULT_PRIORITISATION_METHODS, FACILITATOR_SETTING_KEYS } from '../src/config.js';
 import { KERNEL_SERVICE_NAMES } from '../src/kernel.js';
 import { ENGINE_VERSION } from '../src/plugin.js';
-import { CONTENT_ACCESS_SCOPE } from '../src/http/operatorApi.js';
+import { CONTENT_ACCESS_SCOPE } from '../src/http/adminApi.js';
 
 const root = process.cwd();
 
@@ -27,24 +27,24 @@ test('version is the same in package.json, manifest.yaml and the engine', () => 
   assert.equal(ENGINE_VERSION, pkg.version);
 });
 
-test('the manifest is of kind archetype and keeps the engine capability for kernels that find it by that', () => {
-  assert.match(manifest, new RegExp(`provides:\\n\\s+- "${FACILITATION_ENGINE_CAPABILITY}"`));
-  assert.match(manifest, /^\s{2}kind: "archetype"$/m);
-  assert.match(manifest, /^\s{2}core: ">=1\.137\.0 <2\.0"$/m);
+test('the manifest is of kind blueprint and keeps the engine capability for kernels that find it by that', () => {
+  assert.match(manifest, new RegExp(`provides:\\n\\s+- "${MODERATION_ENGINE_CAPABILITY}"`));
+  assert.match(manifest, /^\s{2}kind: "blueprint"$/m);
+  assert.match(manifest, /^\s{2}core: ">=2\.0\.0 <3\.0"$/m);
 });
 
-/** The entries of one list of the `archetype:` block. */
-function archetypeList(field: string): string[] {
+/** The entries of one list of the `blueprint:` block. */
+function blueprintList(field: string): string[] {
   const block = new RegExp(`^  ${field}:\\n((?:    - "[^"]+"\\n)+)`, 'm').exec(manifest)?.[1] ?? '';
   return [...block.matchAll(/- "([^"]+)"/g)].map((m) => m[1] ?? '');
 }
 
-test('the archetype block states the facilitator descriptor the kernel enforces', () => {
-  assert.match(manifest, /^archetype:\n  id: "facilitator"$/m);
-  const omits = ['plugin_grant', 'tool_grant', 'memory', 'default_agent', 'channel_binding', 'fast_path', 'agent_to_agent', 'consultation', 'sub_agent', 'assistance'];
-  assert.deepEqual(archetypeList('omits'), omits);
-  assert.deepEqual(archetypeList('adds'), ['conversation_messages', 'agent_turn', 'own_identity_send', 'session_capabilities']);
-  assert.deepEqual(archetypeList('requires'), ['own_channel_identity']);
+test('the blueprint block states the moderator descriptor the kernel enforces', () => {
+  assert.match(manifest, /^blueprint:\n  id: "moderator"$/m);
+  const omits = ['plugin_grant', 'tool_grant', 'memory', 'default_agent', 'channel_binding', 'fast_lane', 'agent_to_agent', 'consultation', 'helper', 'assistance'];
+  assert.deepEqual(blueprintList('omits'), omits);
+  assert.deepEqual(blueprintList('adds'), ['chat_messages', 'agent_turn', 'own_bot_send', 'session_capabilities']);
+  assert.deepEqual(blueprintList('requires'), ['own_bot']);
   const reasons = /^  omission_reasons:\n((?:    [a-z_]+: "[^"]+"\n)+)/m.exec(manifest)?.[1] ?? '';
   assert.deepEqual([...reasons.matchAll(/^    ([a-z_]+):/gm)].map((m) => m[1]), omits, 'one reason per omission, and none for anything else');
   for (const field of ['label', 'label_plural', 'description']) {
@@ -55,11 +55,11 @@ test('the archetype block states the facilitator descriptor the kernel enforces'
 });
 
 test('working modes are not omitted: a moderation mode is allowed, the kernel refuses identity replacement (spec 2043 §2.3)', () => {
-  assert.ok(!archetypeList('omits').includes('persona_skill'));
-  assert.ok(!/^    persona_skill:/m.test(manifest));
+  assert.ok(!blueprintList('omits').includes('working_mode'));
+  assert.ok(!/^    working_mode:/m.test(manifest));
 });
 
-test('the archetype declares the per-facilitator defaults the engine reads, each in en and de', () => {
+test('the blueprint declares the per-moderator defaults the engine reads, each in en and de', () => {
   const block = /^  agent_settings:\n((?:    .*\n)+)/m.exec(manifest)?.[1] ?? '';
   const keys = [...block.matchAll(/^    - key: "([^"]+)"$/gm)].map((m) => m[1]);
   assert.deepEqual(keys, [...FACILITATOR_SETTING_KEYS]);
@@ -84,7 +84,7 @@ test('the German manifest texts use the product terms', () => {
 test('every kernel service the engine resolves is declared as optional, and the shared pool is not asked for', () => {
   const block = /optional_requires:\n((?:\s+- "[^"]+"\n)+)/.exec(manifest)?.[1] ?? '';
   // A lookup of the first major names the service alone; a later major is
-  // named with it (`conversationSend@2`), and the kernel answers only for a
+  // named with it (`chatSend@2`), and the kernel answers only for a
   // major the manifest declares.
   const declared = [...block.matchAll(/- "([^"@]+)@\^?(\d+)"/g)].map((m) => (m[2] === '1' ? m[1] : `${String(m[1])}@${String(m[2])}`));
   assert.deepEqual([...declared].sort(), [...KERNEL_SERVICE_NAMES].sort());
@@ -111,7 +111,7 @@ test('permissions.sql names a ledger inside the plugin namespace and the shipped
 });
 
 test('nothing of the Conductor path is left in the manifest', () => {
-  for (const gone of ['conductorEphemeralRuns', 'agentProvisioning', 'conversationBindings', 'conductorRoleAssignments']) {
+  for (const gone of ['conductorEphemeralRuns', 'agentProvisioning', 'chatBindings', 'conductorRoleAssignments']) {
     assert.ok(!manifest.includes(gone), `${gone} is still declared`);
   }
 });
@@ -122,7 +122,7 @@ test('the set-up guide and the README say which model a facilitator needs', () =
   assert.match(readFileSync(join(root, 'README.md'), 'utf8'), /needs a Sonnet-class model/);
 });
 
-test('ADR 0424: the manifest declares the content scope the operator API asks for, with en + de texts', () => {
+test('ADR 0424: the manifest declares the content scope the admin API asks for, with en + de texts', () => {
   const block = /^ {2}access_scopes:\n((?: {4}.*\n)+)/m.exec(manifest)?.[1] ?? '';
   const ids = [...block.matchAll(/^ {4}- id: "([^"]+)"$/gm)].map((m) => m[1]);
   assert.deepEqual(ids, [CONTENT_ACCESS_SCOPE]);

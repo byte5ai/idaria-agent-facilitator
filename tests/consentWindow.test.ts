@@ -29,9 +29,9 @@ async function say(conv: string, who: string, text: string): Promise<void> {
 const events = async (conv: string, kinds: string[]) => store.listEvents(h.db.pool, (await h.facilitation(conv)).id, kinds);
 
 test('criterion 24: no claim of agreement counts, only participants\' own answers; nobody answering passes after the window', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cw-claims', [ANNA, BERT, CARA, DAVE]);
+  const conv = h.kernel.chat('cw-claims', [ANNA, BERT, CARA, DAVE]);
   const f = await startActive(h, conv, { ...VOTE, participants: ['Anna', 'Bert', 'Cara'] });
-  await h.tool('facilitation_propose_summary', { text: 'We want an offsite in spring.' }, { conversation: conv });
+  await h.tool('facilitation_propose_summary', { text: 'We want an offsite in spring.' }, { chat: conv });
   // Dave is no participant: his "agreed" is nobody's consent.
   await say(conv, 'dave', 'agreed');
   // Somebody claiming the group's agreement is a message, not a consent.
@@ -47,9 +47,9 @@ test('criterion 24: no claim of agreement counts, only participants\' own answer
 });
 
 test('criterion 24: one objection within the window blocks the proposal, whoever else agreed', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cw-objection', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cw-objection', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, VOTE);
-  await h.tool('facilitation_propose_summary', { text: 'Budget is settled.' }, { conversation: conv });
+  await h.tool('facilitation_propose_summary', { text: 'Budget is settled.' }, { chat: conv });
   await say(conv, 'anna', 'agreed');
   await say(conv, 'bert', 'agreed');
   await say(conv, 'cara', 'objection: the budget is not settled');
@@ -61,7 +61,7 @@ test('criterion 24: one objection within the window blocks the proposal, whoever
 });
 
 test('criterion 31: all agree early to a consent step and one objects before the window ends: the step stays open, nothing is decided', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cw-step-objection', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cw-step-objection', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { method: 'consent', statement: 'We meet every Monday at 9' });
   const step = await store.openStepOf(h.db.pool, f.id);
   assert.ok(step?.roundDeadline, 'the consent step has its own window');
@@ -77,7 +77,7 @@ test('criterion 31: all agree early to a consent step and one objects before the
 });
 
 test('criterion 31: a consent may be withdrawn before the window ends; without a standing objection the step closes when it ends', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cw-step-withdraw', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cw-step-withdraw', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { method: 'consent', statement: 'We meet every Tuesday at 9' });
   await say(conv, 'anna', 'consent');
   await say(conv, 'anna', 'withdraw');
@@ -94,9 +94,9 @@ test('criterion 31: a consent may be withdrawn before the window ends; without a
 });
 
 test('a proposal\'s consent can be withdrawn until its window ends', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cw-proposal-withdraw', [ANNA, BERT]);
+  const conv = h.kernel.chat('cw-proposal-withdraw', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
-  await h.tool('facilitation_propose_summary', { text: 'We go by train.' }, { conversation: conv });
+  await h.tool('facilitation_propose_summary', { text: 'We go by train.' }, { chat: conv });
   await say(conv, 'anna', 'agreed');
   assert.deepEqual((await store.openProposal(h.db.pool, f.id))?.consents, ['user:anna']);
   await say(conv, 'anna', 'ich ziehe zurück');
@@ -105,7 +105,7 @@ test('a proposal\'s consent can be withdrawn until its window ends', { skip: PG_
 });
 
 test('withdrawing a consent does not bring back an objection the person had lifted', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cw-withdraw-lifted', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cw-withdraw-lifted', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { method: 'consent', statement: 'We meet every Tuesday at 9' });
   await say(conv, 'bert', 'objection: too early');
   await say(conv, 'bert', 'consent');

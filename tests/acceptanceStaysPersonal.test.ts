@@ -27,7 +27,7 @@ after(async () => {
 
 const VENUES = { method: 'single', options: ['Harbour', 'Old Town'], followUp: true };
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv, agent: 'mira', caller: 'anna' });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv, agent: 'mira', caller: 'anna' });
 
 async function promptOf(conv: string, number: number): Promise<string> {
   const f = await h.facilitation(conv);
@@ -37,7 +37,7 @@ async function promptOf(conv: string, number: number): Promise<string> {
 }
 
 test('37. with only unaccepted nominations the facilitation goes from `closed` to `ended`; the protocol lists them as open points', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('c37-only', FOUR);
+  const conv = h.kernel.chat('c37-only', FOUR);
   await startActive(h, conv, VENUES);
   const due = new Date(h.clock.now().getTime() + 5 * DAY_MS).toISOString();
   await tool(conv, 'facilitation_record_action_item', { description: 'Book the venue', owner: 'Bert', dueDate: due });
@@ -60,7 +60,7 @@ test('37. with only unaccepted nominations the facilitation goes from `closed` t
 });
 
 test('37. a "yes" after the freeze changes nothing and is answered once, also after a restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('c37-late', FOUR);
+  const conv = h.kernel.chat('c37-late', FOUR);
   await startActive(h, conv, VENUES);
   const due = new Date(h.clock.now().getTime() + 5 * DAY_MS).toISOString();
   await tool(conv, 'facilitation_record_action_item', { description: 'Book the venue', owner: 'Bert', dueDate: due });
@@ -80,7 +80,7 @@ test('37. a "yes" after the freeze changes nothing and is answered once, also af
   await h.kernel.say(conv, 'bert', 'yes', { replyTo: resultPost?.messageId ?? 'other' });
   await h.settle();
   assert.equal(posts(conv).slice(quiet).filter((t) => t.includes('stays an open point')).length, 0, 'not about the nomination');
-  const status = (await h.tool('facilitation_status', {}, { conversation: conv, agent: 'mira' })).split('\n');
+  const status = (await h.tool('facilitation_status', {}, { chat: conv, agent: 'mira' })).split('\n');
   assert.ok(status.includes('Open points:') && status.includes('- #1 Book the venue: proposed for Bert, not accepted'), status.join(' | '));
 
   await h.restart();
@@ -103,7 +103,7 @@ test('37. a "yes" after the freeze changes nothing and is answered once, also af
 });
 
 test('37. an acceptance before `concluding` makes an action item; the unaccepted one stays open without reminders', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('c37-early', FOUR);
+  const conv = h.kernel.chat('c37-early', FOUR);
   await startActive(h, conv, VENUES);
   const due = new Date(h.clock.now().getTime() + 5 * DAY_MS).toISOString();
   await tool(conv, 'facilitation_record_action_item', { description: 'Book the venue', owner: 'Bert', dueDate: due });

@@ -25,7 +25,7 @@ const SENTENCES: Readonly<Record<string, string>> = {
   target_not_allowed: 'This moderation may not write to that chat or person.',
   not_permitted: 'This moderator is not in service right now (it is disabled, or its blueprint is not delivered on this instance).',
   unknown_agent: 'This moderator is not in service right now (it is disabled, or its blueprint is not delivered on this instance).',
-  conversation_busy: 'Another moderation or a discussion already uses this chat.',
+  chat_busy: 'Another moderation or a discussion already uses this chat.',
   unavailable: 'The instance cannot authorize what a moderation does right now.',
   no_service: 'The instance cannot authorize what a moderation does right now.',
 };

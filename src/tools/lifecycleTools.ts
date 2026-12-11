@@ -40,8 +40,8 @@ export async function storedMessage(engine: FacilitationEngine, ctx: ResolvedCon
   if (!messages) throw new Refusal('no_message_service', 'The messages of this chat cannot be read right now; nothing can be recorded.');
   // Read as the moderation of this chat: the kernel returns only
   // what that moderation received.
-  const f = await store.findRoutableByConversation(engine.core.db(), ctx.channelType, ctx.conversationId);
-  const record = f ? await messages.getEvent({ agentSlug: ctx.agentSlug, channelType: ctx.channelType, conversationId: ctx.conversationId, processId: f.id }, messageId) : undefined;
+  const f = await store.findRoutableByChat(engine.core.db(), ctx.channelType, ctx.chatId);
+  const record = f ? await messages.getEvent({ agentSlug: ctx.agentSlug, channelType: ctx.channelType, chatId: ctx.chatId, processId: f.id }, messageId) : undefined;
   if (!record) {
     throw new Refusal(
       'unknown_message',
@@ -182,7 +182,7 @@ export function lifecycleTools(engine: FacilitationEngine): ToolDefinition[] {
           : undefined;
         if (closeRule === 'at_deadline' && !deadline) throw new Refusal('bad_input', "closeRule 'at_deadline' needs a deadline.");
         // A setup that is adjusted must be one the engine can still read.
-        const existing = await store.findLiveByConversation(engine.core.db(), ctx.channelType, ctx.conversationId);
+        const existing = await store.findLiveByChat(engine.core.db(), ctx.channelType, ctx.chatId);
         if (existing && existing.facilitatorAgent === ctx.agentSlug) await requireReadable(engine, existing);
         const result = await configureFacilitation(engine.core, {
           ...ctx,
@@ -251,7 +251,7 @@ export function lifecycleTools(engine: FacilitationEngine): ToolDefinition[] {
       async (_args, ctx) => {
         // Also after the close while action items are followed up: then a
         // mention is answered by an ordinary turn, and this is its source.
-        const following = await store.findRoutableByConversation(engine.core.db(), ctx.channelType, ctx.conversationId);
+        const following = await store.findRoutableByChat(engine.core.db(), ctx.channelType, ctx.chatId);
         const f = following && following.facilitatorAgent === ctx.agentSlug && following.followupState === 'active' && following.phase === 'closed' ? following : await liveFacilitation(engine, ctx);
         return statusText(engine.core.db(), f);
       },

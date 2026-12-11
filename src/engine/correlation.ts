@@ -7,7 +7,7 @@
 // Otherwise exactly one question is asked (by one process only, so the group
 // does not get it twice) and nothing changes until it is clear.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { rows } from '../db/sql.js';
 import type { Facilitation, Participant } from '../model.js';
@@ -36,7 +36,7 @@ async function candidates(w: Work, author: Participant, command: StateCommand): 
       WHERE facilitator_agent = $1 AND channel_type = $2 AND conversation_id = $3
         AND (phase = ANY($4::text[]) OR followup_state = 'active')
       ORDER BY created_at`,
-    [w.f.facilitatorAgent, w.f.channelType, w.f.conversationId, `{${LIVE.join(',')}}`],
+    [w.f.facilitatorAgent, w.f.channelType, w.f.chatId, `{${LIVE.join(',')}}`],
   );
   // "stop" ends a running moderation, or only the follow-up of a closed one.
   if (command.kind === 'stop') return { all, able: all.filter((f) => f.phase === 'active' || f.phase === 'configuring' || f.phase === 'concluding' || (f.phase === 'closed' && f.followupState === 'active')) };
@@ -50,7 +50,7 @@ async function candidates(w: Work, author: Participant, command: StateCommand): 
 }
 
 /** Which process a state-changing message belongs to. */
-export async function correlate(w: Work, record: ConversationMessageRecord, author: Participant, command: StateCommand): Promise<Correlation> {
+export async function correlate(w: Work, record: ChatMessageRecord, author: Participant, command: StateCommand): Promise<Correlation> {
   const { all, able } = await candidates(w, author, command);
   if (able.length <= 1) return 'mine';
   // A reply to one process's message is about that process.

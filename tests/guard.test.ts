@@ -40,7 +40,7 @@ after(async () => {
 });
 
 test('what the model returns never reaches the chat as a tool fragment, a placeholder or with a silent marker in it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('gu-turn', [ANNA, BERT]);
+  const conv = h.kernel.chat('gu-turn', [ANNA, BERT]);
   const f = await startActive(h, conv, { goal: 'Talk', definitionOfDone: 'Done' });
   const posts = (): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
   const answer = async (text: string): Promise<string[]> => {
@@ -60,7 +60,7 @@ test('what the model returns never reaches the chat as a tool fragment, a placeh
   h.kernel.onTurn = () => '[silent]';
   const said = await h.kernel.say(conv, 'bert', 'I like the first idea');
   await h.settle();
-  await h.tool('facilitation_record_contribution', { messageId: said.messageId, kind: 'position', summary: 'likes PLACEHOLDER-NAME-2\'s idea' }, { conversation: conv });
+  await h.tool('facilitation_record_contribution', { messageId: said.messageId, kind: 'position', summary: 'likes PLACEHOLDER-NAME-2\'s idea' }, { chat: conv });
   assert.ok(!posts().some((t) => t.includes('PLACEHOLDER-')));
   assert.equal((await store.listEvents(h.db.pool, f.id, ['text_refused'])).length, 3);
   h.kernel.onTurn = () => '[silent]';

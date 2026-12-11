@@ -20,7 +20,7 @@ after(async () => {
   if (!PG_SKIP) await h.close();
 });
 
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, caller });
 async function say(conv: string, who: string, text: string) {
   await h.kernel.say(conv, who, text);
   await h.settle();
@@ -58,7 +58,7 @@ async function setUp(conv: string): Promise<string> {
 }
 
 test('criterion 57: a changed method repeats the closed vote as a linked step; the old decision and the running assignment are pending; the same outcome keeps them', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('rp-same', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('rp-same', [ANNA, BERT, CARA]);
   const id = await setUp(conv);
   const steps = await store.listSteps(h.db.pool, id);
   const [vote, repeat, roles] = steps;
@@ -88,7 +88,7 @@ test('criterion 57: a changed method repeats the closed vote as a linked step; t
 });
 
 test('criterion 57: a different outcome replaces the old decision; what followed from it no longer holds and its people are asked again', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('rp-different', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('rp-different', [ANNA, BERT, CARA]);
   const id = await setUp(conv);
   await say(conv, 'anna', 'B > A');
   await say(conv, 'bert', 'B > A');
@@ -105,7 +105,7 @@ test('criterion 57: a different outcome replaces the old decision; what followed
 });
 
 test('a second change while the repeat is open changes the repeat itself; an abort during a repeat leaves nothing pending', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('rp-twice', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('rp-twice', [ANNA, BERT, CARA]);
   const id = await setUp(conv);
   await tool(conv, 'facilitation_propose_change', { change: 'method', step: 1, method: 'approval' });
   const proposal = await store.openProposal(h.db.pool, id);

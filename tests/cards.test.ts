@@ -10,7 +10,7 @@ import * as store from '../src/db/store.js';
 import type { CardAnswerValue, CardSupport } from '../src/cards/types.js';
 import { CARD_ID_PATTERN } from '../src/cards/types.js';
 import { readExpected } from '../src/engine/cards.js';
-import { operatorTerminate } from '../src/engine/governance.js';
+import { adminTerminate } from '../src/engine/governance.js';
 import { MINUTE_MS } from '../src/clock.js';
 import { ANNA, BERT, CARA, createHarness, validSummaries, passWindow } from './harness.js';
 import type { Harness } from './harness.js';
@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text);
   await h.settle();
@@ -57,7 +57,7 @@ const ballots = async (conv: string): Promise<Record<string, unknown>> => {
 const rank = (...ranking: string[]): CardAnswerValue[] => [{ questionId: 'vote', kind: 'ranking', ranking }];
 
 test('a ranked vote is a card where the channel has cards, chat ballots count next to it, and the card closes with the result', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-ranked', THREE);
+  const conv = h.kernel.chat('cd-ranked', THREE);
   await tool(conv, 'facilitation_start', RANKED);
   const f = await h.facilitation(conv);
   const step = await store.openStepOf(h.db.pool, f.id);
@@ -91,7 +91,7 @@ test('a ranked vote is a card where the channel has cards, chat ballots count ne
   await submit(conv, 'cara', rank('B', 'A'));
   assert.equal((await h.facilitation(conv)).phase, 'closed');
 
-  const updates = h.kernel.cardUpdates.filter((u) => u.conversationId === conv);
+  const updates = h.kernel.cardUpdates.filter((u) => u.chatId === conv);
   assert.equal(updates.length, 1);
   assert.equal(updates[0]?.cardMessageId, posted.cardMessageId);
   assert.equal(updates[0]?.update.state, 'closed');
@@ -102,7 +102,7 @@ test('a ranked vote is a card where the channel has cards, chat ballots count ne
 });
 
 test('the newest answer of a person wins, whether typed or clicked', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-newest', THREE);
+  const conv = h.kernel.chat('cd-newest', THREE);
   await tool(conv, 'facilitation_start', RANKED);
   await submit(conv, 'anna', rank('A', 'B', 'C'));
   await say(conv, 'anna', 'B > A > C');
@@ -114,29 +114,29 @@ test('the newest answer of a person wins, whether typed or clicked', { skip: PG_
 
 test('a kernel or a channel without cards: chat ballots as before', { skip: PG_SKIP }, async () => {
   h.kernel.cardSupport = undefined;
-  const conv = h.kernel.conversation('cd-none', THREE);
+  const conv = h.kernel.chat('cd-none', THREE);
   await tool(conv, 'facilitation_start', RANKED);
   assert.equal(h.kernel.cards(conv).length, 0);
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A > B > C');
   assert.equal((await h.facilitation(conv)).phase, 'closed');
-  assert.equal(h.kernel.cardUpdates.filter((u) => u.conversationId === conv).length, 0);
+  assert.equal(h.kernel.cardUpdates.filter((u) => u.chatId === conv).length, 0);
 
   // A channel that has cards but not this kind.
   h.kernel.cardSupport = { kinds: ['single_choice', 'text'], maxQuestions: 5, update: true };
-  const partial = h.kernel.conversation('cd-partial', THREE);
+  const partial = h.kernel.chat('cd-partial', THREE);
   await tool(partial, 'facilitation_start', RANKED);
   assert.equal(h.kernel.cards(partial).length, 0);
 });
 
 test('single choice and approval are cards too, with an abstention', { skip: PG_SKIP }, async () => {
-  const single = h.kernel.conversation('cd-single', THREE);
+  const single = h.kernel.chat('cd-single', THREE);
   await tool(single, 'facilitation_start', { ...RANKED, method: 'single' });
   assert.deepEqual(card(single).card.questions.map((q) => [q.kind, 'options' in q ? q.options.map((o) => o.id) : []]), [['single_choice', ['A', 'B', 'C', 'abstain']]]);
   await submit(single, 'anna', [{ questionId: 'vote', kind: 'single_choice', optionId: 'B' }]);
   await submit(single, 'bert', [{ questionId: 'vote', kind: 'single_choice', optionId: 'abstain' }]);
   assert.deepEqual(await ballots(single), { 'user:anna': { type: 'single', choice: 'B' }, 'user:bert': { type: 'abstention' } });
 
-  const approval = h.kernel.conversation('cd-approval', THREE);
+  const approval = h.kernel.chat('cd-approval', THREE);
   await tool(approval, 'facilitation_start', { ...RANKED, method: 'approval' });
   assert.equal(card(approval).card.questions[0]?.kind, 'multiple_choice');
   await submit(approval, 'anna', [{ questionId: 'vote', kind: 'multiple_choice', optionIds: ['A', 'C'] }]);
@@ -146,9 +146,9 @@ test('single choice and approval are cards too, with an abstention', { skip: PG_
 });
 
 test('nothing a client sends back is trusted: a forged answer is dropped, on record', { skip: PG_SKIP }, async () => {
-  const other = h.kernel.conversation('cd-other', THREE);
+  const other = h.kernel.chat('cd-other', THREE);
   await tool(other, 'facilitation_start', RANKED);
-  const conv = h.kernel.conversation('cd-forged', THREE);
+  const conv = h.kernel.chat('cd-forged', THREE);
   await tool(conv, 'facilitation_start', RANKED);
   const before = (await outcomes(conv)).length;
 
@@ -185,7 +185,7 @@ test('nothing a client sends back is trusted: a forged answer is dropped, on rec
 });
 
 test('an answer the platform could not verify does not count until its owner confirmed it in the group', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-unverified', THREE);
+  const conv = h.kernel.chat('cd-unverified', THREE);
   await tool(conv, 'facilitation_start', RANKED);
   await submit(conv, 'anna', rank('A', 'B', 'C'), { verified: false });
   assert.deepEqual(await ballots(conv), {});
@@ -195,7 +195,7 @@ test('an answer the platform could not verify does not count until its owner con
 });
 
 test('consent on a card: an objection needs its reason', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-consent', THREE);
+  const conv = h.kernel.chat('cd-consent', THREE);
   await tool(conv, 'facilitation_start', { goal: 'We go with plan B', method: 'consent', statement: 'Plan B from December', open: true });
   const q = card(conv).card.questions[0];
   assert.deepEqual(q, { id: 'vote', kind: 'consent', label: 'Plan B from December', agreeLabel: 'consent', objectLabel: 'objection', reasonRequiredOnObject: true, required: true });
@@ -210,7 +210,7 @@ test('consent on a card: an objection needs its reason', { skip: PG_SKIP }, asyn
 });
 
 test('a change of the method by consent posts a new version of the card and marks the old one superseded', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-version', THREE);
+  const conv = h.kernel.chat('cd-version', THREE);
   await tool(conv, 'facilitation_start', RANKED);
   const first = card(conv);
   await submit(conv, 'anna', rank('A', 'B', 'C'));
@@ -234,7 +234,7 @@ test('a change of the method by consent posts a new version of the card and mark
 });
 
 test('a runoff is a new card for the options that are tied', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-runoff', [ANNA, BERT]);
+  const conv = h.kernel.chat('cd-runoff', [ANNA, BERT]);
   await tool(conv, 'facilitation_start', { ...RANKED, method: 'single', options: ['Alpha', 'Bravo'] });
   await submit(conv, 'anna', [{ questionId: 'vote', kind: 'single_choice', optionId: 'A' }]);
   await submit(conv, 'bert', [{ questionId: 'vote', kind: 'single_choice', optionId: 'B' }]);
@@ -246,7 +246,7 @@ test('a runoff is a new card for the options that are tied', { skip: PG_SKIP }, 
 });
 
 test('a card the channel refuses or cannot update costs nothing: the question and the result are in the chat', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-refused', THREE);
+  const conv = h.kernel.chat('cd-refused', THREE);
   // The channel declares the kind and still refuses this card.
   h.kernel.refuseCards = 1;
   await tool(conv, 'facilitation_start', RANKED);
@@ -256,7 +256,7 @@ test('a card the channel refuses or cannot update costs nothing: the question an
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A > B > C');
   assert.equal((await h.facilitation(conv)).phase, 'closed');
 
-  const noUpdate = h.kernel.conversation('cd-no-update', THREE);
+  const noUpdate = h.kernel.chat('cd-no-update', THREE);
   await tool(noUpdate, 'facilitation_start', RANKED);
   h.kernel.cardUpdateFaults.push({ code: 'channel_error', message: 'the message is gone' });
   for (const who of ['anna', 'bert', 'cara']) await submit(noUpdate, who, rank('A', 'B', 'C'));
@@ -265,7 +265,7 @@ test('a card the channel refuses or cannot update costs nothing: the question an
 });
 
 test('assignment on a card: volunteering counts at once, naming somebody else waits for that person', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-assign', THREE);
+  const conv = h.kernel.chat('cd-assign', THREE);
   await tool(conv, 'facilitation_start', { goal: 'Who does what', method: 'assignment', options: ['Notes', 'Room'], open: true });
   const posted = card(conv).card;
   assert.deepEqual(
@@ -291,7 +291,7 @@ test('assignment on a card: volunteering counts at once, naming somebody else wa
 });
 
 test('collecting ideas: a text field next to the chat, one idea per submission', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-ideas', THREE);
+  const conv = h.kernel.chat('cd-ideas', THREE);
   await tool(conv, 'facilitation_start', { goal: 'Agenda topics', agenda: [{ kind: 'collect', title: 'Collect topics' }, { kind: 'close', title: 'Close' }], open: true });
   const posted = card(conv);
   assert.deepEqual(posted.card.questions, [{ id: 'idea', kind: 'text', label: 'Your idea (one per submission)', multiline: true, maxLength: 2000, mode: 'append', required: true }]);
@@ -315,7 +315,7 @@ test('collecting ideas: a text field next to the chat, one idea per submission',
 });
 
 test('a questionnaire: up to five structured questions on one card, answers read back by the facilitator', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-questionnaire', THREE);
+  const conv = h.kernel.chat('cd-questionnaire', THREE);
   await tool(conv, 'facilitation_start', { goal: 'Plan the offsite' });
   const asked = await tool(conv, 'facilitation_questionnaire', {
     title: 'Before we start',
@@ -353,17 +353,17 @@ test('a questionnaire: up to five structured questions on one card, answers read
 });
 
 test('what does not fit a card stays a chat ballot, and what is too long is shortened', { skip: PG_SKIP }, async () => {
-  const many = h.kernel.conversation('cd-many', THREE);
+  const many = h.kernel.chat('cd-many', THREE);
   await tool(many, 'facilitation_start', { ...RANKED, method: 'single', options: Array.from({ length: 25 }, (_v, i) => `Option ${String(i + 1)}`) });
   assert.equal(h.kernel.cards(many).length, 0, 'the abstention would be the 26th option');
 
-  const long = h.kernel.conversation('cd-long', THREE);
+  const long = h.kernel.chat('cd-long', THREE);
   await tool(long, 'facilitation_start', { ...RANKED, goal: 'g'.repeat(400), method: 'single' });
   assert.equal(card(long).card.title.length, 300);
 
   // An Entra object id in its own case names the participant all the same.
   const GUID = '9F0C2A11-0b7e-4c1d-8a55-6d2e7b0a4c90';
-  const people = h.kernel.conversation('cd-guid', [ANNA, { id: GUID, displayName: 'Teresita' }]);
+  const people = h.kernel.chat('cd-guid', [ANNA, { id: GUID, displayName: 'Teresita' }]);
   await tool(people, 'facilitation_start', { goal: 'Who does what', method: 'assignment', options: ['Notes'], open: true });
   const q = card(people).card.questions[0] as unknown as { candidates: { id: string }[] };
   assert.deepEqual(q.candidates.map((c) => c.id), ['anna', GUID.toLowerCase()]);
@@ -372,7 +372,7 @@ test('what does not fit a card stays a chat ballot, and what is too long is shor
 });
 
 test('somebody who does not take part cannot answer a card', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-outsider', THREE);
+  const conv = h.kernel.chat('cd-outsider', THREE);
   await tool(conv, 'facilitation_start', { ...RANKED, participants: ['Anna', 'Bert'] });
   const before = (await outcomes(conv)).length;
   await submit(conv, 'cara', rank('A', 'B', 'C'));
@@ -390,7 +390,7 @@ const eventKinds = async (conv: string): Promise<string[]> => {
 };
 
 test('D27: one task and one candidate is a card of its own with the volunteer button', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-assign-one', [ANNA]);
+  const conv = h.kernel.chat('cd-assign-one', [ANNA]);
   await tool(conv, 'facilitation_start', { goal: 'Proofread the protocol', method: 'assignment', options: ['Proofread'], open: true });
   const posted = card(conv).card;
   assert.deepEqual(posted.questions.map((q) => [q.kind, (q as { candidates?: unknown }).candidates, (q as { allowVolunteer?: boolean }).allowVolunteer]), [['assignment', [{ id: 'anna', label: 'Anna' }], true]]);
@@ -402,7 +402,7 @@ test('D27: one task and one candidate is a card of its own with the volunteer bu
 });
 
 test('D27: several tasks and one candidate never go on one card; the question is in the chat', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-assign-one-many', [ANNA]);
+  const conv = h.kernel.chat('cd-assign-one-many', [ANNA]);
   await tool(conv, 'facilitation_start', { goal: 'Who does what', method: 'assignment', options: ['Notes', 'Room'], open: true });
   assert.equal(h.kernel.cards(conv).length, 0);
   const kinds = await eventKinds(conv);
@@ -410,7 +410,7 @@ test('D27: several tasks and one candidate never go on one card; the question is
 });
 
 test('D27: on a card with several tasks the volunteer button is not offered, and a click on it is not accepted', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-assign-many', THREE);
+  const conv = h.kernel.chat('cd-assign-many', THREE);
   await tool(conv, 'facilitation_start', { goal: 'Who does what', method: 'assignment', options: ['Notes', 'Room'], open: true });
   assert.deepEqual(card(conv).card.questions.map((q) => (q as { allowVolunteer?: boolean }).allowVolunteer), [false, false]);
   await submit(conv, 'anna', [{ questionId: 'A', kind: 'assignment', assignee: 'self' }]);
@@ -420,7 +420,7 @@ test('D27: on a card with several tasks the volunteer button is not offered, and
 });
 
 test('D27: a card the channel refuses is recorded as refused, never as posted', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-refused-record', THREE);
+  const conv = h.kernel.chat('cd-refused-record', THREE);
   h.kernel.refuseCards = 1;
   await tool(conv, 'facilitation_start', RANKED);
   assert.equal(h.kernel.cards(conv).length, 0);
@@ -436,7 +436,7 @@ test('D27: a card the channel refuses is recorded as refused, never as posted', 
 // ── 1.2.0: live finding D29 ─────────────────────────────────────────────────
 
 test('D29: a number or date question on a channel without those fields is a text field that says what is expected, and the answer is checked', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-number-text', THREE);
+  const conv = h.kernel.chat('cd-number-text', THREE);
   // Teams declares no number and no date.
   h.kernel.cardSupport = { kinds: ['single_choice', 'multiple_choice', 'ranking', 'consent', 'assignment', 'text'], maxQuestions: 5, update: true };
   await tool(conv, 'facilitation_start', { goal: 'Plan the test run' });
@@ -504,7 +504,7 @@ test('D29: reading a number or a date out of what somebody typed', () => {
 // ── 1.2.0: live finding D30 ─────────────────────────────────────────────────
 
 test('D30: a vote step is ONE message where the channel has cards: the card carries step, question and deadline', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-one-message', THREE);
+  const conv = h.kernel.chat('cd-one-message', THREE);
   await tool(conv, 'facilitation_start', {
     goal: 'Offsite',
     deadline: new Date(h.clock.now().getTime() + 48 * 3600_000).toISOString(),
@@ -530,7 +530,7 @@ test('D30: a vote step is ONE message where the channel has cards: the card carr
 });
 
 test('D30: the handshake points to the card where there is one, and explains the chat syntax only where there is none', { skip: PG_SKIP }, async () => {
-  const withCard = h.kernel.conversation('cd-handshake-card', THREE);
+  const withCard = h.kernel.chat('cd-handshake-card', THREE);
   await tool(withCard, 'facilitation_start', RANKED);
   const handshake = posts(withCard).find((p) => /Pick the name/.test(p) && p !== '') ?? '';
   assert.match(handshake, /You vote on the card; an answer in the chat counts too\./);
@@ -539,7 +539,7 @@ test('D30: the handshake points to the card where there is one, and explains the
   assert.equal(h.kernel.groupPosts(withCard).length, 2, 'the handshake and the card, nothing else');
 
   h.kernel.cardSupport = undefined;
-  const without = h.kernel.conversation('cd-handshake-chat', THREE);
+  const without = h.kernel.chat('cd-handshake-chat', THREE);
   await tool(without, 'facilitation_start', RANKED);
   const plain = posts(without).join('\n');
   assert.match(plain, /best first/);
@@ -547,7 +547,7 @@ test('D30: the handshake points to the card where there is one, and explains the
 });
 
 test('D30: a card the channel refuses still brings the whole step into the chat', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-one-message-refused', THREE);
+  const conv = h.kernel.chat('cd-one-message-refused', THREE);
   await tool(conv, 'facilitation_start', { goal: 'Offsite', agenda: [{ kind: 'collect', title: 'Ideas' }, { kind: 'decide', title: 'Pick the place', method: 'single', options: ['Alpha', 'Bravo'] }] });
   await tool(conv, 'facilitation_open');
   await tool(conv, 'facilitation_step', { action: 'close' });
@@ -571,8 +571,8 @@ const updateRows = async (conv: string) =>
     [(await h.facilitation(conv)).id],
   )).rows;
 
-test("O2: a card closed while an operator's stop is on is closed in the channel once the stop is lifted", { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-stopped', THREE);
+test("O2: a card closed while an administrator's stop is on is closed in the channel once the stop is lifted", { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('cd-stopped', THREE);
   await tool(conv, 'facilitation_start', RANKED);
   const f = await h.facilitation(conv);
   const posted = card(conv);
@@ -580,7 +580,7 @@ test("O2: a card closed while an operator's stop is on is closed in the channel 
 
   h.kernel.killSwitch.processes.add(f.id);
   try {
-    await operatorTerminate(h.engine.core, f.id, 'op@example.com', 'stopped during pass 5');
+    await adminTerminate(h.engine.core, f.id, 'op@example.com', 'stopped during pass 5');
     await h.settle();
     assert.equal((await h.facilitation(conv)).phase, 'aborted');
     assert.equal(updates().length, 0, 'the kernel refused it');
@@ -607,7 +607,7 @@ test("O2: a card closed while an operator's stop is on is closed in the channel 
 });
 
 test('O2: a card update the channel fails once is tried again, and applied once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-update-retry', THREE);
+  const conv = h.kernel.chat('cd-update-retry', THREE);
   await tool(conv, 'facilitation_start', RANKED);
   const posted = card(conv);
   const updates = () => h.kernel.cardUpdates.filter((u) => u.cardMessageId === posted.cardMessageId);
@@ -625,11 +625,11 @@ test('O2: a card update the channel fails once is tried again, and applied once'
 });
 
 test('O2: an update for a card that never reached the channel is given up at once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cd-never-posted', THREE);
+  const conv = h.kernel.chat('cd-never-posted', THREE);
   h.kernel.sendFaults.push({ code: 'channel_error', message: 'the channel is down' });
   await tool(conv, 'facilitation_start', RANKED);
   const f = await h.facilitation(conv);
-  await operatorTerminate(h.engine.core, f.id, 'op@example.com', 'cleaning up');
+  await adminTerminate(h.engine.core, f.id, 'op@example.com', 'cleaning up');
   await h.settle();
   const rows = await updateRows(conv);
   assert.ok(rows.every((r) => r.status === 'dropped' || r.status === 'sent'), `nothing waits: ${JSON.stringify(rows)}`);

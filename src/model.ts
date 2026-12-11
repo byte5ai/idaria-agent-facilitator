@@ -225,7 +225,7 @@ export interface Facilitation {
   id: string;
   facilitatorAgent: string;
   channelType: string;
-  conversationId: string;
+  chatId: string;
   tenantId: string | null;
   initiatorPrincipal: string;
   initiatorParticipant: string | null;
@@ -276,7 +276,7 @@ export interface Session {
   createdAt: Date;
   /** A linked session chat (5.3); null: the session runs in the
    *  home chat. */
-  conversationId: string | null;
+  chatId: string | null;
   linkedBy: string | null;
   linkedAt: Date | null;
   /** Where the reading of the session chat stands. */
@@ -489,7 +489,7 @@ export interface OutboxPayload {
   text: string;
   /** A linked session chat the post goes to (5.3); absent: the home
    *  chat. */
-  conversationId?: string;
+  chatId?: string;
   /** The closing event whose `closing` scope authorizes the post (a session
    *  protocol: `session:<id>`); absent: the scope of the moment. */
   closingEvent?: string;

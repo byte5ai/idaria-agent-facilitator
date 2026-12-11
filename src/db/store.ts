@@ -27,7 +27,7 @@ export type NewFacilitation = Pick<
   Facilitation,
   | 'facilitatorAgent'
   | 'channelType'
-  | 'conversationId'
+  | 'chatId'
   | 'initiatorPrincipal'
   | 'goal'
   | 'format'
@@ -50,10 +50,10 @@ export const getFacilitation = (q: Queryable, id: string): Promise<Facilitation 
 /** The one moderation of a chat that is configuring, active or
  *  concluding: its home chat, or a linked session chat of
  *  one of its sessions that is not over (spec 5.3). */
-export const findLiveByConversation = (
+export const findLiveByChat = (
   q: Queryable,
   channelType: string,
-  conversationId: string,
+  chatId: string,
 ): Promise<Facilitation | undefined> =>
   one<Facilitation>(
     q,
@@ -63,24 +63,24 @@ export const findLiveByConversation = (
              OR EXISTS (SELECT 1 FROM plg_idaria_agent_facilitator_sessions s
                          WHERE s.facilitation_id = f.id AND s.conversation_id = $2 AND s.status IN ('scheduled', 'live', 'confirming')))
       ORDER BY (f.conversation_id = $2) DESC LIMIT 1`,
-    [channelType, conversationId],
+    [channelType, chatId],
   );
 
 /** Where an inbound message of a chat belongs: the live moderation,
  *  otherwise the most recent closed one whose follow-up still runs. */
-export async function findRoutableByConversation(
+export async function findRoutableByChat(
   q: Queryable,
   channelType: string,
-  conversationId: string,
+  chatId: string,
 ): Promise<Facilitation | undefined> {
-  const live = await findLiveByConversation(q, channelType, conversationId);
+  const live = await findLiveByChat(q, channelType, chatId);
   if (live) return live;
   return one<Facilitation>(
     q,
     `SELECT * FROM plg_idaria_agent_facilitator_facilitations
       WHERE channel_type = $1 AND conversation_id = $2 AND followup_state = 'active'
       ORDER BY closed_at DESC NULLS LAST LIMIT 1`,
-    [channelType, conversationId],
+    [channelType, chatId],
   );
 }
 

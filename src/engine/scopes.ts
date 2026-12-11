@@ -19,7 +19,7 @@
 // tells the kernel who the people of the moderation are.
 
 import type {
-  ConversationMessageMode,
+  ChatMessageMode,
   ExecutionBudget,
   ExecutionPhase,
   ExecutionPurpose,
@@ -123,17 +123,17 @@ async function record(engine: EngineCore, f: Facilitation, scope: ExecutionScope
   return row;
 }
 
-const homeOf = (f: Facilitation): Extract<ExecutionTarget, { kind: 'conversation' }> => ({ kind: 'conversation', channelType: f.channelType, conversationId: f.conversationId });
+const homeOf = (f: Facilitation): Extract<ExecutionTarget, { kind: 'chat' }> => ({ kind: 'chat', channelType: f.channelType, chatId: f.chatId });
 
 /** The linked session chats of a moderation (5.3): a scope opened
  *  later (a closing) lists them, so the session protocols reach them. The
  *  kernel adds a chat to the open scopes when it is linked. */
-async function sessionConversationsOf(engine: EngineCore, f: Facilitation): Promise<Extract<ExecutionTarget, { kind: 'conversation' }>[]> {
+async function sessionChatsOf(engine: EngineCore, f: Facilitation): Promise<Extract<ExecutionTarget, { kind: 'chat' }>[]> {
   const linked = await engine.db().query<{ conversation_id: string }>(
     `SELECT DISTINCT conversation_id FROM plg_idaria_agent_facilitator_sessions WHERE facilitation_id = $1 AND conversation_id IS NOT NULL ORDER BY conversation_id`,
     [f.id],
   );
-  return linked.rows.map((r) => ({ kind: 'conversation', channelType: f.channelType, conversationId: r.conversation_id }));
+  return linked.rows.map((r) => ({ kind: 'chat', channelType: f.channelType, chatId: r.conversation_id }));
 }
 
 /** The deadline the engine wants a scope of this kind to have right now. */
@@ -212,7 +212,7 @@ async function openAtKernel(engine: EngineCore, f: Facilitation, kind: Execution
     ...(event ? { eventAt: event.startedAt.toISOString() } : {}),
     ...(deadline ? { deadline: deadline.toISOString() } : {}),
     budget: SCOPE_BUDGETS[kind],
-    ...(kind === 'configuring' ? { home: { channelType: f.channelType, conversationId: f.conversationId } } : { targets: [homeOf(f), ...(await sessionConversationsOf(engine, f))] }),
+    ...(kind === 'configuring' ? { home: { channelType: f.channelType, chatId: f.chatId } } : { targets: [homeOf(f), ...(await sessionChatsOf(engine, f))] }),
   };
   const opened = await execution.openScope(request);
   if (opened.outcome === 'opened') {
@@ -426,7 +426,7 @@ export async function syncPeople(engine: EngineCore, f: Facilitation, row: Scope
 // ── keeping the kernel's scopes in line with the moderation ──────────────
 
 /** How the chat is read in a state (spec 2043 §5.3, §6.2). */
-export function wantedMode(f: Facilitation): ConversationMessageMode {
+export function wantedMode(f: Facilitation): ChatMessageMode {
   if (f.phase === 'configuring' || f.phase === 'active' || f.phase === 'concluding') return 'all';
   // In follow-up the mention gate is back on: owners reach the moderator by
   // mention, by a card button or by a reply to one of its messages.
@@ -505,10 +505,10 @@ async function syncReading(engine: EngineCore, f: Facilitation): Promise<void> {
   // The reservation is released at `closed` or `aborted`, so that a new
   // moderation or a discussion can start while documents still go out and
   // while action items are followed up.
-  if (ended) await kernel.execution()?.releaseConversation({ processId: f.id, channelType: f.channelType, conversationId: f.conversationId, reason: f.phase });
+  if (ended) await kernel.execution()?.releaseChat({ processId: f.id, channelType: f.channelType, chatId: f.chatId, reason: f.phase });
   const messages = kernel.messages();
   if (messages && (ended || f.settings.readMode !== undefined)) {
-    const outcome = await messages.subscribe({ agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId: f.conversationId, processId: f.id }, { mode });
+    const outcome = await messages.subscribe({ agentSlug: f.facilitatorAgent, channelType: f.channelType, chatId: f.chatId, processId: f.id }, { mode });
     // An ended subscription is as closed as it gets.
     if (outcome.outcome === 'refused' && mode !== 'none') {
       engine.log(`moderation ${f.id}: the kernel does not change how its chat is read to '${mode}' (${outcome.code}: ${outcome.message})`);
@@ -589,7 +589,7 @@ export async function syncAllScopes(engine: EngineCore): Promise<void> {
  * moderation's state when one is open; without one there is nothing the
  * kernel could refuse here, and what the job posts is authorized on its own.
  */
-export async function stoppedByOperator(engine: EngineCore, f: Facilitation): Promise<{ stopped: false } | { stopped: true; message: string }> {
+export async function stoppedByAdmin(engine: EngineCore, f: Facilitation): Promise<{ stopped: false } | { stopped: true; message: string }> {
   const execution = engine.deps.kernel.execution();
   if (!execution || f.settings.scoped !== true) return { stopped: false };
   const open = (await listScopeRows(engine, f.id)).filter((r) => r.state === 'open');

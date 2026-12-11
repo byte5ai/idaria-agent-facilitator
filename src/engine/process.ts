@@ -4,7 +4,7 @@
 // keeps time, knows who has not spoken yet, and never closes anything
 // silently.
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { MINUTE_MS } from '../clock.js';
 import { insert, update } from '../db/sql.js';
@@ -280,7 +280,7 @@ const MOVE_ON = /^(next|weiter|move on|next step|n[aä]chster schritt)$/u;
 const ABOUT_PROCESS =
   /(?<!\p{L})(abstimm\p{L}*|abstimmung|vote|voting|n[aä]chste[rnms]? (schritt|punkt)|next (step|item|point)|weitergehen|weitermachen|move on|[uü]berspring\p{L}*|skip|facilitator|moderator\p{L}*|moderation)(?!\p{L})/iu;
 
-function addressesProcess(record: ConversationMessageRecord, facilitator: string): boolean {
+function addressesProcess(record: ChatMessageRecord, facilitator: string): boolean {
   // The kernel's statement comes first: a message it marks as addressed to
   // the moderator is, whatever its wording, and always gets an answer.
   if (record.addressedToBot === true) return true;

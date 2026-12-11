@@ -23,7 +23,7 @@ after(async () => {
 const VOTE = { method: 'ranked', options: ['Harbour', 'Old Town', 'Castle Hill'] };
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
 const last = (conv: string): string => posts(conv).at(-1) ?? '';
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, caller });
 async function say(conv: string, who: string, text: string) {
   const record = await h.kernel.say(conv, who, text);
   await h.settle();
@@ -33,7 +33,7 @@ const inHours = (hours: number): string => new Date(h.clock.now().getTime() + ho
 const dod = async (conv: string) => store.listDodVersions(h.db.pool, (await h.facilitation(conv)).id);
 
 test('the handshake says everything: who, why, done when, format, method and rules, participants, deadline, reminders, follow-up, changes, report target, status and stop', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-handshake', FOUR);
+  const conv = h.kernel.chat('tr-handshake', FOUR);
   await startActive(h, conv, { ...VOTE, deadline: inHours(72), format: 'decision', agenda: [{ kind: 'decide', title: 'Pick a venue', method: 'ranked', options: VOTE.options }, { kind: 'close', title: 'Close' }], followUp: true });
   const text = posts(conv)[0] ?? '';
   for (const part of [
@@ -64,7 +64,7 @@ test('the handshake says everything: who, why, done when, format, method and rul
 });
 
 test('status: phase, who contributed, who is missing, provisional tally, deadline, version of the definition of done', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-status', FOUR);
+  const conv = h.kernel.chat('tr-status', FOUR);
   await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   await say(conv, 'anna', 'A > B');
   await say(conv, 'bert', 'B');
@@ -74,7 +74,7 @@ test('status: phase, who contributed, who is missing, provisional tally, deadlin
 });
 
 test('the result goes to the group first, then to the initiator with the protocol; an initiator who left receives nothing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-result', FOUR);
+  const conv = h.kernel.chat('tr-result', FOUR);
   await startActive(h, conv, VOTE);
   const dmsBefore = h.kernel.dms.length;
   for (const who of ['anna', 'bert', 'cara', 'dave']) await say(conv, who, 'A');
@@ -88,7 +88,7 @@ test('the result goes to the group first, then to the initiator with the protoco
   assert.match(report[0]?.text ?? '', /Protocol: Pick a venue\nResult status: published\nDelivery: delivered\nModerator: Mira\nStarted by: Anna/);
   assert.match(report[0]?.text ?? '', /Contributions:\n- Pick a venue: Anna: A \(Harbour\)/);
 
-  const left = h.kernel.conversation('tr-result-left', FOUR);
+  const left = h.kernel.chat('tr-result-left', FOUR);
   await startActive(h, left, VOTE);
   await say(left, 'anna', 'A');
   h.kernel.leave(left, 'anna');
@@ -102,13 +102,13 @@ test('the result goes to the group first, then to the initiator with the protoco
 });
 
 test('an abort is reported to the group and to the initiator; a report that cannot be delivered privately is said in the group', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-abort', FOUR);
+  const conv = h.kernel.chat('tr-abort', FOUR);
   await startActive(h, conv, VOTE);
   const before = h.kernel.dms.length;
   await say(conv, 'bert', 'stop');
   assert.match(h.kernel.dms.slice(before)[0]?.text ?? '', /Bert asked to stop\. The moderation ends here without a result/);
 
-  const blocked = h.kernel.conversation('tr-abort-blocked', FOUR);
+  const blocked = h.kernel.chat('tr-abort-blocked', FOUR);
   await startActive(h, blocked, VOTE);
   h.kernel.dmBlocked.set('user:anna', 'app_not_installed');
   await say(blocked, 'cara', 'stop');
@@ -121,7 +121,7 @@ test('an abort is reported to the group and to the initiator; a report that cann
 // First live run, item 5: a moderator's app is rarely installed personally,
 // so a report that cannot arrive privately is the normal case.
 test('a report that cannot arrive privately: the protocol stands in the group, once, and nobody is pointed at a private message', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-report-group', FOUR);
+  const conv = h.kernel.chat('tr-report-group', FOUR);
   await startActive(h, conv, VOTE);
   for (const who of ['anna', 'bert']) h.kernel.dmBlocked.set(`user:${who}`, 'app_not_installed');
   const dmsBefore = h.kernel.dms.length;
@@ -142,7 +142,7 @@ test('a report that cannot arrive privately: the protocol stands in the group, o
 });
 
 test('an initiator who could not be reached before is not written to again: the protocol goes to the group at once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-report-known', [ANNA, BERT]);
+  const conv = h.kernel.chat('tr-report-known', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
   await h.db.pool.query(`UPDATE plg_idaria_agent_facilitator_facilitations SET settings = settings || '{"unreachable": ["user:anna"]}'::jsonb WHERE id = $1`, [f.id]);
   const dmsBefore = h.kernel.dms.length;
@@ -154,7 +154,7 @@ test('an initiator who could not be reached before is not written to again: the 
 });
 
 test('definition of done changes without a restart: proposal, consent window, an objection blocks, success is announced with its version and survives a restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-dod', FOUR);
+  const conv = h.kernel.chat('tr-dod', FOUR);
   await startActive(h, conv, { ...VOTE, deadline: inHours(96) });
   await say(conv, 'anna', 'A');
   const ask = await say(conv, 'bert', 'can we say the venue must also be free on the 12th?');
@@ -190,7 +190,7 @@ test('definition of done changes without a restart: proposal, consent window, an
 });
 
 test('a pending change proposal blocks the conclusion; once it is decided the evaluation runs', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-blocks', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('tr-blocks', [ANNA, BERT, CARA]);
   await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'A');
@@ -208,7 +208,7 @@ test('a pending change proposal blocks the conclusion; once it is decided the ev
 });
 
 test('a change window never runs past the deadline: the proposal is decided, then the deadline evaluates', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-window', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('tr-window', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(3) });
   await say(conv, 'anna', 'B');
   await tool(conv, 'facilitation_propose_change', { change: 'definition_of_done', definitionOfDone: 'A venue is chosen by majority' });
@@ -222,7 +222,7 @@ test('a change window never runs past the deadline: the proposal is decided, the
 });
 
 test('changing the method: ballots that no longer fit are retired and the people are named; a change of points keeps them', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-method', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('tr-method', [ANNA, BERT, CARA]);
   await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'A > B');
   await say(conv, 'bert', 'B');
@@ -246,7 +246,7 @@ test('changing the method: ballots that no longer fit are retired and the people
 });
 
 test('moving the deadline moves the reminders with it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-deadline', [ANNA, BERT]);
+  const conv = h.kernel.chat('tr-deadline', [ANNA, BERT]);
   const f = await startActive(h, conv, { ...VOTE, deadline: inHours(72) });
   const next = inHours(120);
   await tool(conv, 'facilitation_propose_change', { change: 'deadline', deadline: next });
@@ -261,7 +261,7 @@ test('moving the deadline moves the reminders with it', { skip: PG_SKIP }, async
 });
 
 test('a free-text definition of done is confirmed by the group inside the closing; an objection closes it "not confirmed"; a machine-checkable one needs no confirmation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-freetext', [ANNA, BERT]);
+  const conv = h.kernel.chat('tr-freetext', [ANNA, BERT]);
   await startActive(h, conv, { goal: 'Align on the roadmap', definitionOfDone: 'Everybody can live with the roadmap' });
   assert.equal((await dod(conv))[0]?.criteria, null);
   assert.match(await tool(conv, 'facilitation_close'), /posted in the group for confirmation/);
@@ -274,7 +274,7 @@ test('a free-text definition of done is confirmed by the group inside the closin
   assert.equal((await h.facilitation(conv)).phase, 'closed');
   assert.match(posts(conv).join('\n'), /Result status: not confirmed \(objection\)\. Standing objections: Bert: the budget is missing/);
 
-  const vote = h.kernel.conversation('tr-machine', [ANNA, BERT]);
+  const vote = h.kernel.chat('tr-machine', [ANNA, BERT]);
   await startActive(h, vote, VOTE);
   assert.match(await tool(vote, 'facilitation_close'), /^Refused \(machine_checkable\)/);
 });

@@ -33,8 +33,8 @@ export interface Harness {
   engine: FacilitationEngine;
   logs: string[];
   hooks: EngineHooks;
-  /** Call a tool the way the kernel does during a turn in `conversationId`. */
-  tool(name: string, args: Record<string, unknown>, at: { agent?: string; conversation: string; caller?: string }): Promise<string>;
+  /** Call a tool the way the kernel does during a turn in `chatId`. */
+  tool(name: string, args: Record<string, unknown>, at: { agent?: string; chat: string; caller?: string }): Promise<string>;
   /** Wait until everything in flight has settled. */
   settle(): Promise<void>;
   /** One scheduler pass at the current time of the clock. */
@@ -43,7 +43,7 @@ export interface Harness {
   replica(): FacilitationEngine;
   /** A kernel restart: a new engine on the same kernel and database. */
   restart(): Promise<void>;
-  facilitation(conversationId: string): Promise<Facilitation>;
+  facilitation(chatId: string): Promise<Facilitation>;
   close(): Promise<void>;
 }
 
@@ -70,7 +70,7 @@ export async function createHarness(opts: { config?: Partial<EngineConfig>; star
       const def = buildTools(h.engine).find((t) => t.spec.name === name);
       if (!def) throw new Error(`no tool ${name}`);
       clock.advance(kernel.tickMs);
-      const answer = textOf(await def.handler(args, kernel.context(at.agent ?? 'mira', at.conversation, at.caller ?? 'anna')));
+      const answer = textOf(await def.handler(args, kernel.context(at.agent ?? 'mira', at.chat, at.caller ?? 'anna')));
       await h.settle();
       // A model may repeat a tool result to the group word for word: no
       // result speaks of the machinery.
@@ -94,10 +94,10 @@ export async function createHarness(opts: { config?: Partial<EngineConfig>; star
       await h.engine.start();
       await h.settle();
     },
-    async facilitation(conversationId) {
-      const result = await db.pool.query<{ id: string }>('SELECT id FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT 1', [conversationId]);
+    async facilitation(chatId) {
+      const result = await db.pool.query<{ id: string }>('SELECT id FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT 1', [chatId]);
       const f = result.rows[0] ? await store.getFacilitation(db.pool, result.rows[0].id) : undefined;
-      if (!f) throw new Error(`no moderation in ${conversationId}`);
+      if (!f) throw new Error(`no moderation in ${chatId}`);
       return f;
     },
     async close() {
@@ -110,18 +110,18 @@ export async function createHarness(opts: { config?: Partial<EngineConfig>; star
 }
 
 /** Set up and open a moderation the short way. */
-export async function startActive(h: Harness, conversation: string, extra: Record<string, unknown> = {}, agent = 'mira'): Promise<Facilitation> {
-  const started = await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...extra }, { agent, conversation });
+export async function startActive(h: Harness, chat: string, extra: Record<string, unknown> = {}, agent = 'mira'): Promise<Facilitation> {
+  const started = await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...extra }, { agent, chat });
   if (!started.startsWith('Moderation created')) throw new Error(started);
-  const opened = await h.tool('facilitation_open', {}, { agent, conversation });
+  const opened = await h.tool('facilitation_open', {}, { agent, chat });
   if (!opened.startsWith('Opened')) throw new Error(opened);
-  return h.facilitation(conversation);
+  return h.facilitation(chat);
 }
 
 /** Recording is quiet (spec 5.3, 5.14): what counts for a person is read from
  *  the store, not from an echo. The summaries of their valid contributions. */
-export async function validSummaries(h: Harness, conversationId: string, who: string): Promise<string[]> {
-  const f = await h.facilitation(conversationId);
+export async function validSummaries(h: Harness, chatId: string, who: string): Promise<string[]> {
+  const f = await h.facilitation(chatId);
   return (await store.listContributions(h.db.pool, f.id)).filter((c) => c.status === 'valid' && c.participantPrincipal === `user:${who}`).map((c) => String(c.payload['summary'] ?? ''));
 }
 
@@ -131,8 +131,8 @@ export async function validSummaries(h: Harness, conversationId: string, who: st
  * or else of the open consent step, of the chat's latest
  * moderation, and run the scheduler. Nothing open: only a tick.
  */
-export async function passWindow(h: Harness, conversationId: string): Promise<void> {
-  const f = await h.facilitation(conversationId);
+export async function passWindow(h: Harness, chatId: string): Promise<void> {
+  const f = await h.facilitation(chatId);
   const proposal = await store.openProposal(h.db.pool, f.id);
   const step = await store.openStepOf(h.db.pool, f.id);
   const until = proposal?.windowEndsAt ?? (step?.method === 'consent' ? step.roundDeadline : null) ?? null;

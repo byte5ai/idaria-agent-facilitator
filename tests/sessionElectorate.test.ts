@@ -31,12 +31,12 @@ async function say(conv: string, who: string, text: string, opts = {}) {
 /** A running vote at home (Anna, Bert, Cara) and a live session in a linked
  *  meeting chat where Anna sits with a guest. */
 async function liveSession(name: string) {
-  const home = h.kernel.conversation(`${name}-home`, [ANNA, BERT, CARA]);
+  const home = h.kernel.chat(`${name}-home`, [ANNA, BERT, CARA]);
   const gus: FakeUser = { id: `gus-${name}`, displayName: 'Gus Guest' };
-  const meeting = h.kernel.conversation(`${name}-meeting`, [ANNA, gus]);
+  const meeting = h.kernel.chat(`${name}-meeting`, [ANNA, gus]);
   const goal = `Venue ${name}`;
   const f = await startActive(h, home, { goal, method: 'single', options: ['Thai', 'Pizza'] });
-  await h.tool('facilitation_session', { action: 'schedule', title: 'Venue call', start: new Date(h.clock.now().getTime() + 30 * MINUTE_MS).toISOString(), modality: 'online' }, { conversation: home });
+  await h.tool('facilitation_session', { action: 'schedule', title: 'Venue call', start: new Date(h.clock.now().getTime() + 30 * MINUTE_MS).toISOString(), modality: 'online' }, { chat: home });
   await h.kernel.linkRequest(meeting, 'anna', `@mira link this chat to ${goal}`);
   await h.settle();
   await h.kernel.sessionEvent('mira', meeting, `m-${name}`, 'session_started');
@@ -56,7 +56,7 @@ test('§5.5: by default a step counts the home participants, and a session-only 
 
 test('§5.5: a step run inside a live session declares its participants; they decide it, people only at home are not eligible', { skip: PG_SKIP }, async () => {
   const { home, meeting, f, gus } = await liveSession('el-session');
-  const declared = await h.tool('facilitation_step_electorate', { scope: 'session' }, { conversation: home });
+  const declared = await h.tool('facilitation_step_electorate', { scope: 'session' }, { chat: home });
   assert.match(declared, /is now decided by the participants of the session "Venue call"/);
   assert.match(posts(meeting).at(-1) ?? '', /is decided by the participants of "Venue call", here in this chat\./);
   let participation = await participationOf(h.db.pool, await h.facilitation(home));
@@ -71,7 +71,7 @@ test('§5.5: a step run inside a live session declares its participants; they de
   assert.deepEqual(participation.missing.map((p) => p.principalId), ['user:anna']);
   assert.ok((await store.listContributions(h.db.pool, f.id)).some((c) => c.participantPrincipal === `user:${gus}` && c.status === 'valid'));
   // Once somebody contributed, the electorate stays.
-  assert.match(await h.tool('facilitation_step_electorate', { scope: 'home' }, { conversation: home }), /^Refused \(step_has_contributions\)/);
+  assert.match(await h.tool('facilitation_step_electorate', { scope: 'home' }, { chat: home }), /^Refused \(step_has_contributions\)/);
   await say(meeting, 'anna', 'B');
   await h.tick();
   const decided = await h.facilitation(home);
@@ -80,7 +80,7 @@ test('§5.5: a step run inside a live session declares its participants; they de
 
 test('§5.5: leaving the meeting chat ends only the session membership', { skip: PG_SKIP }, async () => {
   const { home, meeting, f } = await liveSession('el-leave');
-  await h.tool('facilitation_step_electorate', { scope: 'session' }, { conversation: home });
+  await h.tool('facilitation_step_electorate', { scope: 'session' }, { chat: home });
   h.kernel.leave(meeting, 'anna');
   await h.settle();
   const participation = await participationOf(h.db.pool, await h.facilitation(home));
@@ -104,7 +104,7 @@ test('§6.3: in a linked session the media consent is asked in its chat, and a g
 
 test('review: during a session step a guest can neither stop the facilitation nor answer a proposal of the home group; a question at home still gets an answer', { skip: PG_SKIP }, async () => {
   const { home, meeting, f, gus } = await liveSession('el-guard');
-  await h.tool('facilitation_step_electorate', { scope: 'session' }, { conversation: home });
+  await h.tool('facilitation_step_electorate', { scope: 'session' }, { chat: home });
   await say(meeting, gus, 'stop');
   assert.equal((await h.facilitation(home)).phase, 'active', 'a session participant does not stop the moderation');
   // A question of a home participant who is not in the session: answered by a turn.
@@ -112,7 +112,7 @@ test('review: during a session step a guest can neither stop the facilitation no
   await say(home, 'cara', 'How long does this vote run?');
   assert.equal(h.kernel.turns.length, turns + 1);
   // A home-wide proposal (a change of the definition of done): the guest's objection counts nothing.
-  await h.tool('facilitation_propose_change', { change: 'definition_of_done', definitionOfDone: 'A venue is booked' }, { conversation: home });
+  await h.tool('facilitation_propose_change', { change: 'definition_of_done', definitionOfDone: 'A venue is booked' }, { chat: home });
   const open = await store.openProposal(h.db.pool, f.id);
   assert.ok(open, 'the change is put to the home group');
   await say(meeting, gus, 'objection: no', { replyTo: open?.announceMessageId ?? '' });

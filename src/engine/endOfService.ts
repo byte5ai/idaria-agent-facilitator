@@ -1,5 +1,5 @@
 // End of service for the moderations of one moderator (kernel #2088,
-// plugin-api 1.61.0: `archetypeProcesses:<archetype id>`).
+// plugin-api 1.61.0: `blueprintProcesses:<blueprint id>`).
 //
 // The kernel calls this BEFORE it disables or deletes a moderator, or
 // removes this plugin: every moderation of that agent ends here, with its
@@ -17,14 +17,14 @@ import { LIVE_PHASES } from '../model.js';
 import { texts } from '../texts/index.js';
 import { endFollowup } from './actionItems.js';
 import type { EngineCore } from './core.js';
-import { abortInWork, releaseConversation } from './lifecycle.js';
+import { abortInWork, releaseChat } from './lifecycle.js';
 
-export const FACILITATOR_ARCHETYPE_ID = 'facilitator';
-/** `archetypeProcessesServiceName('facilitator')` of the kernel's contract. */
-export const ARCHETYPE_PROCESSES_SERVICE_NAME = `archetypeProcesses:${FACILITATOR_ARCHETYPE_ID}`;
+export const MODERATOR_BLUEPRINT_ID = 'moderator';
+/** `blueprintProcessesServiceName('moderator')` of the kernel's contract. */
+export const BLUEPRINT_PROCESSES_SERVICE_NAME = `blueprintProcesses:${MODERATOR_BLUEPRINT_ID}`;
 
-export type AgentEndOfServiceReason = 'agent_disabled' | 'agent_deleted' | 'archetype_plugin_removed';
-export const END_OF_SERVICE_REASONS: readonly AgentEndOfServiceReason[] = ['agent_disabled', 'agent_deleted', 'archetype_plugin_removed'];
+export type AgentEndOfServiceReason = 'agent_disabled' | 'agent_deleted' | 'blueprint_plugin_removed';
+export const END_OF_SERVICE_REASONS: readonly AgentEndOfServiceReason[] = ['agent_disabled', 'agent_deleted', 'blueprint_plugin_removed'];
 
 export interface ProcessEndRequest {
   agentSlug: string;
@@ -34,7 +34,7 @@ export interface ProcessEndRequest {
 export interface ProcessEnded {
   processId: string;
   channelType: string;
-  conversationId: string;
+  chatId: string;
   outcome: 'aborted' | 'failed';
   reportPosted?: boolean;
   detail?: string;
@@ -44,7 +44,7 @@ export interface ProcessEndReport {
   ended: readonly ProcessEnded[];
 }
 
-export interface ArchetypeProcessesService {
+export interface BlueprintProcessesService {
   endProcessesOfAgent(request: ProcessEndRequest): Promise<ProcessEndReport>;
 }
 
@@ -58,7 +58,7 @@ export function endOfServiceReason(language: Facilitation['language'], reason: A
   const t = texts(language);
   if (reason === 'agent_disabled') return t.abortAgentDisabled();
   if (reason === 'agent_deleted') return t.abortAgentDeleted();
-  return t.abortArchetypeRemoved();
+  return t.abortBlueprintRemoved();
 }
 
 async function reportPosted(engine: EngineCore, facilitationId: string, purpose: string): Promise<boolean> {
@@ -72,7 +72,7 @@ async function reportPosted(engine: EngineCore, facilitationId: string, purpose:
 /** End one moderation: a running one with its abort report, a closed one
  *  that still follows up action items by ending the follow-up. */
 async function endOne(engine: EngineCore, f: Facilitation, reason: AgentEndOfServiceReason): Promise<ProcessEnded> {
-  const base = { processId: f.id, channelType: f.channelType, conversationId: f.conversationId };
+  const base = { processId: f.id, channelType: f.channelType, chatId: f.chatId };
   const running = LIVE_PHASES.includes(f.phase);
   const ended = await engine.work(f.id, async (w) => {
     if (LIVE_PHASES.includes(w.f.phase)) {
@@ -84,7 +84,7 @@ async function endOne(engine: EngineCore, f: Facilitation, reason: AgentEndOfSer
     }
     return w.f;
   });
-  await releaseConversation(engine, ended);
+  await releaseChat(engine, ended);
   const posted = await reportPosted(engine, f.id, running ? 'abort' : 'followup_ended');
   return {
     ...base,
@@ -126,7 +126,7 @@ export async function endProcessesOfAgent(engine: EngineCore, request: ProcessEn
   try {
     const ended = await Promise.all(
       processes.map(async (f): Promise<ProcessEnded> => {
-        const base = { processId: f.id, channelType: f.channelType, conversationId: f.conversationId };
+        const base = { processId: f.id, channelType: f.channelType, chatId: f.chatId };
         const attempt = endOne(engine, f, request.reason).catch((err: unknown): ProcessEnded => {
           engine.log(`moderation ${f.id}: end of service (${request.reason}) failed: ${message(err)}`);
           return { ...base, outcome: 'failed', detail: message(err) };

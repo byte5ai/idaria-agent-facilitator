@@ -24,7 +24,7 @@ for (const channel of ['slack', 'discord', 'telegram'] as const) {
       h.kernel.names.set('mira', 'Mira');
       // Its only identity is on this channel: no Teams identity anywhere.
       h.kernel.ownIdentities.set('mira', [channel]);
-      const conv = h.kernel.conversation(`${channel}-field`, FOUR);
+      const conv = h.kernel.chat(`${channel}-field`, FOUR);
       const f = await startActive(h, conv, { ...VENUES, deadline: new Date(h.clock.now().getTime() + 72 * HOUR_MS).toISOString() });
       assert.equal(f.channelType, channel);
       const posts = (): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
@@ -52,8 +52,8 @@ for (const channel of ['slack', 'discord', 'telegram'] as const) {
     const h = await createHarness({ start: '2026-11-16T08:00:00Z', channel });
     try {
       h.kernel.ownIdentities.set('mira', ['teams']);
-      const conv = h.kernel.conversation(`${channel}-teams-only`, [ANNA, BERT, CARA, DAVE]);
-      const answer = await h.tool('facilitation_start', { goal: 'Pick a venue', ...VENUES, open: true }, { conversation: conv });
+      const conv = h.kernel.chat(`${channel}-teams-only`, [ANNA, BERT, CARA, DAVE]);
+      const answer = await h.tool('facilitation_start', { goal: 'Pick a venue', ...VENUES, open: true }, { chat: conv });
       assert.match(answer, /no_identity|identity of its own|own identity|bot of its own/i);
       assert.equal(h.kernel.groupPosts(conv).length, 0, 'it never speaks through another bot');
       const started = await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv]);

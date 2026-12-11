@@ -13,31 +13,33 @@
 import {
   AGENT_TURN_V2_SERVICE_NAME,
   CHANNEL_READINESS_SERVICE_NAME,
-  CONVERSATION_MESSAGES_SERVICE_NAME,
-  CONVERSATION_MESSAGES_V2_SERVICE_NAME,
-  CONVERSATION_SEND_V2_SERVICE_NAME,
+  CHAT_MESSAGES_V2_SERVICE_NAME,
+  CHAT_SEND_V2_SERVICE_NAME,
   EXECUTION_AUTHORIZATION_SERVICE_NAME,
   EXECUTION_GRANTS_SERVICE_NAME,
-  FACILITATION_FOLLOWUP_SERVICE_NAME,
+  MODERATION_FOLLOWUP_SERVICE_NAME,
   SESSION_CAPABILITIES_SERVICE_NAME,
 } from '@idaria/plugin-api';
 import type {
   ChannelReadinessService,
-  ConversationMessagesService,
+  ChatMessagesService,
   ExecutionAuthorizationService,
   ExecutionGrantsService,
-  FacilitationFollowupService,
-  ProcessConversationMessagesService,
+  ModerationFollowupService,
+  ProcessChatMessagesService,
   ScopedAgentTurnService,
-  ScopedConversationSendService,
+  ScopedChatSendService,
   SessionCapabilitiesService,
 } from '@idaria/plugin-api';
 
 import { dbOf } from './db/pool.js';
 import type { Db, KernelSql } from './db/pool.js';
 
-export const CONVERSATION_EVENTS_SERVICE_NAME = 'conversationEvents';
-export const CONVERSATION_ROSTERS_SERVICE_NAME = 'conversationRosters';
+/** The first major of the message service (plugin-api 2.0.0 exports no
+ *  constant for it): only asked to give back a subscription from before 1.4.0. */
+export const CHAT_MESSAGES_V1_SERVICE_NAME = 'chatMessages';
+export const CHAT_EVENTS_SERVICE_NAME = 'chatEvents';
+export const CHAT_ROSTERS_SERVICE_NAME = 'chatRosters';
 
 export interface ChannelUserRef {
   kind: string;
@@ -63,21 +65,21 @@ export function principalKey(ref: { id: string; principalId?: string | undefined
   return ref.id.includes(':') ? ref.id : `user:${ref.id.toLowerCase()}`;
 }
 
-/** Kernel `conversationEvents` (#330 B1): membership changes. Subscribe-only;
+/** Kernel `chatEvents` (#330 B1): membership changes. Subscribe-only;
  *  emitting stays a channel-adapter privilege. */
-export interface ConversationMembershipEvent {
+export interface ChatMembershipEvent {
   kind: 'bot_added' | 'members_added' | 'members_removed' | 'bot_present';
   channelId: string;
   channelType?: string;
-  conversationId: string;
-  conversationType?: 'direct' | 'group';
+  chatId: string;
+  chatType?: 'direct' | 'group';
   members: readonly ChannelUserRef[];
   addedBy?: ChannelUserRef;
   occurredAt: string;
 }
 
-export interface ConversationEventsService {
-  subscribe(fn: (event: ConversationMembershipEvent) => void): () => void;
+export interface ChatEventsService {
+  subscribe(fn: (event: ChatMembershipEvent) => void): () => void;
 }
 
 export interface RosterParticipant {
@@ -90,8 +92,8 @@ export interface RosterParticipant {
 /** How much of a chat's membership the channel could read (#2091). */
 export type RosterStatus = 'complete' | 'partial' | 'unknown';
 
-export interface ConversationRoster {
-  conversationType: 'direct' | 'group';
+export interface ChatRoster {
+  chatType: 'direct' | 'group';
   participants: readonly RosterParticipant[];
   /** The channel could only list a lower bound of the members. Kept for a
    *  kernel that predates `status`; read through {@link rosterStatusOf}. */
@@ -104,13 +106,13 @@ export interface ConversationRoster {
 
 /** The status of a roster: the kernel's statement, else derived from
  *  `partial`. No answer at all is `unknown`. */
-export function rosterStatusOf(roster: Pick<ConversationRoster, 'status' | 'partial'> | undefined): RosterStatus {
+export function rosterStatusOf(roster: Pick<ChatRoster, 'status' | 'partial'> | undefined): RosterStatus {
   if (!roster) return 'unknown';
   return roster.status ?? (roster.partial ? 'partial' : 'complete');
 }
 
-/** Kernel `conversationRosters` (#330 B1): who is in a chat. */
-export interface ConversationRostersService {
+/** Kernel `chatRosters` (#330 B1): who is in a chat. */
+export interface ChatRostersService {
   /**
    * With `agentSlug` the kernel asks the channel as that agent's own bot (an
    * agent without an identity yields `undefined`). Without it the instance's
@@ -118,7 +120,7 @@ export interface ConversationRostersService {
    * moderator moderates. A kernel that predates the option ignores it.
    * `fresh: true` (#2091) bypasses the channel's cache.
    */
-  getRoster(channelType: string, conversationId: string, opts?: { agentSlug?: string; fresh?: boolean }): Promise<ConversationRoster | undefined>;
+  getRoster(channelType: string, chatId: string, opts?: { agentSlug?: string; fresh?: boolean }): Promise<ChatRoster | undefined>;
 }
 
 export interface Kernel {
@@ -128,37 +130,37 @@ export interface Kernel {
   execution(): ExecutionAuthorizationService | undefined;
   /** Kernel-issued grants for mail and calendar (kernel #2078). */
   grants(): ExecutionGrantsService | undefined;
-  /** `conversationMessages@2`: subscriptions and reads bound to a process. */
-  messages(): ProcessConversationMessagesService | undefined;
+  /** `chatMessages@2`: subscriptions and reads bound to a process. */
+  messages(): ProcessChatMessagesService | undefined;
   /** `agentTurn@2`: a model turn drawn from an execution scope. */
   agentTurn(): ScopedAgentTurnService | undefined;
-  /** `conversationSend@2`: posts, direct messages, card updates and the
+  /** `chatSend@2`: posts, direct messages, card updates and the
    *  readiness check of one chat, each drawn from a scope. */
-  conversationSend(): ScopedConversationSendService | undefined;
+  chatSend(): ScopedChatSendService | undefined;
   /** The first major of the message service. Only asked to give back the
    *  subscription of a moderation that began before execution scopes. */
-  legacyMessages(): Pick<ConversationMessagesService, 'unsubscribe'> | undefined;
+  legacyMessages(): Pick<ChatMessagesService, 'unsubscribe'> | undefined;
   /** Only its consent repair is used; the check itself is a scoped action. */
   readiness(): ChannelReadinessService | undefined;
   sessionCapabilities(): SessionCapabilitiesService | undefined;
-  conversationEvents(): ConversationEventsService | undefined;
-  rosters(): ConversationRostersService | undefined;
-  followup(): FacilitationFollowupService | undefined;
+  chatEvents(): ChatEventsService | undefined;
+  rosters(): ChatRostersService | undefined;
+  followup(): ModerationFollowupService | undefined;
 }
 
 /** The names behind {@link Kernel}, in the order the manifest declares them. */
 export const KERNEL_SERVICE_NAMES = [
   EXECUTION_AUTHORIZATION_SERVICE_NAME,
   EXECUTION_GRANTS_SERVICE_NAME,
-  CONVERSATION_MESSAGES_V2_SERVICE_NAME,
+  CHAT_MESSAGES_V2_SERVICE_NAME,
   AGENT_TURN_V2_SERVICE_NAME,
-  CONVERSATION_SEND_V2_SERVICE_NAME,
-  CONVERSATION_MESSAGES_SERVICE_NAME,
+  CHAT_SEND_V2_SERVICE_NAME,
+  CHAT_MESSAGES_V1_SERVICE_NAME,
   CHANNEL_READINESS_SERVICE_NAME,
   SESSION_CAPABILITIES_SERVICE_NAME,
-  CONVERSATION_EVENTS_SERVICE_NAME,
-  CONVERSATION_ROSTERS_SERVICE_NAME,
-  FACILITATION_FOLLOWUP_SERVICE_NAME,
+  CHAT_EVENTS_SERVICE_NAME,
+  CHAT_ROSTERS_SERVICE_NAME,
+  MODERATION_FOLLOWUP_SERVICE_NAME,
 ] as const;
 
 export interface ServiceLookup {
@@ -188,15 +190,15 @@ export function createKernel(services: ServiceLookup, sql?: KernelSql): Kernel {
     db: () => db,
     execution: lookup<ExecutionAuthorizationService>(EXECUTION_AUTHORIZATION_SERVICE_NAME),
     grants: lookup<ExecutionGrantsService>(EXECUTION_GRANTS_SERVICE_NAME),
-    messages: lookup<ProcessConversationMessagesService>(CONVERSATION_MESSAGES_V2_SERVICE_NAME),
+    messages: lookup<ProcessChatMessagesService>(CHAT_MESSAGES_V2_SERVICE_NAME),
     agentTurn: lookup<ScopedAgentTurnService>(AGENT_TURN_V2_SERVICE_NAME),
-    conversationSend: lookup<ScopedConversationSendService>(CONVERSATION_SEND_V2_SERVICE_NAME),
-    legacyMessages: lookup<Pick<ConversationMessagesService, 'unsubscribe'>>(CONVERSATION_MESSAGES_SERVICE_NAME),
+    chatSend: lookup<ScopedChatSendService>(CHAT_SEND_V2_SERVICE_NAME),
+    legacyMessages: lookup<Pick<ChatMessagesService, 'unsubscribe'>>(CHAT_MESSAGES_V1_SERVICE_NAME),
     readiness: lookup<ChannelReadinessService>(CHANNEL_READINESS_SERVICE_NAME),
     sessionCapabilities: lookup<SessionCapabilitiesService>(SESSION_CAPABILITIES_SERVICE_NAME),
-    conversationEvents: lookup<ConversationEventsService>(CONVERSATION_EVENTS_SERVICE_NAME),
-    rosters: lookup<ConversationRostersService>(CONVERSATION_ROSTERS_SERVICE_NAME),
-    followup: lookup<FacilitationFollowupService>(FACILITATION_FOLLOWUP_SERVICE_NAME),
+    chatEvents: lookup<ChatEventsService>(CHAT_EVENTS_SERVICE_NAME),
+    rosters: lookup<ChatRostersService>(CHAT_ROSTERS_SERVICE_NAME),
+    followup: lookup<ModerationFollowupService>(MODERATION_FOLLOWUP_SERVICE_NAME),
   };
 }
 
@@ -205,8 +207,8 @@ export function createKernel(services: ServiceLookup, sql?: KernelSql): Kernel {
 const REQUIRED_SERVICES: readonly (readonly [keyof Kernel, string])[] = [
   ['execution', EXECUTION_AUTHORIZATION_SERVICE_NAME],
   ['agentTurn', AGENT_TURN_V2_SERVICE_NAME],
-  ['messages', CONVERSATION_MESSAGES_V2_SERVICE_NAME],
-  ['conversationSend', CONVERSATION_SEND_V2_SERVICE_NAME],
+  ['messages', CHAT_MESSAGES_V2_SERVICE_NAME],
+  ['chatSend', CHAT_SEND_V2_SERVICE_NAME],
 ];
 
 /**

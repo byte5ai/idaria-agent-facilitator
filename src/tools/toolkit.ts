@@ -20,7 +20,7 @@ export interface ToolDefinition {
 export interface ResolvedContext {
   agentSlug: string;
   channelType: string;
-  conversationId: string;
+  chatId: string;
   callerPrincipalId: string | undefined;
   /** The caller's name, from a kernel that states it with the call. */
   callerDisplayName: string | undefined;
@@ -53,11 +53,11 @@ function callerKey(context: NativeToolCallContext): string | undefined {
 }
 
 export function resolveContext(context: NativeToolCallContext | undefined): ResolvedContext {
-  if (!context?.agentSlug || !context.channelType || !context.conversationId) throw new Refusal('no_context', NO_CONTEXT);
+  if (!context?.agentSlug || !context.channelType || !context.chatId) throw new Refusal('no_context', NO_CONTEXT);
   return {
     agentSlug: context.agentSlug,
     channelType: context.channelType,
-    conversationId: context.conversationId,
+    chatId: context.chatId,
     callerPrincipalId: callerKey(context),
     callerDisplayName: statedName(context.callerUserRef),
     inboundEventId: context.inboundEventId,
@@ -66,7 +66,7 @@ export function resolveContext(context: NativeToolCallContext | undefined): Reso
 
 /** The live moderation of the calling turn's chat. */
 export async function liveFacilitation(engine: FacilitationEngine, ctx: ResolvedContext): Promise<Facilitation> {
-  const f = await store.findLiveByConversation(engine.core.db(), ctx.channelType, ctx.conversationId);
+  const f = await store.findLiveByChat(engine.core.db(), ctx.channelType, ctx.chatId);
   if (!f || f.facilitatorAgent !== ctx.agentSlug) {
     throw new Refusal('no_facilitation', 'There is no moderation in this chat. Start one with facilitation_start when somebody in the group asks for it.');
   }
@@ -152,7 +152,7 @@ export function defineTool(
         // No database, or one whose tables are not migrated: nothing is started on it.
         if (!engine.available()) throw new EngineUnavailableError('The moderation engine is not available: its database is missing or not migrated (see the activation log).');
         engine.ensureAttached(ctx.agentSlug);
-        return await engine.core.inToolCall(ctx.inboundEventId, () => run(asObject(input), ctx), ctx.conversationId);
+        return await engine.core.inToolCall(ctx.inboundEventId, () => run(asObject(input), ctx), ctx.chatId);
       } catch (err) {
         if (err instanceof Refusal) {
           if (err.code === 'no_context') return err.message;

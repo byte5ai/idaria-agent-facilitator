@@ -33,7 +33,7 @@ async function segment(conv: string, input: Parameters<Harness['kernel']['transc
 
 /** A running moderation that hears the call, with the group's consent. */
 async function listening(name: string, extra: Record<string, unknown>) {
-  const conv = h.kernel.conversation(name, [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat(name, [ANNA, BERT, CARA]);
   h.kernel.capabilities(conv, ['text'], ['text', 'private_messages']);
   const f = await startActive(h, conv, extra);
   await h.kernel.changeCapabilities('mira', h.kernel.capabilities(conv, ['text', 'transcribed_speech'], ['text', 'private_messages']));

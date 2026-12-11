@@ -41,7 +41,7 @@ const FREE = { goal: 'Align on the roadmap', definitionOfDone: 'Everybody can li
 const VENUES = { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', method: 'single', options: ['Harbour', 'Old Town'] };
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
 const results = (conv: string): string[] => posts(conv).filter((t) => t.startsWith('Result for'));
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, caller });
 const say = async (conv: string, who: string, text: string): Promise<void> => {
   await h.kernel.say(conv, who, text);
   await h.settle();
@@ -72,14 +72,14 @@ async function runFor(ms: number, step = 6 * HOUR_MS): Promise<void> {
 /** A moderation in `home` with sessions in linked meeting chats, scheduled
  *  at the given minutes from now (each 60 minutes long unless `end`). */
 async function withSessions(name: string, setup: Record<string, unknown>, sessions: Array<{ title: string; start: number; end?: string }>) {
-  const home = h.kernel.conversation(`${name}-home`, THREE);
+  const home = h.kernel.chat(`${name}-home`, THREE);
   const goal = String(setup['goal']);
   await tool(home, 'facilitation_start', setup);
   await tool(home, 'facilitation_open');
   const chats: Record<string, string> = {};
   for (const s of sessions) {
     await tool(home, 'facilitation_session', { action: 'schedule', title: s.title, start: inMinutes(s.start), ...(s.end ? { end: s.end } : {}), modality: 'online' });
-    const chat = h.kernel.conversation(`${name}-${s.title.split(' ')[0]?.toLowerCase() ?? ''}`, THREE);
+    const chat = h.kernel.chat(`${name}-${s.title.split(' ')[0]?.toLowerCase() ?? ''}`, THREE);
     chats[s.title] = chat;
     await h.kernel.linkRequest(chat, 'anna', `@mira link this chat to ${goal} for ${s.title}`);
     await h.settle();
@@ -96,7 +96,7 @@ test('31. two sessions close during the same active facilitation: each summary u
   await h.tick();
   assert.equal((await sessionNamed(f.id, 'Gamma call'))?.status, 'live');
   // Gamma's chat cannot be reached from now on: its summary keeps failing.
-  h.kernel.blockedConversations.set(gamma, 'throttled');
+  h.kernel.blockedChats.set(gamma, 'throttled');
   await tool(home, 'facilitation_session', { action: 'end' });
   const gammaClosing = await sessionClosing(f.id, 'Gamma call');
   assert.deepEqual([gammaClosing?.requiresConfirmation, gammaClosing?.deliveryStatus], [false, 'pending']);
@@ -129,7 +129,7 @@ test('31. two sessions close during the same active facilitation: each summary u
   assert.deepEqual([gammaAfter?.deliveryStatus, gammaAfter?.resultStatus, gammaAfter?.part], ['not_delivered', 'published', 'done'], 'not delivered at its own 7-day limit');
   assert.equal(h.kernel.scopeOf(f.id, 'closing', gammaClosing?.eventId)?.state, 'ended');
   // Once the chat is reachable again nothing of that closing is sent.
-  h.kernel.blockedConversations.delete(gamma);
+  h.kernel.blockedChats.delete(gamma);
   h.clock.advance(HOUR_MS);
   await h.tick();
   assert.equal(posts(gamma).filter((t) => t.includes('Summary of the session "Gamma call"')).length, 0);
@@ -137,7 +137,7 @@ test('31. two sessions close during the same active facilitation: each summary u
 });
 
 test('32. a valid result evaluated exactly at the deadline is published: no abort, no moderation re-opens', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('al-32-exact', FOUR);
+  const conv = h.kernel.chat('al-32-exact', FOUR);
   const f = await startActive(h, conv, { ...VENUES, deadline: new Date(h.clock.now().getTime() + 2 * DAY_MS).toISOString() });
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'A');
   assert.equal((await h.facilitation(conv)).phase, 'active');
@@ -157,18 +157,18 @@ test('32. a valid result evaluated exactly at the deadline is published: no abor
 });
 
 test('32. a result whose send fails shortly before the deadline is delivered after a restart past it: published, no abort, no moderation re-opens', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('al-32-late', FOUR);
+  const conv = h.kernel.chat('al-32-late', FOUR);
   const f = await startActive(h, conv, { ...VENUES, deadline: new Date(h.clock.now().getTime() + 2 * DAY_MS).toISOString() });
   const deadline = f.deadline as Date;
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'B');
   h.clock.set(new Date(deadline.getTime() - 10 * MINUTE_MS));
   // The last ballot concludes; the result's send fails for now.
-  h.kernel.blockedConversations.set(conv, 'throttled');
+  h.kernel.blockedChats.set(conv, 'throttled');
   await say(conv, 'dave', 'B');
   assert.equal((await h.facilitation(conv)).phase, 'concluding');
   assert.equal((await resultClosing(conv)).deliveryStatus, 'pending');
   await h.restart();
-  h.kernel.blockedConversations.delete(conv);
+  h.kernel.blockedChats.delete(conv);
   h.clock.set(new Date(deadline.getTime() + 30 * MINUTE_MS));
   await h.tick();
   await h.tick();
@@ -183,7 +183,7 @@ test('32. a result whose send fails shortly before the deadline is delivered aft
 });
 
 test('34. the closing scope stays valid while the window runs, also when every send was confirmed at once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('al-34-scope', THREE);
+  const conv = h.kernel.chat('al-34-scope', THREE);
   const f = await startActive(h, conv, FREE);
   await tool(conv, 'facilitation_close');
   await h.tick();
@@ -207,19 +207,19 @@ test('34. the closing scope stays valid while the window runs, also when every s
 });
 
 test('34. a delivery confirmed one hour before the 7-day limit still gets its full window; the stakeholder dispatch after it runs, retried after a failed first send and a restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('al-34-late', THREE);
+  const conv = h.kernel.chat('al-34-late', THREE);
   await startActive(h, conv, FREE);
   await tool(conv, 'facilitation_stakeholder', { name: 'Sam Sponsor', address: 'sam-34@example.com', role: 'receives_protocol' });
   for (const who of ['anna', 'bert', 'cara']) await say(conv, who, 'agreed');
   await passWindow(h, conv);
-  h.kernel.blockedConversations.set(conv, 'throttled');
+  h.kernel.blockedChats.set(conv, 'throttled');
   await tool(conv, 'facilitation_close');
   const start = (await resultClosing(conv)).partStartedAt.getTime();
   await runFor(start + CLOSING_LIMITS.deliveryMs - 2 * HOUR_MS - h.clock.now().getTime());
   assert.equal((await resultClosing(conv)).deliveryStatus, 'pending');
   await h.restart();
   // The channel is back one hour before the delivery limit.
-  h.kernel.blockedConversations.delete(conv);
+  h.kernel.blockedChats.delete(conv);
   h.clock.set(new Date(start + CLOSING_LIMITS.deliveryMs - HOUR_MS));
   await h.tick();
   const delivered = await resultClosing(conv);
@@ -259,7 +259,7 @@ test('42. a session summary delivered one hour before its 7-day limit while the 
   h.clock.advance(61 * MINUTE_MS);
   await h.tick();
   assert.equal((await sessionNamed(f.id, 'Gamma call'))?.status, 'live');
-  h.kernel.blockedConversations.set(gamma, 'throttled');
+  h.kernel.blockedChats.set(gamma, 'throttled');
   await tool(home, 'facilitation_session', { action: 'end' });
   const opened = await sessionClosing(f.id, 'Gamma call');
   assert.deepEqual([opened?.requiresConfirmation, opened?.deliveryStatus], [true, 'pending']);
@@ -270,7 +270,7 @@ test('42. a session summary delivered one hour before its 7-day limit while the 
   const start = opened?.partStartedAt.getTime() ?? 0;
   await runFor(start + CLOSING_LIMITS.deliveryMs - 2 * HOUR_MS - h.clock.now().getTime());
   await h.restart();
-  h.kernel.blockedConversations.delete(gamma);
+  h.kernel.blockedChats.delete(gamma);
   h.clock.set(new Date(start + CLOSING_LIMITS.deliveryMs - HOUR_MS));
   await h.tick();
   const delivered = await sessionClosing(f.id, 'Gamma call');
@@ -307,7 +307,7 @@ async function stopDuringSessionClosing(name: string, setup: Record<string, unkn
   const gamma = chats['Gamma call'] as string;
   h.clock.advance(61 * MINUTE_MS);
   await h.tick();
-  h.kernel.blockedConversations.set(gamma, 'throttled');
+  h.kernel.blockedChats.set(gamma, 'throttled');
   await tool(home, 'facilitation_session', { action: 'end' });
   await h.tick();
   const before = await sessionClosing(f.id, 'Gamma call');
@@ -315,7 +315,7 @@ async function stopDuringSessionClosing(name: string, setup: Record<string, unkn
   await say(home, 'bert', 'stop');
   assert.equal((await h.facilitation(home)).phase, 'aborted');
   await h.restart();
-  h.kernel.blockedConversations.delete(gamma);
+  h.kernel.blockedChats.delete(gamma);
   h.clock.advance(HOUR_MS);
   await h.tick();
   await h.tick();
@@ -373,8 +373,8 @@ test('43. stop while a session summary\'s window is open: later answers are refu
 
 /** The last session ends at the deadline; `spoil` makes its confirmation fail. */
 async function lastSessionAtDeadline(name: string, spoil: (chat: string) => void) {
-  const home = h.kernel.conversation(`${name}-home`, THREE);
-  const chat = h.kernel.conversation(`${name}-chat`, THREE);
+  const home = h.kernel.chat(`${name}-home`, THREE);
+  const chat = h.kernel.chat(`${name}-chat`, THREE);
   const goal = `Charter ${name}`;
   const deadline = inMinutes(180);
   await tool(home, 'facilitation_start', { goal, definitionOfDone: 'Everybody can live with the charter', deadline, agenda: [{ kind: 'collect', title: 'Values' }, { kind: 'discuss', title: 'Discuss' }] });
@@ -396,9 +396,9 @@ async function lastSessionAtDeadline(name: string, spoil: (chat: string) => void
 }
 
 test('59. the last session ends at the deadline and its summary is never delivered: an abort report names it, also across a restart', { skip: PG_SKIP }, async () => {
-  const { home, chat, f } = await lastSessionAtDeadline('al59-undelivered', (c) => h.kernel.blockedConversations.set(c, 'throttled'));
+  const { home, chat, f } = await lastSessionAtDeadline('al59-undelivered', (c) => h.kernel.blockedChats.set(c, 'throttled'));
   await runFor(CLOSING_LIMITS.deliveryMs + HOUR_MS);
-  h.kernel.blockedConversations.delete(chat);
+  h.kernel.blockedChats.delete(chat);
   await h.tick();
   await h.tick();
   const closing = await sessionClosing(f.id, 'Last call');
@@ -415,7 +415,7 @@ test('59. the last session ends at the deadline and the roster stays partial: af
   const delivered = await sessionClosing(f.id, 'Last call');
   assert.deepEqual([delivered?.deliveryStatus, delivered?.part], ['delivered', 'confirmation']);
   // From now on the home chat's member list is only a lower bound.
-  h.kernel.conversation(home, THREE, { partialRoster: true });
+  h.kernel.chat(home, THREE, { partialRoster: true });
   h.clock.set(new Date((delivered?.windowEndsAt?.getTime() ?? 0) + MINUTE_MS));
   await h.tick();
   assert.equal((await sessionClosing(f.id, 'Last call'))?.resultStatus, null, 'no automatic confirmation on a partial roster');

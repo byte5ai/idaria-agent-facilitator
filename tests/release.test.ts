@@ -25,8 +25,8 @@ async function say(conv: string, who: string, text: string) {
 }
 const subscribed = (conv: string): boolean => h.kernel.subscriptions.has(`mira|teams|${conv}`);
 
-test('review 3: after a normal close the conversation is released at once, not on some later delivery', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('re-close', [ANNA, BERT]);
+test('review 3: after a normal close the chat is released at once, not on some later delivery', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('re-close', [ANNA, BERT]);
   await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'A');
   assert.equal(subscribed(conv), true);
@@ -35,15 +35,15 @@ test('review 3: after a normal close the conversation is released at once, not o
   assert.equal(subscribed(conv), false);
 });
 
-test('review 3: a new facilitation in a conversation that is still being read does not replay the earlier chat', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('re-again', [ANNA, BERT]);
+test('review 3: a new facilitation in a chat that is still being read does not replay the earlier chat', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('re-again', [ANNA, BERT]);
   // The first moderation closes with action items in follow-up: the subscription stays.
-  await h.tool('facilitation_start', { goal: 'First', definitionOfDone: 'd', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'decide', title: 'Vote', method: 'single', options: ['Thai', 'Pizza'] }] }, { conversation: conv });
-  await h.tool('facilitation_open', {}, { conversation: conv });
-  await h.tool('facilitation_record_action_item', { description: 'Book it', owner: 'Anna', dueDate: new Date(h.clock.now().getTime() + 5 * DAY_MS).toISOString() }, { conversation: conv });
+  await h.tool('facilitation_start', { goal: 'First', definitionOfDone: 'd', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'decide', title: 'Vote', method: 'single', options: ['Thai', 'Pizza'] }] }, { chat: conv });
+  await h.tool('facilitation_open', {}, { chat: conv });
+  await h.tool('facilitation_record_action_item', { description: 'Book it', owner: 'Anna', dueDate: new Date(h.clock.now().getTime() + 5 * DAY_MS).toISOString() }, { chat: conv });
   await say(conv, 'anna', 'yes');
-  await h.tool('facilitation_step', { action: 'close' }, { conversation: conv });
-  await h.tool('facilitation_step', { action: 'close' }, { conversation: conv });
+  await h.tool('facilitation_step', { action: 'close' }, { chat: conv });
+  await h.tool('facilitation_step', { action: 'close' }, { chat: conv });
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'A');
   const first = await h.facilitation(conv);
@@ -56,7 +56,7 @@ test('review 3: a new facilitation in a conversation that is still being read do
   assert.notEqual(second.id, first.id);
   // The second moderation has a subscription of its own: what the kernel
   // stored for the first one is not among what it can read.
-  assert.equal((await h.engine.core.deps.kernel.messages()?.listSince({ agentSlug: 'mira', channelType: 'teams', conversationId: conv, processId: second.id }))?.events.length, 0);
+  assert.equal((await h.engine.core.deps.kernel.messages()?.listSince({ agentSlug: 'mira', channelType: 'teams', chatId: conv, processId: second.id }))?.events.length, 0);
   await h.restart(); // catch-up after downtime replays from the cursor
   await h.tick();
   assert.deepEqual(await store.listContributions(h.db.pool, second.id), [], 'no vote of the earlier moderation is counted');
@@ -64,7 +64,7 @@ test('review 3: a new facilitation in a conversation that is still being read do
   assert.equal((await h.facilitation(conv)).phase, 'active');
 
   // A redelivered old message is dropped by every reading, also by "stop".
-  const old = h.kernel.events.find((e) => e.conversationId === conv && e.text === 'yes');
+  const old = h.kernel.events.find((e) => e.chatId === conv && e.text === 'yes');
   await h.engine.receive('mira', { ...(old as NonNullable<typeof old>), eventId: 'redelivered-1', text: 'stop' });
   await h.engine.receive('mira', { ...(old as NonNullable<typeof old>), eventId: 'redelivered-2', text: 'A' });
   await h.settle();
@@ -79,7 +79,7 @@ test('review 3: a new facilitation in a conversation that is still being read do
 });
 
 test('review 3: catch-up after downtime processes what arrived meanwhile, once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('re-downtime', [ANNA, BERT]);
+  const conv = h.kernel.chat('re-downtime', [ANNA, BERT]);
   await startActive(h, conv, VOTE);
   await h.engine.stop();
   await h.kernel.say(conv, 'anna', 'A');
@@ -93,7 +93,7 @@ test('review 3: catch-up after downtime processes what arrived meanwhile, once',
 });
 
 test('review 8: a message that fails to process is retried and not skipped; the cursor waits for it', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('re-retry', [ANNA, BERT]);
+  const conv = h.kernel.chat('re-retry', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
   let failures = 0;
   h.hooks.beforeInbound = (record) => {
@@ -121,7 +121,7 @@ test('review 8: a message that fails to process is retried and not skipped; the 
 });
 
 test('review 8: a message that keeps failing is given up after a bound, and the group is told once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('re-giveup', [ANNA, BERT]);
+  const conv = h.kernel.chat('re-giveup', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
   h.hooks.beforeInbound = (record) => {
     if (record.text === 'poison') throw new Error('cannot be processed');

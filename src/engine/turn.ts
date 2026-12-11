@@ -6,7 +6,7 @@
 // else, so a moderator never carries anything from one moderation into
 // another.
 
-import type { ConversationMessageRecord, ScopedAgentTurnOutcome } from '@idaria/plugin-api';
+import type { ChatMessageRecord, ScopedAgentTurnOutcome } from '@idaria/plugin-api';
 
 import type { Queryable } from '../db/pool.js';
 import * as store from '../db/store.js';
@@ -96,11 +96,11 @@ export async function buildEngineContext(q: Queryable, f: Facilitation): Promise
 
 /** What the moderator keeps in mind when it answers in a linked session
  *  chat: people there may not be home participants (5.3, 5.8). */
-const SESSION_CONVERSATION_NOTE =
+const SESSION_CHAT_NOTE =
   '# This message is from a linked session chat\nYou answer in the session chat, not in the home chat. People here may be session participants only: never quote, summarise or refer to messages, contributions, names or the protocol of the home chat. Talk about the session agenda and what was said here.';
 
 /** Run one turn for a free-text message and post the answer. */
-export async function runFacilitatorTurn(engine: EngineCore, facilitationId: string, record: ConversationMessageRecord): Promise<void> {
+export async function runFacilitatorTurn(engine: EngineCore, facilitationId: string, record: ChatMessageRecord): Promise<void> {
   const db = engine.db();
   const f = await store.getFacilitation(db, facilitationId);
   if (!f || (f.phase !== 'configuring' && f.phase !== 'active')) return;
@@ -121,16 +121,16 @@ export async function runFacilitatorTurn(engine: EngineCore, facilitationId: str
     sessionKey: `facilitation:${f.id}`,
     channelType: f.channelType,
     // A message of a linked session chat is answered there (5.3).
-    conversationId: record.conversationId,
+    chatId: record.chatId,
     inboundEventId: record.eventId,
     input: `From: ${record.author.displayName ?? record.author.id} (message id: ${record.messageId})\n${record.text ?? ''}`,
     // A session chat's turn sees the session only (5.3, 5.8).
-    engineContext: record.conversationId !== f.conversationId ? `${await sessionTurnContext(db, f, record.conversationId)}\n\n${SESSION_CONVERSATION_NOTE}` : await buildEngineContext(db, f),
+    engineContext: record.chatId !== f.chatId ? `${await sessionTurnContext(db, f, record.chatId)}\n\n${SESSION_CHAT_NOTE}` : await buildEngineContext(db, f),
     ...found.value.authorization,
     purpose: 'moderation',
     emission: 'prose',
     budget: { modelCalls: TURN_MODEL_CALLS },
-    target: { kind: 'conversation', channelType: f.channelType, conversationId: record.conversationId },
+    target: { kind: 'chat', channelType: f.channelType, chatId: record.chatId },
   });
   // What the tools of this turn did. If one already made the moderator post
   // (the handshake, a step, a question to somebody), that was the answer:
@@ -144,7 +144,7 @@ export async function runFacilitatorTurn(engine: EngineCore, facilitationId: str
     return;
   }
   const say = (w: Work, text: string, prose = false): void =>
-    w.post({ purpose: 'moderation', key: `turn:${record.eventId}`, to: 'group', conversationId: record.conversationId, deliveryClass: 'droppable', versionBound: false, requiredPhases: ['configuring', 'active'], text, ...(prose ? { emission: 'prose' as const } : {}) });
+    w.post({ purpose: 'moderation', key: `turn:${record.eventId}`, to: 'group', chatId: record.chatId, deliveryClass: 'droppable', versionBound: false, requiredPhases: ['configuring', 'active'], text, ...(prose ? { emission: 'prose' as const } : {}) });
 
   // The marker anywhere in the answer means: say nothing.
   if (isSilent(outcome.text)) {

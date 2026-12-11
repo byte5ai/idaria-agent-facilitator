@@ -26,7 +26,7 @@ const sample = (id, facilitator, phase, extra = {}) => ({
   id,
   facilitator,
   channelType: 'teams',
-  conversationId: `19:${id.slice(0, 8)}@thread.v2`,
+  chatId: `19:${id.slice(0, 8)}@thread.v2`,
   phase,
   format: 'decision',
   language: 'de',

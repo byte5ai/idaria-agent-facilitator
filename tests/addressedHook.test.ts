@@ -38,8 +38,8 @@ const outcomes = async (facilitationId: string): Promise<string[]> =>
 
 /** A moderation of `agent` that closed with action items of Anna in follow-up. */
 async function followUp(agent: string, conv: string, count: number) {
-  h.kernel.conversation(conv, [ANNA, BERT]);
-  const at = { agent, conversation: conv };
+  h.kernel.chat(conv, [ANNA, BERT]);
+  const at = { agent, chat: conv };
   await h.tool('facilitation_start', { goal: `Next steps ${conv}`, followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true }, at);
   for (let n = 1; n <= count; n += 1) {
     await h.tool('facilitation_record_action_item', { description: `Task ${String(n)}`, owner: 'Anna', dueDate: inHours(48) }, at);
@@ -90,7 +90,7 @@ test('in follow-up the engine takes "done N" and "status" from the kernel\'s que
   const ledger = await outcomes(f.id);
   for (const once of ['action_done', 'action_not_owner', 'status']) assert.equal(ledger.filter((o) => o === once).length, 1, once);
   assert.ok(!ledger.includes('left_to_turn') && !ledger.includes('free_text'));
-  assert.equal(h.kernel.addressedAsked.filter((r) => r.conversationId === conv).length, 6);
+  assert.equal(h.kernel.addressedAsked.filter((r) => r.chatId === conv).length, 6);
 });
 
 test('the event of a message the engine took is deduped however it arrives: named on the turn, unnamed, late, or never', { skip: PG_SKIP }, async () => {
@@ -141,7 +141,7 @@ test('next to a live facilitation the kernel asks nothing (no turn runs): the fo
   assert.equal((await outcomes(second.id)).at(-1), 'left_to_followup');
 });
 
-test('two follow-ups in one conversation: the message goes to the one it is about', { skip: PG_SKIP }, async () => {
+test('two follow-ups in one chat: the message goes to the one it is about', { skip: PG_SKIP }, async () => {
   const conv = 'ah-two';
   const first = await followUp('rita', conv, 1);
   h.clock.advance(60_000);

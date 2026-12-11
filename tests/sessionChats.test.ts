@@ -22,7 +22,7 @@ after(async () => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string, opts = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
   await h.settle();
@@ -33,10 +33,10 @@ const inMinutes = (minutes: number): string => new Date(h.clock.now().getTime() 
 /** A moderation in `home` with one scheduled session, and a meeting chat
  *  `meeting` where Anna and Bert sit with a guest. */
 async function withScheduledSession(name: string, goal = `Quarterly planning ${name}`) {
-  const home = h.kernel.conversation(`${name}-home`, [ANNA, BERT, CARA]);
+  const home = h.kernel.chat(`${name}-home`, [ANNA, BERT, CARA]);
   // Each test has a guest of its own: a person in one meeting chat only.
   const guest: FakeUser = { id: `eva-${name}`, displayName: 'Eva Guest' };
-  const meeting = h.kernel.conversation(`${name}-meeting`, [ANNA, BERT, guest]);
+  const meeting = h.kernel.chat(`${name}-meeting`, [ANNA, BERT, guest]);
   await tool(home, 'facilitation_start', { goal, definitionOfDone: 'Priorities are agreed', agenda: [{ kind: 'collect', title: 'Topics' }, { kind: 'discuss', title: 'Discuss', timeboxMinutes: 30 }, { kind: 'close', title: 'Close' }] });
   await tool(home, 'facilitation_open');
   await tool(home, 'facilitation_session', { action: 'schedule', title: 'Planning call', start: inMinutes(120), end: inMinutes(180), modality: 'online' });
@@ -52,7 +52,7 @@ async function link(meeting: string, who = 'anna', text = '@mira link this chat 
 
 const sessionOf = async (facilitationId: string) => (await store.listSessions(h.db.pool, facilitationId)).find((s) => s.kind === 'live');
 
-test('criterion 48: only a home participant links a meeting chat, from inside it; a request from the home conversation takes nothing', { skip: PG_SKIP }, async () => {
+test('criterion 48: only a home participant links a meeting chat, from inside it; a request from the home chat takes nothing', { skip: PG_SKIP }, async () => {
   const { home, meeting, f, goal, eva } = await withScheduledSession('lk48');
   const ask = `@mira link this chat to ${goal}`;
   // From the home chat: the moderation reads it, so it is no link request.
@@ -60,31 +60,31 @@ test('criterion 48: only a home participant links a meeting chat, from inside it
   // A guest of the meeting chat: one short answer, nothing taken.
   const guest = await link(meeting, eva, ask);
   assert.equal(guest.answer, 'Only a participant of that moderation can link this chat, from inside it.');
-  assert.equal(h.kernel.reservations.some((r) => r.conversationId === meeting && r.releasedAt === undefined), false);
+  assert.equal(h.kernel.reservations.some((r) => r.chatId === meeting && r.releasedAt === undefined), false);
   assert.equal(h.kernel.modeOf(f.id, meeting), undefined, 'no read access');
   // Without a link request the kernel gives nothing either.
-  const direct = await h.kernel.kernel().execution()?.reserveConversation({ agentSlug: 'mira', processId: f.id, channelType: 'teams', conversationId: meeting });
+  const direct = await h.kernel.kernel().execution()?.reserveChat({ agentSlug: 'mira', processId: f.id, channelType: 'teams', chatId: meeting });
   assert.equal(direct?.outcome === 'refused' && direct.code, 'link_not_authorized');
 
   // A home participant inside the meeting chat: linked, confirmed in both.
   const linked = await link(meeting, 'anna', ask);
   assert.deepEqual([linked.handled, linked.answer], [true, undefined]);
-  const reservation = h.kernel.reservations.find((r) => r.conversationId === meeting && r.releasedAt === undefined);
+  const reservation = h.kernel.reservations.find((r) => r.chatId === meeting && r.releasedAt === undefined);
   assert.deepEqual([reservation?.processId, reservation?.role, reservation?.sessionState], [f.id, 'session', 'scheduled']);
   assert.match(posts(meeting).at(-1) ?? '', /^This chat is now linked to "Quarterly planning lk48" as the chat of the session "Planning call"/);
   assert.equal(posts(home).at(-1), 'Anna linked the meeting chat for the session "Planning call". The session itself runs there.');
   assert.equal(h.kernel.modeOf(f.id, meeting), 'addressed', 'scheduled: only what is addressed to the moderator');
-  assert.equal((await sessionOf(f.id))?.conversationId, meeting);
+  assert.equal((await sessionOf(f.id))?.chatId, meeting);
 });
 
 test('criterion 45: linked during configuring and across a restart; a second process or a discussion gets neither the reservation nor read access', { skip: PG_SKIP }, async () => {
-  const home = h.kernel.conversation('lk45-home', [ANNA, BERT]);
-  const meeting = h.kernel.conversation('lk45-meeting', [ANNA, BERT]);
+  const home = h.kernel.chat('lk45-home', [ANNA, BERT]);
+  const meeting = h.kernel.chat('lk45-meeting', [ANNA, BERT]);
   await tool(home, 'facilitation_start', { goal: 'Offsite lk45', definitionOfDone: 'Plan agreed' });
   const f = await h.facilitation(home);
   assert.equal(f.phase, 'configuring');
   await link(meeting, 'anna', '@mira link this chat to Offsite lk45');
-  assert.equal(h.kernel.reservations.find((r) => r.conversationId === meeting && r.releasedAt === undefined)?.processId, f.id);
+  assert.equal(h.kernel.reservations.find((r) => r.chatId === meeting && r.releasedAt === undefined)?.processId, f.id);
   // Preparation there before the handshake: an addressed question is a turn of the moderator, answered in the meeting chat.
   h.kernel.onTurn = () => 'We will collect topics before the call.';
   assert.equal((await h.kernel.mention(meeting, 'bert', 'what do we prepare?')).answeredBy, 'engine');
@@ -95,7 +95,7 @@ test('criterion 45: linked during configuring and across a restart; a second pro
 
   await h.restart();
   assert.equal(h.kernel.modeOf(f.id, meeting), 'addressed', 'still linked after a restart');
-  assert.equal((await sessionOf(f.id))?.conversationId, meeting);
+  assert.equal((await sessionOf(f.id))?.chatId, meeting);
 
   // A chat that is linked already is read by its moderation: a mention
   // there is no link request for another one.
@@ -103,26 +103,26 @@ test('criterion 45: linked during configuring and across a restart; a second pro
 
   // Two moderations link the same chat at the same moment: exactly one
   // gets it; the other takes nothing and says so at home.
-  const other = h.kernel.conversation('lk45-other', [ANNA, CARA]);
+  const other = h.kernel.chat('lk45-other', [ANNA, CARA]);
   await tool(other, 'facilitation_start', { goal: 'Budget lk45', definitionOfDone: 'Budget agreed' });
   const second = await h.facilitation(other);
-  const contested = h.kernel.conversation('lk45-contested', [ANNA, BERT, CARA]);
+  const contested = h.kernel.chat('lk45-contested', [ANNA, BERT, CARA]);
   await Promise.all([link(contested, 'anna', '@mira link this chat to Offsite lk45'), link(contested, 'anna', '@mira link this chat to Budget lk45')]);
-  const holders = h.kernel.reservations.filter((r) => r.conversationId === contested && r.releasedAt === undefined).map((r) => r.processId);
+  const holders = h.kernel.reservations.filter((r) => r.chatId === contested && r.releasedAt === undefined).map((r) => r.processId);
   assert.equal(holders.length, 1);
   const loser = holders[0] === f.id ? second : f;
   assert.equal(h.kernel.modeOf(loser.id, contested), undefined, 'the other gets no read access');
-  assert.match(posts(loser.conversationId).at(-1) ?? '', /^I could not link the meeting chat for ".*": another moderation runs there/);
+  assert.match(posts(loser.chatId).at(-1) ?? '', /^I could not link the meeting chat for ".*": another moderation runs there/);
 
   // A chat an agent discussion holds.
-  const talk = h.kernel.conversation('lk45-talk', [ANNA, BERT]);
+  const talk = h.kernel.chat('lk45-talk', [ANNA, BERT]);
   h.kernel.discussions.add(talk);
   await link(talk, 'anna', '@mira link this chat to Offsite lk45');
-  assert.equal(h.kernel.reservations.some((r) => r.conversationId === talk), false);
+  assert.equal(h.kernel.reservations.some((r) => r.chatId === talk), false);
   assert.match(posts(home).at(-1) ?? '', /an agent discussion runs there/);
 });
 
-test('criterion 60: a meeting chat without permission for all messages does not go live and the home conversation is told; once granted, it runs without mentions', { skip: PG_SKIP }, async () => {
+test('criterion 60: a meeting chat without permission for all messages does not go live and the home chat is told; once granted, it runs without mentions', { skip: PG_SKIP }, async () => {
   const { home, meeting, f, goal } = await withScheduledSession('lk60');
   h.kernel.notReady.set(`mira|${meeting}`, [{ code: 'rsc_missing', message: 'ChatMessage.Read.Chat is not consented in this chat' }]);
   await link(meeting, 'anna', `@mira link this chat to ${goal}`);
@@ -182,7 +182,7 @@ test('criterion 22 and 46: a person only in the meeting chat never sees the home
   assert.equal(h.kernel.modeOf(f.id, meeting), undefined, 'closed: nothing is read');
 });
 
-test('in a session conversation "status" gives the session status only, and a turn there knows nothing of the home conversation', { skip: PG_SKIP }, async () => {
+test('in a session chat "status" gives the session status only, and a turn there knows nothing of the home chat', { skip: PG_SKIP }, async () => {
   const { home, meeting, f, goal, eva } = await withScheduledSession('lkst');
   await say(home, 'cara', 'Home-only remark');
   await link(meeting, 'anna', `@mira link this chat to ${goal}`);
@@ -218,7 +218,7 @@ test('a meeting in the linked chat starts and ends its session; a session that c
   const second = await withScheduledSession('lkmiss');
   h.kernel.notReady.set(`mira|${second.meeting}`, [{ code: 'rsc_missing', message: 'no permission' }]);
   await link(second.meeting, 'anna', `@mira link this chat to ${second.goal}`);
-  const started = await h.tool('facilitation_session', { action: 'start' }, { conversation: second.home });
+  const started = await h.tool('facilitation_session', { action: 'start' }, { chat: second.home });
   assert.match(started, /could not go live/);
   assert.equal((await sessionOf(second.f.id))?.status, 'scheduled');
   h.clock.advance(181 * MINUTE_MS);

@@ -6,8 +6,8 @@ import { after, before, test } from 'node:test';
 import { DAY_MS, HOUR_MS } from '../src/clock.js';
 import { Refusal } from '../src/engine/core.js';
 import { listAudit, protocolFor } from '../src/engine/governance.js';
-import { handle, router } from '../src/http/operatorApi.js';
-import type { ApiResponse } from '../src/http/operatorApi.js';
+import { handle, router } from '../src/http/adminApi.js';
+import type { ApiResponse } from '../src/http/adminApi.js';
 import * as store from '../src/db/store.js';
 import { ANNA, BERT, CARA, FOUR, createHarness, startActive } from './harness.js';
 import type { Harness } from './harness.js';
@@ -34,7 +34,7 @@ const api = (method: string, path: string, body?: unknown, query: Record<string,
   handle(h.engine, { method, path, query, body, actor: 'op@example.com', holdsContentScope: async () => true });
 
 test('visibility: an active participant sees everything, one who left sees what was there until they left, anybody else nothing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('go-visible', FOUR);
+  const conv = h.kernel.chat('go-visible', FOUR);
   const f = await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'A');
   h.kernel.leave(conv, 'dave');
@@ -50,13 +50,13 @@ test('visibility: an active participant sees everything, one who left sees what 
   assert.doesNotMatch(untilLeft, /Bert: B/, 'nothing from after they left');
 
   await assert.rejects(protocolFor(h.db.pool, f, 'user:mallory'), (err: unknown) => err instanceof Refusal && err.code === 'not_visible');
-  const outsider = await h.tool('facilitation_protocol', {}, { conversation: conv, caller: 'mallory' });
+  const outsider = await h.tool('facilitation_protocol', {}, { chat: conv, caller: 'mallory' });
   assert.match(outsider, /^Refused \(not_visible\): You are not a participant/);
-  await h.tool('facilitation_stop', { reason: 'test over' }, { conversation: conv });
+  await h.tool('facilitation_stop', { reason: 'test over' }, { chat: conv });
 });
 
-test('operator: metadata without contents; contents only with a reason, and every access is audited', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('go-operator', FOUR);
+test('administrator: metadata without contents; contents only with a reason, and every access is audited', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('go-operator', FOUR);
   const f = await startActive(h, conv, { ...VOTE, goal: 'Confidential reorganisation' });
   await say(conv, 'anna', 'A');
 
@@ -64,8 +64,8 @@ test('operator: metadata without contents; contents only with a reason, and ever
   assert.equal(list.status, 200);
   const meta = (list.body.data as Array<Record<string, unknown>>).find((m) => m['id'] === f.id) as Record<string, unknown>;
   assert.deepEqual(
-    { facilitator: meta['facilitator'], phase: meta['phase'], conversationId: meta['conversationId'], counts: meta['counts'] },
-    { facilitator: 'mira', phase: 'active', conversationId: conv, counts: { participants: 4, activeParticipants: 4, contributions: 1, decisions: 0, actionItems: 0, steps: 1, messagesSent: 1 } },
+    { facilitator: meta['facilitator'], phase: meta['phase'], chatId: meta['chatId'], counts: meta['counts'] },
+    { facilitator: 'mira', phase: 'active', chatId: conv, counts: { participants: 4, activeParticipants: 4, contributions: 1, decisions: 0, actionItems: 0, steps: 1, messagesSent: 1 } },
   );
   assert.ok(!JSON.stringify(list.body).includes('Confidential'), 'no goal, no contents, no names in the metadata');
   assert.ok(!JSON.stringify(list.body).includes('Anna'));
@@ -92,8 +92,8 @@ test('operator: metadata without contents; contents only with a reason, and ever
   assert.equal((await api('DELETE', '/facilitations')).status, 405);
 });
 
-test('operator: terminate needs a reason, is audited and ends with an abort report in the group', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('go-terminate', FOUR);
+test('administrator: terminate needs a reason, is audited and ends with an abort report in the group', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('go-terminate', FOUR);
   const f = await startActive(h, conv, VOTE);
   assert.equal((await api('POST', `/facilitations/${f.id}/terminate`, {})).status, 400);
   const done = await api('POST', `/facilitations/${f.id}/terminate`, { reason: 'Requested by the works council' });
@@ -103,8 +103,8 @@ test('operator: terminate needs a reason, is audited and ends with an abort repo
   assert.equal((await api('POST', `/facilitations/${f.id}/terminate`, { reason: 'Requested by the works council' })).status, 409);
 });
 
-test('the HTTP adapter refuses an audited action when the operator cannot be named', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('go-adapter', [ANNA, BERT]);
+test('the HTTP adapter refuses an audited action when the administrator cannot be named', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('go-adapter', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
   let holdsContent = true;
   const call = (actor: string | undefined, method: string, path: string, body?: unknown): Promise<{ status: number; body: ApiResponse['body'] }> =>
@@ -144,30 +144,30 @@ test('the HTTP adapter refuses an audited action when the operator cannot be nam
   const named = await call('ops@example.com', 'POST', `/facilitations/${f.id}/content`, { reason: 'Complaint from a participant' });
   assert.equal(named.status, 200);
   assert.equal((await listAudit(h.db.pool, f.id))[0]?.actor, 'ops@example.com');
-  await h.tool('facilitation_stop', { reason: 'test over' }, { conversation: conv });
+  await h.tool('facilitation_stop', { reason: 'test over' }, { chat: conv });
 });
 
 test('quota per facilitator: the limit of active facilitations produces a system notice; another facilitator is not affected', { skip: PG_SKIP }, async () => {
-  const start = (agent: string, conv: string): Promise<string> => h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { agent, conversation: conv });
-  for (const n of [1, 2, 3]) assert.match(await start('quinn', h.kernel.conversation(`go-quota-${String(n)}`, [ANNA, BERT])), /^Moderation created/);
-  const refused = await start('quinn', h.kernel.conversation('go-quota-4', [ANNA, BERT]));
+  const start = (agent: string, conv: string): Promise<string> => h.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { agent, chat: conv });
+  for (const n of [1, 2, 3]) assert.match(await start('quinn', h.kernel.chat(`go-quota-${String(n)}`, [ANNA, BERT])), /^Moderation created/);
+  const refused = await start('quinn', h.kernel.chat('go-quota-4', [ANNA, BERT]));
   assert.match(refused, /^Refused \(quota_active\): System notice: this moderator already runs 3 moderations, which is its limit/);
   await assert.rejects(h.facilitation('go-quota-4'), /no moderation/, 'nothing was created');
-  assert.match(await start('rosa', h.kernel.conversation('go-quota-other', [ANNA, BERT])), /^Moderation created/, 'several moderators work in parallel');
+  assert.match(await start('rosa', h.kernel.chat('go-quota-other', [ANNA, BERT])), /^Moderation created/, 'several moderators work in parallel');
 
-  await h.tool('facilitation_stop', { reason: 'frees a slot' }, { agent: 'quinn', conversation: 'go-quota-1' });
+  await h.tool('facilitation_stop', { reason: 'frees a slot' }, { agent: 'quinn', chat: 'go-quota-1' });
   assert.match(await start('quinn', 'go-quota-4'), /^Moderation created/);
   // Five starts within the hour (three, one refused does not count, one more): the next is refused.
-  await h.tool('facilitation_stop', { reason: 'frees a slot' }, { agent: 'quinn', conversation: 'go-quota-2' });
-  assert.match(await start('quinn', h.kernel.conversation('go-quota-5', [ANNA, BERT])), /^Moderation created/);
-  await h.tool('facilitation_stop', { reason: 'frees a slot' }, { agent: 'quinn', conversation: 'go-quota-3' });
-  assert.match(await start('quinn', h.kernel.conversation('go-quota-6', [ANNA, BERT])), /^Refused \(quota_starts\): System notice: this moderator has started 5 moderations within the last hour/);
+  await h.tool('facilitation_stop', { reason: 'frees a slot' }, { agent: 'quinn', chat: 'go-quota-2' });
+  assert.match(await start('quinn', h.kernel.chat('go-quota-5', [ANNA, BERT])), /^Moderation created/);
+  await h.tool('facilitation_stop', { reason: 'frees a slot' }, { agent: 'quinn', chat: 'go-quota-3' });
+  assert.match(await start('quinn', h.kernel.chat('go-quota-6', [ANNA, BERT])), /^Refused \(quota_starts\): System notice: this moderator has started 5 moderations within the last hour/);
   h.clock.advance(HOUR_MS + 1000);
   assert.match(await start('quinn', 'go-quota-6'), /^Moderation created/);
 });
 
 test('quota of messages per facilitation: one system notice, then only essential messages', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('go-messages', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('go-messages', [ANNA, BERT, CARA]);
   await startActive(h, conv, VOTE);
   // Ballots are recorded quietly; status answers are droppable messages that
   // fill the quota.
@@ -184,8 +184,8 @@ test('quota of messages per facilitation: one system notice, then only essential
   assert.equal((await store.listEvents(h.db.pool, (await h.facilitation(conv)).id, ['quota_reached'])).length, 1);
 });
 
-test('retention: records are deleted 90 days after the close; the audit of an operator access stays', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('go-retention', [ANNA, BERT]);
+test('retention: records are deleted 90 days after the close; the audit of an administrator access stays', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('go-retention', [ANNA, BERT]);
   const f = await startActive(h, conv, VOTE);
   await api('POST', `/facilitations/${f.id}/content`, { reason: 'Routine check before retention test' });
   await say(conv, 'anna', 'A');
@@ -209,7 +209,7 @@ test('retention: records are deleted 90 days after the close; the audit of an op
 });
 
 test('no silent end: a facilitation that reaches its maximum duration ends with an abort report', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('go-lifetime', [ANNA, BERT]);
+  const conv = h.kernel.chat('go-lifetime', [ANNA, BERT]);
   await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'A');
   h.clock.advance(29 * DAY_MS);
@@ -228,7 +228,7 @@ test('review: retention deletes in bounded batches', { skip: PG_SKIP }, async ()
   const total = PURGE_BATCH * 2 + 7;
   for (let i = 0; i < total; i += 1) {
     const f = await createFacilitation(h.db.pool, {
-      facilitatorAgent: 'bulk', channelType: 'teams', conversationId: `go-bulk-${String(i)}`, initiatorPrincipal: 'user:anna', goal: 'g', format: 'custom', language: 'en', timezone: 'Europe/Berlin',
+      facilitatorAgent: 'bulk', channelType: 'teams', chatId: `go-bulk-${String(i)}`, initiatorPrincipal: 'user:anna', goal: 'g', format: 'custom', language: 'en', timezone: 'Europe/Berlin',
       closeRule: 'all_contributed', reminderPolicy: { offsetsHours: [] }, followupPolicy: { actionItems: false, leadHours: 24 }, settings: { changeWindowHours: 12, runoffWindowHours: 12, confirmWindowMinutes: 30 }, createdAt: past,
     });
     await store.patchFacilitation(h.db.pool, f.id, { phase: 'closed', closedAt: past, purgeAfter: past });

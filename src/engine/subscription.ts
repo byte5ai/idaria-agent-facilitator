@@ -1,7 +1,7 @@
 // The kernel's subscription under a moderation.
 //
 // A moderation reads its chat through a subscription of its own
-// (`conversationMessages@2`): bound to the moderation, so it sees only what
+// (`chatMessages@2`): bound to the moderation, so it sees only what
 // arrived for it. The kernel ends the subscription when its ground is gone
 // (the moderation has no open scope left, the engine's grant was revoked,
 // the agent was disabled), and nothing tells the engine. So the engine asks
@@ -25,7 +25,7 @@ import type { Facilitation } from '../model.js';
 import { texts } from '../texts/index.js';
 import { endFollowup } from './actionItems.js';
 import type { EngineCore } from './core.js';
-import { abortInWork, releaseConversation } from './lifecycle.js';
+import { abortInWork, releaseChat } from './lifecycle.js';
 import { ensureScope, scopeKeyFor, wantedMode } from './scopes.js';
 
 /** How long the kernel may refuse before the moderation ends. A refusal can
@@ -57,7 +57,7 @@ async function takeOver(engine: EngineCore, f: Facilitation): Promise<Facilitati
     // subscriptions itself) answers nothing here, or answers the name with a
     // service that has no `unsubscribe`: then there is nothing to give back.
     const legacy = engine.deps.kernel.legacyMessages();
-    if (typeof legacy?.unsubscribe === 'function') await legacy.unsubscribe({ agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId: f.conversationId });
+    if (typeof legacy?.unsubscribe === 'function') await legacy.unsubscribe({ agentSlug: f.facilitatorAgent, channelType: f.channelType, chatId: f.chatId });
   } catch (err) {
     engine.log(`moderation ${f.id}: its subscription from before execution scopes could not be given back: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -76,7 +76,7 @@ export async function reconcileSubscription(engine: EngineCore, stored: Facilita
   if (f.settings.scoped !== true) return { state: 'unknown' };
   const wanted = wantedMode(f);
   if (wanted === 'none') return { state: 'ok' };
-  const scope = { agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId: f.conversationId, processId: f.id };
+  const scope = { agentSlug: f.facilitatorAgent, channelType: f.channelType, chatId: f.chatId, processId: f.id };
   const mode = await messages.modeOf(scope);
   // `addressed` where everything should be read is the kernel's doing too
   // (the reservation was taken away); reading less than wanted is a loss.
@@ -87,7 +87,7 @@ export async function reconcileSubscription(engine: EngineCore, stored: Facilita
   // chat's reservation.
   const key = scopeKeyFor(f, '', false);
   await ensureScope(engine, f, key.kind, key.eventId);
-  if (wanted === 'all') await engine.deps.kernel.execution()?.reserveConversation({ agentSlug: f.facilitatorAgent, processId: f.id, channelType: f.channelType, conversationId: f.conversationId });
+  if (wanted === 'all') await engine.deps.kernel.execution()?.reserveChat({ agentSlug: f.facilitatorAgent, processId: f.id, channelType: f.channelType, chatId: f.chatId });
   const outcome = await messages.subscribe(scope, { mode: wanted });
 
   if (outcome.outcome === 'subscribed') {
@@ -129,7 +129,7 @@ export async function reconcileSubscription(engine: EngineCore, stored: Facilita
   if (ended) {
     engine.log(`moderation ${f.id}: ended, the kernel does not let it read its chat (${reason})`);
     const after = await store.getFacilitation(engine.db(), f.id);
-    if (after) await releaseConversation(engine, after);
+    if (after) await releaseChat(engine, after);
   } else {
     engine.log(`moderation ${f.id}: the kernel refuses its subscription (${reason})`);
   }

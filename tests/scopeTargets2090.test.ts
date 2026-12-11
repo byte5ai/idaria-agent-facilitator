@@ -35,7 +35,7 @@ const followupStates = async (ids: readonly string[]) =>
 
 /** A moderation of `agent` that closed with one action item of Anna's, in follow-up. */
 async function inFollowup(agent: string, conv: string, goal: string): Promise<Facilitation> {
-  const at = { agent, conversation: conv };
+  const at = { agent, chat: conv };
   await h.tool('facilitation_start', { goal, definitionOfDone: 'Owners agreed', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }] }, at);
   await h.tool('facilitation_open', {}, at);
   await h.tool('facilitation_record_action_item', { description: `${goal}: the task`, owner: 'Anna', dueDate: inHours(48) }, at);
@@ -63,7 +63,7 @@ const reminderIn = (conv: string, processId: string) =>
 // ── criterion 28 ───────────────────────────────────────────────────────────
 
 test('criterion 28: one facilitator follows up two facilitations for Anna; a reply to each reminder completes only the item of that reminder, in both orders', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st28-done', [ANNA, BERT]);
+  const conv = h.kernel.chat('st28-done', [ANNA, BERT]);
   const first = await inFollowup('ivo', conv, 'Offsite');
   const second = await inFollowup('ivo', conv, 'Budget');
   // Anna has no private chat with the moderator: both reminders are said
@@ -91,7 +91,7 @@ test('criterion 28: one facilitator follows up two facilitations for Anna; a rep
 });
 
 test('criterion 28: "stop" in reply to one reminder ends only that facilitation\'s follow-up', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st28-stop', [ANNA, BERT]);
+  const conv = h.kernel.chat('st28-stop', [ANNA, BERT]);
   const first = await inFollowup('jana', conv, 'Offsite');
   const second = await inFollowup('jana', conv, 'Budget');
   h.kernel.dmBlocked.set('user:anna', 'app_not_installed');
@@ -120,8 +120,8 @@ test('criterion 28: "stop" in reply to one reminder ends only that facilitation\
 test('criterion 28 (private reminders): a direct reply to each private reminder completes only its item, in both orders; a private "stop" in reply to one ends only that follow-up', { skip: PG_SKIP }, async () => {
   for (const order of ['second first', 'first first'] as const) {
     const tag = order.split(' ')[0] ?? '';
-    const one = h.kernel.conversation(`st28-private-${tag}-1`, [ANNA, BERT]);
-    const two = h.kernel.conversation(`st28-private-${tag}-2`, [ANNA, CARA]);
+    const one = h.kernel.chat(`st28-private-${tag}-1`, [ANNA, BERT]);
+    const two = h.kernel.chat(`st28-private-${tag}-2`, [ANNA, CARA]);
     const first = await inFollowup('kai', one, `Offsite ${tag}`);
     const second = await inFollowup('kai', two, `Budget ${tag}`);
     await remindersDue();
@@ -158,8 +158,8 @@ test('criterion 28 (private reminders): a direct reply to each private reminder 
 });
 
 test('criterion 28 (private reminders): without a reply reference the choice with the facilitation\'s letter completes exactly that item', { skip: PG_SKIP }, async () => {
-  const one = h.kernel.conversation('st28-letter-1', [ANNA, BERT]);
-  const two = h.kernel.conversation('st28-letter-2', [ANNA, CARA]);
+  const one = h.kernel.chat('st28-letter-1', [ANNA, BERT]);
+  const two = h.kernel.chat('st28-letter-2', [ANNA, CARA]);
   const first = await inFollowup('kai', one, 'Offsite letters');
   const second = await inFollowup('kai', two, 'Budget letters');
   await remindersDue();
@@ -173,8 +173,8 @@ test('criterion 28 (private reminders): without a reply reference the choice wit
 // ── criterion 36 ───────────────────────────────────────────────────────────
 
 test('criterion 36: a request without goal or deadline opens configuring with reservation and scope; a preparation over several turns survives a restart; the handshake switches to active at once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st36-prepare', [ANNA, BERT, CARA]);
-  const at = { agent: 'lena', conversation: conv };
+  const conv = h.kernel.chat('st36-prepare', [ANNA, BERT, CARA]);
+  const at = { agent: 'lena', chat: conv };
   // "Help us prepare a retrospective": only what it is about.
   assert.match(await h.tool('facilitation_start', { goal: 'Prepare a retrospective' }, at), /^Moderation created/);
   const f = await h.facilitation(conv);
@@ -182,7 +182,7 @@ test('criterion 36: a request without goal or deadline opens configuring with re
   assert.equal(f.deadline, null);
   assert.deepEqual(h.kernel.openScopesOf(f.id).map((s) => s.kind), ['configuring']);
   const held = h.kernel.reservations.filter((r) => r.processId === f.id && r.releasedAt === undefined);
-  assert.deepEqual(held.map((r) => [r.conversationId, r.role]), [[conv, 'home']]);
+  assert.deepEqual(held.map((r) => [r.chatId, r.role]), [[conv, 'home']]);
 
   // The next turn adds a deadline; then the engine restarts; the turn after
   // that adds the definition of done. Still one moderation, one scope.
@@ -209,9 +209,9 @@ test('criterion 36: a request without goal or deadline opens configuring with re
   assert.equal(h.kernel.reservations.filter((r) => r.processId === f.id && r.releasedAt === undefined).length, 1, 'the reservation is kept across the switch');
 });
 
-test('criterion 36: an abandoned preparation ends aborted with exactly one note after 72 h and frees the conversation, also across a restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st36-abandoned', [ANNA, BERT]);
-  const at = { agent: 'mona', conversation: conv };
+test('criterion 36: an abandoned preparation ends aborted with exactly one note after 72 h and frees the chat, also across a restart', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('st36-abandoned', [ANNA, BERT]);
+  const at = { agent: 'mona', chat: conv };
   await h.tool('facilitation_start', { goal: 'Prepare a retrospective' }, at);
   const f = await h.facilitation(conv);
   h.clock.advance(70 * HOUR_MS);
@@ -234,7 +234,7 @@ test('criterion 36: an abandoned preparation ends aborted with exactly one note 
 });
 
 test('criterion 36: a question to the facilitator outside a facilitation is answered by its turn without taking a reservation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st36-question', [ANNA, BERT]);
+  const conv = h.kernel.chat('st36-question', [ANNA, BERT]);
   const reservationsBefore = h.kernel.reservations.length;
   const scopesBefore = h.kernel.scopes.length;
   const answered = await h.kernel.mention(conv, 'bert', 'what is a retrospective?', { agent: 'nina' });
@@ -242,7 +242,7 @@ test('criterion 36: a question to the facilitator outside a facilitation is answ
   assert.equal(answered.answeredBy, 'turn', 'the ordinary turn answers');
   assert.equal(h.kernel.reservations.length, reservationsBefore, 'no reservation');
   assert.equal(h.kernel.scopes.length, scopesBefore, 'no scope');
-  assert.ok(!h.kernel.reservations.some((r) => r.conversationId === conv));
+  assert.ok(!h.kernel.reservations.some((r) => r.chatId === conv));
   const facilitations = await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv]);
   assert.equal(facilitations.rows.length, 0, 'nothing was created');
 });
@@ -250,8 +250,8 @@ test('criterion 36: a question to the facilitator outside a facilitation is answ
 // ── criterion 41 ───────────────────────────────────────────────────────────
 
 test('criterion 41: a participant who is neither initiator nor owner asks privately in configuring, active, concluding and following_up and gets the status each time', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st41-phases', [ANNA, BERT, CARA]);
-  const at = { agent: 'olga', conversation: conv };
+  const conv = h.kernel.chat('st41-phases', [ANNA, BERT, CARA]);
+  const at = { agent: 'olga', chat: conv };
   const goal = 'Next steps of the offsite';
   const ask = async (): Promise<string | undefined> => h.kernel.privateMessage('olga', 'bert', 'status');
   const seen: Array<[string, string | undefined]> = [];

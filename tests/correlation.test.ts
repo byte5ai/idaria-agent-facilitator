@@ -21,7 +21,7 @@ after(async () => {
   if (!PG_SKIP) await h.close();
 });
 
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string, replyTo?: string): Promise<void> {
   await h.kernel.say(conv, who, text, replyTo ? { replyTo } : {});
   await h.settle();
@@ -51,7 +51,7 @@ const states = async (ids: readonly string[]) =>
   }));
 
 test('criterion 29: two follow-ups and an active facilitation; an unreferenced "stop" and "erledigt" get one question each and change nothing; a reply decides', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cr-three', [ANNA, BERT]);
+  const conv = h.kernel.chat('cr-three', [ANNA, BERT]);
   const first = await inFollowup(conv, 'Offsite');
   const second = await inFollowup(conv, 'Budget');
   await tool(conv, 'facilitation_start', { goal: 'Pick a venue', method: 'single', options: ['Harbour', 'Garden'], open: true });
@@ -81,7 +81,7 @@ test('criterion 29: two follow-ups and an active facilitation; an unreferenced "
 });
 
 test('in follow-up, "stop" as a reply to its message ends only that follow-up', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cr-stop-followup', [ANNA, BERT]);
+  const conv = h.kernel.chat('cr-stop-followup', [ANNA, BERT]);
   const first = await inFollowup(conv, 'Offsite');
   const second = await inFollowup(conv, 'Budget');
   const ofSecond = h.kernel.groupPosts(conv).filter((p) => p.processId === second.id).at(-1);

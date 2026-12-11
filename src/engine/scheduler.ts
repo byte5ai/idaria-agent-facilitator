@@ -17,7 +17,7 @@ import { advance, castBallots, evaluateStep } from './decide.js';
 import { scheduleJob } from './jobs.js';
 import { abortInWork } from './lifecycle.js';
 import { recordRefusal } from './refusals.js';
-import { stoppedByOperator } from './scopes.js';
+import { stoppedByAdmin } from './scopes.js';
 import { participationOf } from './status.js';
 import { retryHeldDecisions } from './electorate.js';
 import { expectedNames, listKnown } from './roll.js';
@@ -75,7 +75,7 @@ async function runJob(engine: EngineCore, job: Job): Promise<void> {
   // when the stop is lifted. It is not a failed attempt.
   try {
     const f = await store.getFacilitation(engine.db(), job.facilitationId);
-    const check = f ? await stoppedByOperator(engine, f) : { stopped: false as const };
+    const check = f ? await stoppedByAdmin(engine, f) : { stopped: false as const };
     if (check.stopped) {
       await update(engine.db(), 'plg_idaria_agent_facilitator_jobs', { id: job.id }, { leaseOwner: null, leaseUntil: null });
       await recordRefusal(engine, job.facilitationId, { code: 'kill_switch', message: check.message, what: 'the scheduler' });

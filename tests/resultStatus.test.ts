@@ -66,7 +66,7 @@ test('a closing event keeps its frozen document, version and separate statuses',
   const f = await store.createFacilitation(db.pool, {
     facilitatorAgent: 'mira',
     channelType: 'teams',
-    conversationId: 'conv-result-status',
+    chatId: 'conv-result-status',
     initiatorPrincipal: 'user:anna',
     goal: 'Pick a venue',
     format: 'decision',

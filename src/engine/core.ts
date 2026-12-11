@@ -107,7 +107,7 @@ export interface Outgoing {
    *  Retried while that closing is valid, whatever the state is by then. */
   closing?: { id: string; version: number };
   /** A linked session chat to post in (5.3); absent: home. */
-  conversationId?: string;
+  chatId?: string;
   /** Drawn from the `closing` scope of this event (a session protocol). */
   closingEvent?: string;
 }
@@ -141,7 +141,7 @@ export interface Work {
    *  chat the inbound message came from (5.3). Group posts without
    *  a chat of their own go there. Absent: the home chat. */
   readonly within: string | undefined;
-  answerIn(conversationId: string | undefined): void;
+  answerIn(chatId: string | undefined): void;
 }
 
 /** Runs after the lock was released; may use the db and call the kernel. */
@@ -157,7 +157,7 @@ interface ToolCallScope {
   groupPosts: number;
   /** The chat the call came from (a linked session chat
    *  answers there, spec 5.3). */
-  conversationId?: string;
+  chatId?: string;
 }
 const toolCall = new AsyncLocalStorage<ToolCallScope>();
 /** How long the engine remembers that a turn's tools posted. */
@@ -201,8 +201,8 @@ export class EngineCore {
    * its own text is not posted on top (the model is not relied on to stay
    * silent).
    */
-  async inToolCall<T>(inboundEventId: string | undefined, run: () => Promise<T>, conversationId?: string): Promise<T> {
-    const scope: ToolCallScope = { groupPosts: 0, ...(conversationId !== undefined ? { conversationId } : {}) };
+  async inToolCall<T>(inboundEventId: string | undefined, run: () => Promise<T>, chatId?: string): Promise<T> {
+    const scope: ToolCallScope = { groupPosts: 0, ...(chatId !== undefined ? { chatId } : {}) };
     try {
       return await toolCall.run(scope, run);
     } finally {
@@ -303,8 +303,8 @@ export class EngineCore {
       let current = loaded;
       let bumped = false;
       // A tool call from a session chat answers there.
-      const calledFrom = toolCall.getStore()?.conversationId;
-      let within: string | undefined = calledFrom !== undefined && calledFrom !== loaded.conversationId ? calledFrom : undefined;
+      const calledFrom = toolCall.getStore()?.chatId;
+      let within: string | undefined = calledFrom !== undefined && calledFrom !== loaded.chatId ? calledFrom : undefined;
       const queued: Outgoing[] = [];
       const w: Work = {
         tx,
@@ -325,22 +325,22 @@ export class EngineCore {
           bumped = true;
         },
         post(message) {
-          if (within === undefined || message.to !== 'group' || message.conversationId !== undefined) {
+          if (within === undefined || message.to !== 'group' || message.chatId !== undefined) {
             queued.push(message);
             return;
           }
           // A message from a linked session chat is answered there;
           // what belongs to the whole moderation stays at home, so nothing
           // of the home chat reaches a session's guests (5.3, 5.8).
-          if (ANSWERS_IN_PLACE.has(message.purpose)) queued.push({ ...message, conversationId: within });
-          else if (MIRRORED_IN_SESSION.has(message.purpose)) queued.push(message, { ...message, key: `${message.key ?? message.purpose}:session`, conversationId: within });
+          if (ANSWERS_IN_PLACE.has(message.purpose)) queued.push({ ...message, chatId: within });
+          else if (MIRRORED_IN_SESSION.has(message.purpose)) queued.push(message, { ...message, key: `${message.key ?? message.purpose}:session`, chatId: within });
           else queued.push(message);
         },
         get within() {
           return within;
         },
-        answerIn(conversationId) {
-          within = conversationId !== undefined && conversationId !== current.conversationId ? conversationId : undefined;
+        answerIn(chatId) {
+          within = chatId !== undefined && chatId !== current.chatId ? chatId : undefined;
         },
         async event(kind, actor, payload = {}) {
           await store.appendEvent(tx, { facilitationId, kind, actor, payload, occurredAt: now });
@@ -379,7 +379,7 @@ export class EngineCore {
     const payload: OutboxPayload & { link?: Outgoing['link']; fallback?: Outgoing['fallback']; emission?: 'prose' } = {
       ...(m.emission && verdict.ok ? { emission: m.emission } : {}),
       text: verdict.ok ? verdict.text : texts(f.language).guardFallback(),
-      ...(m.conversationId && m.conversationId !== f.conversationId ? { conversationId: m.conversationId } : {}),
+      ...(m.chatId && m.chatId !== f.chatId ? { chatId: m.chatId } : {}),
       ...(m.closingEvent ? { closingEvent: m.closingEvent } : {}),
       ...(m.mentions && m.mentions.length > 0 ? { mentions: m.mentions } : {}),
       ...(m.poll ? { poll: m.poll } : {}),

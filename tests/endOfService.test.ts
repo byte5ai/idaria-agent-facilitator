@@ -7,8 +7,8 @@ import { after, before, test } from 'node:test';
 import type { PluginContext } from '@idaria/plugin-api';
 
 import { DAY_MS } from '../src/clock.js';
-import { ARCHETYPE_PROCESSES_SERVICE_NAME, endOfServiceReason } from '../src/engine/endOfService.js';
-import type { ArchetypeProcessesService } from '../src/engine/endOfService.js';
+import { BLUEPRINT_PROCESSES_SERVICE_NAME, endOfServiceReason } from '../src/engine/endOfService.js';
+import type { BlueprintProcessesService } from '../src/engine/endOfService.js';
 import { activate } from '../src/plugin.js';
 import { ANNA, BERT, createHarness, startActive } from './harness.js';
 import type { Harness } from './harness.js';
@@ -26,7 +26,7 @@ const VOTE = { method: 'single', options: ['Thai', 'Pizza'] };
 const subscribed = (conv: string, agent = 'mira'): boolean => h.kernel.subscriptions.has(`${agent}|teams|${conv}`);
 const lastPost = (conv: string): string => h.kernel.groupPosts(conv).at(-1)?.text ?? '';
 
-test('the plugin provides the process service of its archetype, also without a database', async () => {
+test('the plugin provides the process service of its blueprint, also without a database', async () => {
   const provided = new Map<string, unknown>();
   const ctx = {
     agentId: '@idaria/agent-facilitator',
@@ -48,8 +48,8 @@ test('the plugin provides the process service of its archetype, also without a d
   } as unknown as PluginContext;
   const handle = await activate(ctx);
   try {
-    assert.equal(ARCHETYPE_PROCESSES_SERVICE_NAME, 'archetypeProcesses:facilitator');
-    const service = provided.get(ARCHETYPE_PROCESSES_SERVICE_NAME) as ArchetypeProcessesService | undefined;
+    assert.equal(BLUEPRINT_PROCESSES_SERVICE_NAME, 'blueprintProcesses:moderator');
+    const service = provided.get(BLUEPRINT_PROCESSES_SERVICE_NAME) as BlueprintProcessesService | undefined;
     assert.equal(typeof service?.endProcessesOfAgent, 'function');
     assert.deepEqual(await service?.endProcessesOfAgent({ agentSlug: 'mira', reason: 'agent_disabled' }), { ended: [] }, 'nothing can run without a database');
   } finally {
@@ -58,9 +58,9 @@ test('the plugin provides the process service of its archetype, also without a d
 });
 
 test('a disabled facilitator ends every running facilitation with its abort report, as the facilitator', { skip: PG_SKIP }, async () => {
-  const one = h.kernel.conversation('eos-one', [ANNA, BERT]);
-  const two = h.kernel.conversation('eos-two', [ANNA, BERT]);
-  const other = h.kernel.conversation('eos-other', [ANNA, BERT]);
+  const one = h.kernel.chat('eos-one', [ANNA, BERT]);
+  const two = h.kernel.chat('eos-two', [ANNA, BERT]);
+  const other = h.kernel.chat('eos-other', [ANNA, BERT]);
   const first = await startActive(h, one, VOTE);
   const second = await startActive(h, two, VOTE);
   await startActive(h, other, VOTE, 'nora');
@@ -72,7 +72,7 @@ test('a disabled facilitator ends every running facilitation with its abort repo
     assert.equal(ended.reportPosted, true);
     assert.equal(ended.channelType, 'teams');
   }
-  assert.deepEqual(report.ended.map((e) => e.conversationId).sort(), [one, two].sort());
+  assert.deepEqual(report.ended.map((e) => e.chatId).sort(), [one, two].sort());
   for (const conv of [one, two]) {
     const f = await h.facilitation(conv);
     assert.equal(f.phase, 'aborted');
@@ -90,24 +90,24 @@ test('a disabled facilitator ends every running facilitation with its abort repo
   assert.equal(h.kernel.groupPosts(one).length, posts, 'nothing resumes');
 });
 
-test('the reason is said in words: deleted, and archetype removed', { skip: PG_SKIP }, async () => {
-  const gone = h.kernel.conversation('eos-deleted', [ANNA, BERT]);
-  const removed = h.kernel.conversation('eos-removed', [ANNA, BERT]);
+test('the reason is said in words: deleted, and blueprint removed', { skip: PG_SKIP }, async () => {
+  const gone = h.kernel.chat('eos-deleted', [ANNA, BERT]);
+  const removed = h.kernel.chat('eos-removed', [ANNA, BERT]);
   await startActive(h, gone, VOTE, 'gina');
   await startActive(h, removed, VOTE, 'rosa');
   await h.engine.endProcessesOfAgent({ agentSlug: 'gina', reason: 'agent_deleted' });
-  await h.engine.endProcessesOfAgent({ agentSlug: 'rosa', reason: 'archetype_plugin_removed' });
+  await h.engine.endProcessesOfAgent({ agentSlug: 'rosa', reason: 'blueprint_plugin_removed' });
   assert.match(lastPost(gone), /Reason: this moderator is being deleted by an administrator/);
   assert.match(lastPost(removed), /Reason: the moderator blueprint is being removed from this instance/);
   assert.match(endOfServiceReason('de', 'agent_disabled'), /deaktiviert/);
   assert.match(endOfServiceReason('de', 'agent_deleted'), /gelöscht/);
-  assert.match(endOfServiceReason('de', 'archetype_plugin_removed'), /Blueprint Moderator wird von dieser Instanz entfernt/);
+  assert.match(endOfServiceReason('de', 'blueprint_plugin_removed'), /Blueprint Moderator wird von dieser Instanz entfernt/);
   await assert.rejects(h.engine.endProcessesOfAgent({ agentSlug: 'gina', reason: 'whatever' as never }), /unknown reason/);
 });
 
 test('a closed facilitation that still follows up action items ends its follow-up', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('eos-followup', [ANNA, BERT]);
-  const at = { conversation: conv, agent: 'fiona' };
+  const conv = h.kernel.chat('eos-followup', [ANNA, BERT]);
+  const at = { chat: conv, agent: 'fiona' };
   await h.tool('facilitation_start', { goal: 'First', definitionOfDone: 'd', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'decide', title: 'Vote', method: 'single', options: ['Thai', 'Pizza'] }] }, at);
   await h.tool('facilitation_open', {}, at);
   await h.tool('facilitation_record_action_item', { description: 'Book it', owner: 'Anna', dueDate: new Date(h.clock.now().getTime() + 5 * DAY_MS).toISOString() }, at);
@@ -129,7 +129,7 @@ test('a closed facilitation that still follows up action items ends its follow-u
 });
 
 test('the answer leaves in time when a channel does not answer; that facilitation is reported as failed', { skip: PG_SKIP }, async () => {
-  const stuck = h.kernel.conversation('eos-stuck', [ANNA, BERT]);
+  const stuck = h.kernel.chat('eos-stuck', [ANNA, BERT]);
   const f = await startActive(h, stuck, VOTE, 'hanna');
   h.kernel.sendFaults.push('hang');
   const started = Date.now();

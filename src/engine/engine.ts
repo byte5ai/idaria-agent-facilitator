@@ -3,10 +3,10 @@
 // queue of moderator turns.
 
 import { installRepeats } from './repeats.js';
-import type { ConversationMessageRecord, SessionCapabilitySnapshot, SessionEventRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord, SessionCapabilitySnapshot, SessionEventRecord } from '@idaria/plugin-api';
 
 import * as store from '../db/store.js';
-import type { ConversationMembershipEvent } from '../kernel.js';
+import type { ChatMembershipEvent } from '../kernel.js';
 import type { Facilitation } from '../model.js';
 import { installCapabilities } from './capabilities.js';
 import { EngineCore } from './core.js';
@@ -20,7 +20,7 @@ import { installGovernance, purgeExpired } from './governance.js';
 import { endProcessesOfAgent } from './endOfService.js';
 import type { ProcessEndReport, ProcessEndRequest } from './endOfService.js';
 import { processRecord } from './inbound.js';
-import { onOpened, releaseConversation } from './lifecycle.js';
+import { onOpened, releaseChat } from './lifecycle.js';
 import { installScheduler, scheduleDeadlineJobs, tick } from './scheduler.js';
 import { applySnapshot, fetchSnapshot, installSessions, meetingEnded, meetingStarted } from './sessions.js';
 import { processMembership } from './membership.js';
@@ -32,7 +32,7 @@ import type { SubscriptionState } from './subscription.js';
 import { installTransparency } from './transparency.js';
 import { runFacilitatorTurn } from './turn.js';
 import { installSessionClose, sessionSummariesDelivered } from './sessionClose.js';
-import { handleLinkRequest, linkedMeetingEvent, replaySessionConversations, syncAllSessionConversations, syncSessionConversations } from './sessionLinks.js';
+import { handleLinkRequest, linkedMeetingEvent, replaySessionChats, syncAllSessionChats, syncSessionChats } from './sessionLinks.js';
 import { installTranscript } from './transcript.js';
 import { installSessionElectorate } from './sessionElectorate.js';
 
@@ -87,7 +87,7 @@ export class FacilitationEngine {
     this.core.onAfterRelease((engine, facilitationId) => syncScopes(engine, facilitationId));
     // The kernel's state of each linked session chat follows the
     // session's (spec 5.3).
-    this.core.onAfterRelease((engine, facilitationId) => syncSessionConversations(engine, facilitationId));
+    this.core.onAfterRelease((engine, facilitationId) => syncSessionChats(engine, facilitationId));
   }
 
   private readiness: (() => Promise<unknown>) | undefined;
@@ -136,7 +136,7 @@ export class FacilitationEngine {
       if (!readable.has(f.id)) continue;
       this.attach(f.facilitatorAgent);
       await this.replay(f);
-      await replaySessionConversations(this.core, f, (record) => this.receive(f.facilitatorAgent, record));
+      await replaySessionChats(this.core, f, (record) => this.receive(f.facilitatorAgent, record));
     }
   }
 
@@ -231,7 +231,7 @@ export class FacilitationEngine {
     await this.track(
       (async () => {
         try {
-          const f = await store.findLiveByConversation(this.core.db(), snapshot.channelType, snapshot.conversationId);
+          const f = await store.findLiveByChat(this.core.db(), snapshot.channelType, snapshot.chatId);
           if (f && f.facilitatorAgent === agentSlug) await this.core.work(f.id, (w) => applySnapshot(w, snapshot));
         } catch (err) {
           this.core.log(`capability change failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -245,7 +245,7 @@ export class FacilitationEngine {
     await this.track(
       (async () => {
         try {
-          const live = (await store.listSubscribed(this.core.db())).find((f) => f.conversationId === event.conversationId && f.facilitatorAgent === agentSlug);
+          const live = (await store.listSubscribed(this.core.db())).find((f) => f.chatId === event.chatId && f.facilitatorAgent === agentSlug);
           if (!live) {
             // A meeting of a linked session chat starts or ends that session.
             await linkedMeetingEvent(this.core, agentSlug, event);
@@ -268,7 +268,7 @@ export class FacilitationEngine {
 
   private attachMembership(): void {
     if (this.membership) return;
-    const events = this.core.deps.kernel.conversationEvents();
+    const events = this.core.deps.kernel.chatEvents();
     if (!events) return;
     this.membership = events.subscribe((event) => {
       void this.receiveMembership(event);
@@ -281,7 +281,7 @@ export class FacilitationEngine {
     this.attachMembership();
   }
 
-  async receiveMembership(event: ConversationMembershipEvent): Promise<void> {
+  async receiveMembership(event: ChatMembershipEvent): Promise<void> {
     if (this.stopped) return;
     await this.track(
       processMembership(this.core, event).catch((err: unknown) => {
@@ -292,12 +292,12 @@ export class FacilitationEngine {
 
   /** One stored event from the kernel (live or replayed). Never throws: the
    *  kernel's delivery must not break on a single bad message. */
-  async receive(agentSlug: string, record: ConversationMessageRecord): Promise<void> {
+  async receive(agentSlug: string, record: ChatMessageRecord): Promise<void> {
     if (this.stopped) return;
     await this.track(this.process(agentSlug, record));
   }
 
-  private async process(agentSlug: string, record: ConversationMessageRecord): Promise<void> {
+  private async process(agentSlug: string, record: ChatMessageRecord): Promise<void> {
     try {
       const handled = await processRecord(this.core, agentSlug, record);
       if (!handled) return;
@@ -310,12 +310,12 @@ export class FacilitationEngine {
 
   async release(facilitationId: string): Promise<void> {
     const f = await store.getFacilitation(this.core.db(), facilitationId);
-    if (f) await releaseConversation(this.core, f);
+    if (f) await releaseChat(this.core, f);
   }
 
   /** Turns of one moderation run one after the other, off the inbound path:
    *  a slow model never delays the recording of a ballot. */
-  private queueTurn(facilitationId: string, record: ConversationMessageRecord): void {
+  private queueTurn(facilitationId: string, record: ChatMessageRecord): void {
     const previous = this.turnQueues.get(facilitationId) ?? Promise.resolve();
     const next = previous
       .then(() => runFacilitatorTurn(this.core, facilitationId, record))
@@ -342,7 +342,7 @@ export class FacilitationEngine {
         await this.finishConcluding();
         await purgeExpired(this.core);
         await syncAllScopes(this.core);
-        await syncAllSessionConversations(this.core);
+        await syncAllSessionChats(this.core);
         await this.deliveredSessionSummaries();
         await this.catchUp();
       })(),
@@ -388,7 +388,7 @@ export class FacilitationEngine {
   async replay(f: Facilitation): Promise<number> {
     const messages = this.core.deps.kernel.messages();
     if (!messages) return 0;
-    const scope = { agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId: f.conversationId, processId: f.id };
+    const scope = { agentSlug: f.facilitatorAgent, channelType: f.channelType, chatId: f.chatId, processId: f.id };
     let after = f.inboundCursor ?? undefined;
     let count = 0;
     for (;;) {

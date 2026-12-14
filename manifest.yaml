@@ -14,7 +14,7 @@ schema_version: "1"
 # Everything a moderation is made of lives here: the data model
 # (migrations/), lifecycle, contributions, decision methods, scheduler and
 # outbox, process, transparency, visibility, retention, quotas, sessions and
-# the moderations view. A blueprint plugin runs in the extension runtime,
+# the moderations view. A blueprint plugin runs in the kernel's plugin runtime,
 # which hands it `ctx.sql` and the granted pool.
 # The database is the plugin's own (kernel #2088, K3): its tables live in the
 # schema `plg_idaria_agent_facilitator`, reached through `ctx.sql.query` and
@@ -79,8 +79,8 @@ blueprint:
     en: "Moderators"
     de: "Moderatoren"
   description:
-    en: "An impartial moderator of group processes: leads a group through an agreed process (decisions, votes, prioritisations, collecting ideas) to a result the group owns. Serves no particular person, holds no business capabilities and no general memory, and always speaks as its own channel identity."
-    de: "Ein unparteiischer Moderator von Gruppenprozessen: führt eine Gruppe durch einen vereinbarten Prozess (Entscheidungen, Abstimmungen, Priorisierungen, Ideensammlungen) zu einem Ergebnis, das der Gruppe gehört. Dient keiner einzelnen Person, hat keine fachlichen Fähigkeiten und kein allgemeines Gedächtnis und spricht immer als eigene Kanalidentität."
+    en: "An impartial moderator of group processes: leads a group through an agreed process (decisions, votes, prioritisations, collecting ideas) to a result the group owns. Serves no particular person, holds no business capabilities and no general memory, and always speaks as its own bot."
+    de: "Ein unparteiischer Moderator von Gruppenprozessen: führt eine Gruppe durch einen vereinbarten Prozess (Entscheidungen, Abstimmungen, Priorisierungen, Ideensammlungen) zu einem Ergebnis, das der Gruppe gehört. Dient keiner einzelnen Person, hat keine fachlichen Fähigkeiten und kein allgemeines Gedächtnis und spricht immer als eigener Bot."
   noun: "a moderator"
   omits:
     - "plugin_grant"

@@ -94,7 +94,7 @@ test('nothing in the directories that are packaged could be refused later', () =
 
 // ── the mirror against the kernel source ────────────────────────────────────
 
-const KERNEL_EXTRACTOR = resolve(root, '..', 'odoo-bot', 'middleware', 'src', 'plugins', 'zipExtractor.ts');
+const KERNEL_EXTRACTOR = resolve(root, '..', 'odoo-bot', 'kernel', 'src', 'plugins', 'zipExtractor.ts');
 
 test('the mirrored rules are the rules of the kernel checkout next to this repo', { skip: existsSync(KERNEL_EXTRACTOR) ? false : 'no kernel checkout at ../odoo-bot' }, () => {
   const rules = kernelIngestRules(KERNEL_EXTRACTOR);

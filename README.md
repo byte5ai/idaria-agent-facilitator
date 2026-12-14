@@ -37,8 +37,8 @@ the model turn. Everything a moderation is made of lives in this plugin:
 | idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and access scopes (ADR 0424), `@idaria/plugin-api` >= 2.0.0, the kernel whose code names follow the glossary (byte5ai/idaria#2978: `kind: blueprint`, `chatMessages`, `chatSend`, `chatId`). The manifest says so (`compat.core: >=2.0.0 <3.0`); the versions up to 1.10.0 of this plugin run on 1.x kernels only, so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a moderation needs, nothing starts and the moderator says what is missing |
 | Model of the moderator | Sonnet-class or stronger (see "Which model") |
 | Postgres | required. The plugin declares `permissions.sql`; an administrator grants it. The kernel then creates the schema `plg_idaria_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
-| Channel | one that gives each moderator its own identity and delivers every message of a moderated chat. Teams: `@idaria/channel-teams` >= 0.49.0, the first release under this id (it delivers what is addressed to a moderator during a follow-up, and private messages of participants) |
-| Follow-up (optional) | an integration that provides `moderation.followup`. Microsoft 365: `@idaria/m365-connector` >= 0.13.0, the first release under this id; from the version that verifies kernel grants it asks the kernel before every mail and calendar operation |
+| Channel | one that gives each moderator its own bot and delivers every message of a moderated chat. Teams: `@idaria/channel-teams` >= 0.59.0, the first release for a 2.x kernel (it delivers what is addressed to a moderator during a follow-up, and private messages of participants) |
+| Follow-up (optional) | an integration that provides `moderation.followup`. Microsoft 365: `@idaria/integration-microsoft365` (repository idaria-m365-connector) >= 0.16.0, the first release that provides `moderation.followup` and runs on a 2.x kernel; it asks the kernel before every mail and calendar operation |
 
 ## Set-up
 
@@ -199,7 +199,7 @@ administrator-owned). It decides what the model sees of a tool's **answer**:
   tables and the chat as people wrote them. A privacy placeholder that was not
   restored is refused by the engine's text guard and never posted.
 - An organisation that forces `shielded` for every plugin
-  (`IDARIA_PRIVACY_FORCE_GUARDED`) cannot run moderators reliably until the
+  (`IDARIA_PRIVACY_FORCE_SHIELDED`) cannot run moderators reliably until the
   kernel exempts the moderation tools.
 
 ### Upgrading from 0.7.x

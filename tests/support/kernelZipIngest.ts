@@ -1,5 +1,5 @@
 // The kernel's plugin zip ingest, mirrored (byte5ai/idaria
-// `middleware/src/plugins/zipExtractor.ts`, default plugin-package limits).
+// `kernel/src/plugins/zipExtractor.ts`, default plugin-package limits).
 //
 // A channel-teams package was refused at install on a live instance
 // (`422 zip.forbidden_extension`) for a file without an extension; nothing in

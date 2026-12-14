@@ -37,7 +37,7 @@ byte5ai/idaria `docs/adr/`.
 - CI (`.github/workflows/ci.yml`) runs `npm ci`, typecheck, build, the matrix check and
   `npm test` with `FACILITATOR_TEST_REQUIRE_PG=1` (no Postgres fails the run instead of
   skipping). Next to this repository it sparse-checks-out one file of byte5ai/idaria
-  (`../odoo-bot/middleware/src/plugins/zipExtractor.ts`), not the SDK: the mirror test in
+  (`../odoo-bot/kernel/src/plugins/zipExtractor.ts`), not the SDK: the mirror test in
   `tests/package.test.ts` compares the zip ingest rules with it. `workflow_dispatch` takes a
   kernel ref for that comparison.
 - Criterion 13 is the one criterion with a manual part: the §6.2 contract runs on the

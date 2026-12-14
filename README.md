@@ -359,9 +359,9 @@ The budgets per scope are fixed in `src/engine/scopes.ts` (`SCOPE_BUDGETS`,
 
 ## Upgrading to the version for kernel 2.x (the kernel's glossary names)
 
-The version after 1.10.0 follows the kernel release that renamed its code names to the product glossary
+Version 2.0.0 follows the kernel release that renamed its code names to the product glossary
 (byte5ai/idaria#2978, `@idaria/plugin-api` 2.0.0). That kernel keeps no alias, so there is
-no version of this plugin that runs on both: up to 1.10.0 needs a 1.x kernel, the next needs a 2.x kernel.
+no version of this plugin that runs on both: up to 1.10.0 needs a 1.x kernel, 2.0.0 and later need a 2.x kernel.
 
 - **Order.** Update the kernel (with its pinned idaria Admin), then install the new version of this
   plugin right away. In between the kernel lists the installed older version as not started

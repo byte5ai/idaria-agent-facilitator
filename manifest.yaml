@@ -31,7 +31,7 @@ identity:
   kind: "blueprint"
   domain: "facilitation"
   name: "Moderator blueprint"
-  version: "1.10.0"
+  version: "2.0.0"
   description:
     en: "Delivers the blueprint moderator, an impartial moderator of group processes, and runs its moderations: leads a group through an agreed process to a result the group owns. Records every contribution from authenticated messages, counts deterministically, keeps time from the deadline, and reports to the group first."
     de: "Liefert den Blueprint Moderator, einen unparteiischen Moderator von Gruppenprozessen, und führt seine Moderationen: führt eine Gruppe durch einen vereinbarten Prozess zu einem Ergebnis, das der Gruppe gehört. Erfasst jeden Beitrag aus authentifizierten Nachrichten, zählt deterministisch, hält die Zeit ab der Deadline und berichtet zuerst an die Gruppe."

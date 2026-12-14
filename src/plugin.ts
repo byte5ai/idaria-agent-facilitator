@@ -27,7 +27,7 @@ import { CHAT_MESSAGES_V1_SERVICE_NAME, KERNEL_SERVICE_NAMES, createKernel, reso
 import { buildTools } from './tools/index.js';
 
 export const PLUGIN_ID = '@idaria/agent-facilitator' as const;
-export const ENGINE_VERSION = '1.10.0' as const;
+export const ENGINE_VERSION = '2.0.0' as const;
 /** `moderationEngine@1` without the version suffix: the registry key. */
 export const ENGINE_SERVICE_NAME = MODERATION_ENGINE_CAPABILITY.split('@')[0] ?? 'moderationEngine';
 

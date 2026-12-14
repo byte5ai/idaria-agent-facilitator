@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
 
 ### Changed (breaking)
 
@@ -8,7 +8,7 @@
   `@idaria/plugin-api` 2.0.0, ADR 0453, 0456, 0457). The kernel renamed its code names as a
   hard cut, so this change runs on a 2.x kernel only (`compat.core: ">=2.0.0 <3.0"`, peer
   and exact dev dependency `2.0.0`), and the released 1.x versions do not run there. The
-  release that carries it is a new major; no version bump in this change.
+  release that carries it is the new major 2.0.0.
   - Manifest: `kind: blueprint`, block `blueprint:` with id `moderator`; `omits` `fast_lane`
     and `helper` (were `fast_path`, `sub_agent`); `adds` `chat_messages` and `own_bot_send`;
     `requires` `own_bot`; `provides` `moderationEngine@1`; services `chatMessages@^2`,

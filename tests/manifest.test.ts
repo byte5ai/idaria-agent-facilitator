@@ -77,8 +77,8 @@ test('the blueprint declares the per-moderator defaults the engine reads, each i
 
 test('the German manifest texts use the product terms', () => {
   const german = manifest.split('\n').filter((line) => /^\s+de: /.test(line)).join('\n');
-  for (const retired of ['Facilitation', 'Channel-Identität']) assert.ok(!german.includes(retired), `${retired} in a German text`);
-  assert.match(manifest, /Kanalidentität/);
+  for (const retired of ['Facilitation', 'Channel-Identität', 'Kanalidentität']) assert.ok(!german.includes(retired), `${retired} in a German text`);
+  assert.match(manifest, /eigener Bot/);
 });
 
 test('every kernel service the engine resolves is declared as optional, and the shared pool is not asked for', () => {

@@ -3,8 +3,8 @@
  * (epic byte5ai/idaria#2043).
  *
  * The kernel owns the moderator as a kind of agent: identity, neutrality
- * block, its own channel identity, the stored inbound messages and the model
- * turn. This plugin owns everything a moderation is made of.
+ * block, its own bot, the stored inbound messages and the model turn. This
+ * plugin owns everything a moderation is made of.
  *
  * Every kernel service is resolved lazily, the database included. Without it
  * the engine cannot keep state: it says why, starts nothing, and keeps looking

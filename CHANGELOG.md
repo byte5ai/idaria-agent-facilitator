@@ -6,8 +6,8 @@
 
 - **Code names follow the kernel's glossary names** (byte5ai/idaria#2978,
   `@idaria/plugin-api` 2.0.0, ADR 0462, 0466, 0467, 0470, 0476, 0477, 0479). The kernel renamed its code names as a
-  hard cut, so this change runs on a 2.x kernel only (`compat.core: ">=2.0.0 <3.0"`, peer
-  and exact dev dependency `2.0.0`), and the released 1.x versions do not run there. The
+  hard cut, so this change runs on a 2.x kernel only (`compat.core: ">=2.4.0 <3.0"`, peer
+  `>=2.4.0` and exact dev dependency `2.4.0`, the API of the first kernel release with those names), and the released 1.x versions do not run there. The
   release that carries it is the new major 2.0.0.
   - Manifest: `kind: blueprint`, block `blueprint:` with id `moderator`; `omits` `fast_lane`
     and `helper` (were `fast_path`, `sub_agent`); `adds` `chat_messages` and `own_bot_send`;

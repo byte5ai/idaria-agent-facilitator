@@ -34,7 +34,7 @@ the model turn. Everything a moderation is made of lives in this plugin:
 
 | What | Version |
 |---|---|
-| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and access scopes (ADR 0424), `@idaria/plugin-api` >= 2.0.0, the kernel whose code names follow the glossary (byte5ai/idaria#2978: `kind: blueprint`, `chatMessages`, `chatSend`, `chatId`). The manifest says so (`compat.core: >=2.0.0 <3.0`); the versions up to 1.10.0 of this plugin run on 1.x kernels only, so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a moderation needs, nothing starts and the moderator says what is missing |
+| idaria kernel | with execution scopes and scoped sends (#2089, #2090, #2091, #2078) and access scopes (ADR 0424), `@idaria/plugin-api` >= 2.4.0, the kernel whose code names follow the glossary (byte5ai/idaria#2978: `kind: blueprint`, `chatMessages`, `chatSend`, `chatId`). The manifest says so (`compat.core: >=2.4.0 <3.0`); the versions up to 1.10.0 of this plugin run on 1.x kernels only, so the Hub does not offer the package to an older kernel. On a kernel that lacks one of the services a moderation needs, nothing starts and the moderator says what is missing |
 | Model of the moderator | Sonnet-class or stronger (see "Which model") |
 | Postgres | required. The plugin declares `permissions.sql`; an administrator grants it. The kernel then creates the schema `plg_idaria_agent_facilitator` and two roles for it (one that runs the migrations, one the engine works as) and hands the engine `ctx.sql`. The shared pool (`graphPool`) is not used |
 | Channel | one that gives each moderator its own bot and delivers every message of a moderated chat. Teams: `@idaria/channel-teams` >= 0.59.0, the first release for a 2.x kernel (it delivers what is addressed to a moderator during a follow-up, and private messages of participants) |
@@ -360,7 +360,7 @@ The budgets per scope are fixed in `src/engine/scopes.ts` (`SCOPE_BUDGETS`,
 ## Upgrading to the version for kernel 2.x (the kernel's glossary names)
 
 Version 2.0.0 follows the kernel release that renamed its code names to the product glossary
-(byte5ai/idaria#2978, `@idaria/plugin-api` 2.0.0). That kernel keeps no alias, so there is
+(byte5ai/idaria#2978); it is built against `@idaria/plugin-api` 2.4.0, the API of the first kernel release with those names. That kernel keeps no alias, so there is
 no version of this plugin that runs on both: up to 1.10.0 needs a 1.x kernel, 2.0.0 and later need a 2.x kernel.
 
 - **Order.** Update the kernel (with its pinned idaria Admin), then install the new version of this

@@ -1,20 +1,20 @@
-// How a message addresses the facilitator, as the channel writes it.
+// How a message addresses the moderator, as the channel writes it.
 //
-// A person types "@Mona" and picks the facilitator. What the channel stores
+// A person types "@Mona" and picks the moderator. What the channel stores
 // is not "@Mona ...": Teams puts the mentioned display name into the text,
 // without an "@" and as it is written, several words and parentheses
 // included ("Mona (Test) erledigt 1"), or wrapped in a tag
 // ("<at>Mona (Test)</at> erledigt 1"). A mention can also be shortened to a
 // part of the name ("Mona erledigt 1").
 //
-// Whether a message addresses the facilitator is the kernel's statement
+// Whether a message addresses the moderator is the kernel's statement
 // (`addressedToBot` on the record, or its question to the engine), never a
 // guess from the text. This module only takes the name off the start of the
 // text, so that what follows can be read as the command it is.
 
 import type { Facilitation } from '../model.js';
 
-/** The names a mention of this facilitator can stand in the text as. */
+/** The names a mention of this moderator can stand in the text as. */
 export function namesOf(f: Pick<Facilitation, 'facilitatorAgent' | 'settings'>): string[] {
   return [f.settings.facilitatorName, f.facilitatorAgent].filter((name): name is string => typeof name === 'string' && name.trim() !== '');
 }
@@ -27,7 +27,7 @@ const TAG = /^<at(?:\s[^>]*)?>([^<]*)<\/at>/iu;
 
 /**
  * The spellings of a name a mention can have, longest first: the whole name,
- * and, where the kernel said the message addresses the facilitator, every
+ * and, where the kernel said the message addresses the moderator, every
  * shorter run of its first words ("Mona (Test)" -> "Mona").
  */
 function spellings(names: readonly string[], addressed: boolean): string[] {
@@ -57,7 +57,7 @@ function withoutOneMention(text: string, candidates: readonly string[], addresse
     if (!match) continue;
     let rest = body.slice(match[0].length);
     // The name the channel shows may carry an addition the kernel's record of
-    // the facilitator does not have ("Mona" there, "Mona (Test)" in Teams).
+    // the moderator does not have ("Mona" there, "Mona (Test)" in Teams).
     if (addressed) rest = rest.replace(/^\s*\([^()]{0,40}\)/u, '');
     // A name is a mention only when something follows it, or the message is
     // nothing but the mention.
@@ -75,7 +75,7 @@ function withoutOneMention(text: string, candidates: readonly string[], addresse
 /**
  * The text without the mentions it starts with.
  *
- * `addressed`: the kernel stated that the message addresses the facilitator.
+ * `addressed`: the kernel stated that the message addresses the moderator.
  * Only then a part of the name, or a name of one word, counts as a mention;
  * without that statement a whole name of several words has to stand there,
  * so that a sentence that merely starts with a first name is left as it is.

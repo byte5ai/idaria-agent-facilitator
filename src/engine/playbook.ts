@@ -1,5 +1,5 @@
-// The moderation playbook: fixed core behaviour of every facilitator,
-// shipped with the engine and given to each turn. The operator's persona tunes
+// The moderation playbook: fixed core behaviour of every moderator,
+// shipped with the engine and given to each turn. The administrator's personality setting tunes
 // the tone; it cannot replace these techniques.
 
 import { readFileSync } from 'node:fs';

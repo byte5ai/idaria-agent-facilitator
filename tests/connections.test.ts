@@ -16,7 +16,7 @@ const VOTE = { method: 'single', options: ['Thai', 'Pizza'] };
 test('review 5: eight facilitations closing at once on a pool of three connections neither deadlock nor exhaust it', { skip: PG_SKIP, timeout: 30_000 }, async () => {
   const h = await createHarness({ poolMax: 3 });
   try {
-    const convs = Array.from({ length: 8 }, (_v, i) => h.kernel.conversation(`cn-close-${String(i)}`, [ANNA, BERT]));
+    const convs = Array.from({ length: 8 }, (_v, i) => h.kernel.chat(`cn-close-${String(i)}`, [ANNA, BERT]));
     for (const conv of convs) {
       await startActive(h, conv, VOTE);
       await h.kernel.say(conv, 'anna', 'A');
@@ -28,10 +28,10 @@ test('review 5: eight facilitations closing at once on a pool of three connectio
     for (const conv of convs) assert.equal((await h.facilitation(conv)).phase, 'closed', conv);
     for (const conv of convs) assert.equal(h.kernel.groupPosts(conv).filter((p) => p.text.startsWith('Result for')).length, 1);
 
-    // The same for eight that are stopped at once (the path that releases the conversation).
-    const more = Array.from({ length: 8 }, (_v, i) => h.kernel.conversation(`cn-stop-${String(i)}`, [ANNA, BERT]));
+    // The same for eight that are stopped at once (the path that releases the chat).
+    const more = Array.from({ length: 8 }, (_v, i) => h.kernel.chat(`cn-stop-${String(i)}`, [ANNA, BERT]));
     for (const conv of more) await startActive(h, conv, VOTE);
-    await Promise.all(more.map((conv) => h.tool('facilitation_stop', { reason: 'stopped together' }, { conversation: conv })));
+    await Promise.all(more.map((conv) => h.tool('facilitation_stop', { reason: 'stopped together' }, { chat: conv })));
     for (const conv of more) assert.equal((await h.facilitation(conv)).phase, 'aborted', conv);
   } finally {
     await h.close();
@@ -42,12 +42,12 @@ test('review 5: a lock somebody else holds is waited for with a bound, not forev
   const h = await createHarness({ poolMax: 4 });
   const before = { ...lockLimits };
   try {
-    const conv = h.kernel.conversation('cn-lock', [ANNA, BERT]);
+    const conv = h.kernel.chat('cn-lock', [ANNA, BERT]);
     const f = await startActive(h, conv, VOTE);
     lockLimits.acquireTimeoutMs = 300;
     let release: () => void = () => undefined;
     const held = (async () => {
-      // Another process (another replica) holds the facilitation's lock.
+      // Another process (another replica) holds the moderation's lock.
       await h.db.pool.query(`INSERT INTO plg_idaria_agent_facilitator_locks (facilitation_id, owner, lease_until, acquired_at) VALUES ($1, 'other-replica', now() + interval '1 minute', now())`, [f.id]);
       await new Promise<void>((resolve) => (release = resolve));
       await h.db.pool.query(`DELETE FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = $1 AND owner = 'other-replica'`, [f.id]);
@@ -69,7 +69,7 @@ test('review 5: a channel call that never answers times out; the lock and its co
   const h = await createHarness({ poolMax: 3 });
   const before = { ...sendLimits };
   try {
-    const conv = h.kernel.conversation('cn-hang', [ANNA, BERT]);
+    const conv = h.kernel.chat('cn-hang', [ANNA, BERT]);
     await startActive(h, conv, VOTE);
     sendLimits.timeoutMs = 200;
     h.kernel.sendFaults.push('hang');
@@ -79,7 +79,7 @@ test('review 5: a channel call that never answers times out; the lock and its co
     await h.settle();
     await h.kernel.say(conv, 'bert', 'A');
     await h.settle();
-    assert.equal((await h.facilitation(conv)).phase, 'closed', 'the facilitation went on after the timeout');
+    assert.equal((await h.facilitation(conv)).phase, 'closed', 'the moderation went on after the timeout');
     assert.ok(h.logs.some((l) => l.includes('timeout')));
   } finally {
     Object.assign(sendLimits, before);

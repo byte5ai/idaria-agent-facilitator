@@ -1,25 +1,25 @@
 // Execution scopes (spec 2043 §0, kernel #2090).
 //
-// Everything a facilitation does is drawn from a scope the kernel keeps: a
+// Everything a moderation does is drawn from a scope the kernel keeps: a
 // model turn, a post, a private message, a card update, a check. A scope has
 // a deadline, a budget and the targets it may address, and the kernel refuses
-// what is outside of them or stopped by an operator.
+// what is outside of them or stopped by an administrator.
 //
 //   configuring   from the start request to the handshake (the kernel ends it
 //                 when `active` opens)
-//   active        the moderation, until the facilitation's deadline
+//   active        the moderation, until the moderation's deadline
 //   closing       one per closing event: the result, an abort
 //   scheduling    the follow-up meeting the group agreed on
 //   follow_up     reminders and status of agreed action items
 //
 // The kernel is the authority. The engine keeps a row per scope it opened so
 // that it knows which scope an action is drawn from, and `syncScopes` brings
-// the kernel's scopes in line with the facilitation's state after every unit
+// the kernel's scopes in line with the moderation's state after every unit
 // of work: it ends what is over, moves a deadline the group changed, and
-// tells the kernel who the people of the facilitation are.
+// tells the kernel who the people of the moderation are.
 
 import type {
-  ConversationMessageMode,
+  ChatMessageMode,
   ExecutionBudget,
   ExecutionPhase,
   ExecutionPurpose,
@@ -77,10 +77,10 @@ export const SCOPE_BUDGETS: Readonly<Record<ExecutionScopeKind, ExecutionBudget>
   follow_up: { actions: 1000, modelCalls: 0 },
 };
 
-/** Model calls reserved for one facilitator turn (main model, helpers and
+/** Model calls reserved for one moderator turn (main model, helpers and
  *  guards). The reservation is a hard cap of the kernel; what a turn does
  *  not use goes back to the scope. Seen live (criterion 18, 2026-11-23): one
- *  tool call with its answer, three verifier calls and the helpers needed
+ *  tool call with its answer, three fact check calls and the helpers needed
  *  nine calls, so eight cut off an ordinary turn. */
 export const TURN_MODEL_CALLS = 16;
 
@@ -98,7 +98,7 @@ const MAX_SCOPE_MS = 364 * DAY_MS;
 /** The closing event of the regular end and of an end without a result. */
 export const CLOSING_RESULT = 'result';
 export const CLOSING_ABORT = 'abort';
-/** The one follow-up meeting a facilitation can agree on. */
+/** The one follow-up meeting a moderation can agree on. */
 export const SCHEDULING_MEETING = 'followup_meeting';
 
 const TABLE = 'plg_idaria_agent_facilitator_scopes';
@@ -119,21 +119,21 @@ async function record(engine: EngineCore, f: Facilitation, scope: ExecutionScope
      RETURNING *`,
     [f.id, scope.kind, scope.eventId, scope.id, scope.state, new Date(scope.deadline), new Date(scope.openedAt), scope.endedAt ? new Date(scope.endedAt) : null, scope.endReason ?? null],
   );
-  if (!row) throw new Error(`scope ${scope.kind} of facilitation ${f.id} could not be recorded`);
+  if (!row) throw new Error(`scope ${scope.kind} of moderation ${f.id} could not be recorded`);
   return row;
 }
 
-const homeOf = (f: Facilitation): Extract<ExecutionTarget, { kind: 'conversation' }> => ({ kind: 'conversation', channelType: f.channelType, conversationId: f.conversationId });
+const homeOf = (f: Facilitation): Extract<ExecutionTarget, { kind: 'chat' }> => ({ kind: 'chat', channelType: f.channelType, chatId: f.chatId });
 
-/** The linked session conversations of a facilitation (5.3): a scope opened
+/** The linked session chats of a moderation (5.3): a scope opened
  *  later (a closing) lists them, so the session protocols reach them. The
- *  kernel adds a conversation to the open scopes when it is linked. */
-async function sessionConversationsOf(engine: EngineCore, f: Facilitation): Promise<Extract<ExecutionTarget, { kind: 'conversation' }>[]> {
+ *  kernel adds a chat to the open scopes when it is linked. */
+async function sessionChatsOf(engine: EngineCore, f: Facilitation): Promise<Extract<ExecutionTarget, { kind: 'chat' }>[]> {
   const linked = await engine.db().query<{ conversation_id: string }>(
     `SELECT DISTINCT conversation_id FROM plg_idaria_agent_facilitator_sessions WHERE facilitation_id = $1 AND conversation_id IS NOT NULL ORDER BY conversation_id`,
     [f.id],
   );
-  return linked.rows.map((r) => ({ kind: 'conversation', channelType: f.channelType, conversationId: r.conversation_id }));
+  return linked.rows.map((r) => ({ kind: 'chat', channelType: f.channelType, chatId: r.conversation_id }));
 }
 
 /** The deadline the engine wants a scope of this kind to have right now. */
@@ -161,8 +161,8 @@ async function wantedDeadline(engine: EngineCore, f: Facilitation, kind: Executi
     const until = waiting.rows[0]?.until;
     if (until) return bounded(until.getTime());
   }
-  // active: the facilitation's deadline, or a runoff that runs beyond it;
-  // without a deadline the facilitation's maximum duration.
+  // active: the moderation's deadline, or a runoff that runs beyond it;
+  // without a deadline the moderation's maximum duration.
   const runoff = await engine.db().query<{ round_deadline: Date | null }>(
     `SELECT round_deadline FROM plg_idaria_agent_facilitator_steps WHERE facilitation_id = $1 AND status = 'open' AND round_deadline IS NOT NULL ORDER BY round_deadline DESC LIMIT 1`,
     [f.id],
@@ -185,7 +185,7 @@ async function closingEventOf(engine: EngineCore, f: Facilitation, eventId: stri
 const unavailable = (): ScopeRefusal => ({ ok: false, code: 'no_service', message: "kernel service 'executionAuthorization' is not available" });
 
 /**
- * The open scope of a kind for a facilitation; opened at the kernel when the
+ * The open scope of a kind for a moderation; opened at the kernel when the
  * engine has none on record. A scope that has ended is not opened again: the
  * kernel would refuse it, and an expired scope never re-opens moderation.
  *
@@ -193,7 +193,7 @@ const unavailable = (): ScopeRefusal => ({ ok: false, code: 'no_service', messag
  */
 export async function ensureScope(engine: EngineCore, f: Facilitation, kind: ExecutionScopeKind, eventId = ''): Promise<ScopeResult> {
   const known = await rowOf(engine, f.id, kind, eventId);
-  if (known) return known.state === 'open' ? { ok: true, scope: known } : { ok: false, code: 'scope_ended', message: `the ${kind} scope of this facilitation has ended` };
+  if (known) return known.state === 'open' ? { ok: true, scope: known } : { ok: false, code: 'scope_ended', message: `the ${kind} scope of this moderation has ended` };
   return openAtKernel(engine, f, kind, eventId, true);
 }
 
@@ -212,11 +212,11 @@ async function openAtKernel(engine: EngineCore, f: Facilitation, kind: Execution
     ...(event ? { eventAt: event.startedAt.toISOString() } : {}),
     ...(deadline ? { deadline: deadline.toISOString() } : {}),
     budget: SCOPE_BUDGETS[kind],
-    ...(kind === 'configuring' ? { home: { channelType: f.channelType, conversationId: f.conversationId } } : { targets: [homeOf(f), ...(await sessionConversationsOf(engine, f))] }),
+    ...(kind === 'configuring' ? { home: { channelType: f.channelType, chatId: f.chatId } } : { targets: [homeOf(f), ...(await sessionChatsOf(engine, f))] }),
   };
   const opened = await execution.openScope(request);
   if (opened.outcome === 'opened') {
-    engine.log(`facilitation ${f.id}: execution scope '${kind}'${eventId ? ` (${eventId})` : ''} opened until ${opened.scope.deadline}`);
+    engine.log(`moderation ${f.id}: execution scope '${kind}'${eventId ? ` (${eventId})` : ''} opened until ${opened.scope.deadline}`);
     return { ok: true, scope: await record(engine, f, opened.scope) };
   }
   if (opened.code === 'scope_exists') {
@@ -224,12 +224,12 @@ async function openAtKernel(engine: EngineCore, f: Facilitation, kind: Execution
     const existing = (await execution.listScopes(f.id)).find((s) => s.kind === kind && s.eventId === eventId);
     if (!existing) return { ok: false, code: opened.code, message: opened.message };
     const row = await record(engine, f, existing);
-    return row.state === 'open' ? { ok: true, scope: row } : { ok: false, code: 'scope_ended', message: `the ${kind} scope of this facilitation has ended` };
+    return row.state === 'open' ? { ok: true, scope: row } : { ok: false, code: 'scope_ended', message: `the ${kind} scope of this moderation has ended` };
   }
   if (opened.code === 'scope_order' && mayPrepare && kind !== 'configuring') {
-    // A facilitation from before execution scopes has none of the scopes the
+    // A moderation from before execution scopes has none of the scopes the
     // kernel's order asks for. They are opened now, in that order; the ones
-    // the facilitation is already past are ended by the next sync.
+    // the moderation is already past are ended by the next sync.
     const first = await ensureScope(engine, f, 'configuring');
     if (!first.ok && first.code !== 'scope_ended') return first;
     if (kind === 'scheduling' || kind === 'follow_up') {
@@ -252,7 +252,7 @@ export async function endScope(engine: EngineCore, row: ScopeRow, reason: string
 
 // ── which scope an action is drawn from ────────────────────────────────────
 
-/** Messages that belong to the closing of a facilitation, whatever follows. */
+/** Messages that belong to the closing of a moderation, whatever follows. */
 const CLOSING_PURPOSES: ReadonlySet<string> = new Set([
   'result',
   'abort',
@@ -266,7 +266,7 @@ const CLOSING_PURPOSES: ReadonlySet<string> = new Set([
 ]);
 
 /** The scope an action with this purpose is drawn from, by the state of the
- *  facilitation at the moment it happens. */
+ *  moderation at the moment it happens. */
 export function scopeKeyFor(f: Facilitation, purpose: string, followUpOpen: boolean): { kind: ExecutionScopeKind; eventId: string } {
   if (f.phase === 'configuring') return { kind: 'configuring', eventId: '' };
   if (f.phase === 'active') return { kind: 'active', eventId: '' };
@@ -283,7 +283,7 @@ export function phaseFor(f: Facilitation, kind: ExecutionScopeKind): ExecutionPh
   if (kind === 'active') return 'active';
   if (kind === 'follow_up') return 'following_up';
   const state = lifecycleOf(f);
-  // A facilitation whose documents still go out after its end is `closed`.
+  // A moderation whose documents still go out after its end is `closed`.
   return (kind === 'closing' ? CLOSING_PHASES : SCHEDULING_PHASES).has(state) ? (state as ExecutionPhase) : 'closed';
 }
 
@@ -356,7 +356,7 @@ export interface ActionScope {
   authorization: Omit<SendAuthorization, 'purpose' | 'emission'>;
 }
 
-/** The scope and the authorization fields of an action of a facilitation. */
+/** The scope and the authorization fields of an action of a moderation. */
 export async function scopeForAction(engine: EngineCore, f: Facilitation, purpose: string): Promise<{ ok: true; value: ActionScope } | ScopeRefusal> {
   const followUpOpen = (await rowOf(engine, f.id, 'follow_up', ''))?.state === 'open';
   const key = scopeKeyFor(f, purpose, followUpOpen);
@@ -417,18 +417,18 @@ export async function syncPeople(engine: EngineCore, f: Facilitation, row: Scope
   if (key === row.peopleKey) return;
   const outcome = await execution.setPeople(row.scopeId, people);
   if (outcome.outcome === 'refused') {
-    engine.log(`facilitation ${f.id}: the people of its ${row.kind} scope could not be registered (${outcome.code}: ${outcome.message})`);
+    engine.log(`moderation ${f.id}: the people of its ${row.kind} scope could not be registered (${outcome.code}: ${outcome.message})`);
     return;
   }
   await engine.db().query(`UPDATE ${TABLE} SET people_key = $2 WHERE id = $1`, [row.id, key]);
 }
 
-// ── keeping the kernel's scopes in line with the facilitation ──────────────
+// ── keeping the kernel's scopes in line with the moderation ──────────────
 
-/** How the conversation is read in a state (spec 2043 §5.3, §6.2). */
-export function wantedMode(f: Facilitation): ConversationMessageMode {
+/** How the chat is read in a state (spec 2043 §5.3, §6.2). */
+export function wantedMode(f: Facilitation): ChatMessageMode {
   if (f.phase === 'configuring' || f.phase === 'active' || f.phase === 'concluding') return 'all';
-  // In follow-up the mention gate is back on: owners reach the facilitator by
+  // In follow-up the mention gate is back on: owners reach the moderator by
   // mention, by a card button or by a reply to one of its messages.
   return f.followupState === 'active' ? 'addressed' : 'none';
 }
@@ -487,7 +487,7 @@ async function overBecause(engine: EngineCore, f: Facilitation, row: ScopeRow, o
   return (await settled(engine, f.id, ['protocol_mail', 'followup_meeting'])) ? 'the closing is delivered' : undefined;
 }
 
-/** The event ids of the closings of a facilitation that have not ended. */
+/** The event ids of the closings of a moderation that have not ended. */
 async function openClosingEvents(engine: EngineCore, facilitationId: string): Promise<string[]> {
   const open = await engine.db().query<{ event_id: string }>(
     'SELECT event_id FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND ended_at IS NULL ORDER BY started_at, event_id',
@@ -496,22 +496,22 @@ async function openClosingEvents(engine: EngineCore, facilitationId: string): Pr
   return open.rows.map((r) => r.event_id);
 }
 
-/** Give the home conversation back and set how it is read from now on. */
+/** Give the home chat back and set how it is read from now on. */
 async function syncReading(engine: EngineCore, f: Facilitation): Promise<void> {
   const { kernel } = engine.deps;
   const mode = wantedMode(f);
   if (f.settings.readMode === mode) return;
   const ended = f.phase === 'closed' || f.phase === 'aborted';
   // The reservation is released at `closed` or `aborted`, so that a new
-  // facilitation or a discussion can start while documents still go out and
+  // moderation or a discussion can start while documents still go out and
   // while action items are followed up.
-  if (ended) await kernel.execution()?.releaseConversation({ processId: f.id, channelType: f.channelType, conversationId: f.conversationId, reason: f.phase });
+  if (ended) await kernel.execution()?.releaseChat({ processId: f.id, channelType: f.channelType, chatId: f.chatId, reason: f.phase });
   const messages = kernel.messages();
   if (messages && (ended || f.settings.readMode !== undefined)) {
-    const outcome = await messages.subscribe({ agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId: f.conversationId, processId: f.id }, { mode });
+    const outcome = await messages.subscribe({ agentSlug: f.facilitatorAgent, channelType: f.channelType, chatId: f.chatId, processId: f.id }, { mode });
     // An ended subscription is as closed as it gets.
     if (outcome.outcome === 'refused' && mode !== 'none') {
-      engine.log(`facilitation ${f.id}: the kernel does not change how its conversation is read to '${mode}' (${outcome.code}: ${outcome.message})`);
+      engine.log(`moderation ${f.id}: the kernel does not change how its chat is read to '${mode}' (${outcome.code}: ${outcome.message})`);
       return;
     }
   }
@@ -522,17 +522,17 @@ async function syncReading(engine: EngineCore, f: Facilitation): Promise<void> {
 }
 
 /**
- * Bring the kernel's scopes in line with the facilitation: end what is over,
+ * Bring the kernel's scopes in line with the moderation: end what is over,
  * open what its state needs, move the deadline of the moderation when the
- * group changed it, register the people, and give the conversation back once
- * the facilitation has ended. Idempotent; called after every unit of work and
+ * group changed it, register the people, and give the chat back once
+ * the moderation has ended. Idempotent; called after every unit of work and
  * on every scheduler pass (`onPass`), outside the lock.
  */
 export async function syncScopes(engine: EngineCore, facilitationId: string, onPass = false): Promise<void> {
   const execution = engine.deps.kernel.execution();
   if (!execution) return;
   const f = await store.getFacilitation(engine.db(), facilitationId);
-  // Nothing is opened for a facilitation that began before execution scopes
+  // Nothing is opened for a moderation that began before execution scopes
   // until it was taken over (subscription.ts).
   if (!f || f.settings.scoped !== true) return;
 
@@ -555,7 +555,7 @@ export async function syncScopes(engine: EngineCore, facilitationId: string, onP
       if (wanted && Math.abs(wanted.getTime() - row.deadline.getTime()) > MINUTE_MS) {
         const moved = await execution.extendScope(row.scopeId, { deadline: wanted.toISOString(), ...(row.kind === 'active' && f.settings.deadlineWait === true ? { deadlineWait: true } : {}) });
         if (moved.outcome === 'extended') await engine.db().query(`UPDATE ${TABLE} SET deadline = $2 WHERE id = $1`, [row.id, new Date(moved.scope.deadline)]);
-        else engine.log(`facilitation ${f.id}: the deadline of its ${row.kind} scope could not be moved to ${wanted.toISOString()} (${moved.code}: ${moved.message})`);
+        else engine.log(`moderation ${f.id}: the deadline of its ${row.kind} scope could not be moved to ${wanted.toISOString()} (${moved.code}: ${moved.message})`);
       }
     }
     await syncPeople(engine, f, row);
@@ -563,7 +563,7 @@ export async function syncScopes(engine: EngineCore, facilitationId: string, onP
   await syncReading(engine, f);
 }
 
-/** Every facilitation that has an open scope, or whose conversation is still
+/** Every moderation that has an open scope, or whose chat is still
  *  to be given back. One that fails does not stop the others. */
 export async function syncAllScopes(engine: EngineCore): Promise<void> {
   const open = await engine.db().query<{ id: string }>(
@@ -577,19 +577,19 @@ export async function syncAllScopes(engine: EngineCore): Promise<void> {
     try {
       await syncScopes(engine, row.id, true);
     } catch (err) {
-      engine.log(`facilitation ${row.id}: its execution scopes could not be brought up to date: ${err instanceof Error ? err.message : String(err)}`);
+      engine.log(`moderation ${row.id}: its execution scopes could not be brought up to date: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 }
 
 /**
- * Has an operator stopped this facilitation? Asked before the scheduler acts
- * for it: a job is an action like any other, and a stopped facilitation does
+ * Has an administrator stopped this moderation? Asked before the scheduler acts
+ * for it: a job is an action like any other, and a stopped moderation does
  * nothing, model-free work included. The check is drawn from the scope of the
- * facilitation's state when one is open; without one there is nothing the
+ * moderation's state when one is open; without one there is nothing the
  * kernel could refuse here, and what the job posts is authorized on its own.
  */
-export async function stoppedByOperator(engine: EngineCore, f: Facilitation): Promise<{ stopped: false } | { stopped: true; message: string }> {
+export async function stoppedByAdmin(engine: EngineCore, f: Facilitation): Promise<{ stopped: false } | { stopped: true; message: string }> {
   const execution = engine.deps.kernel.execution();
   if (!execution || f.settings.scoped !== true) return { stopped: false };
   const open = (await listScopeRows(engine, f.id)).filter((r) => r.state === 'open');

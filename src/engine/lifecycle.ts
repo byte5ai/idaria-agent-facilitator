@@ -1,15 +1,15 @@
-// Lifecycle of a facilitation (spec 5.2):
+// Lifecycle of a moderation (spec 5.2):
 //
 //   invited -> configuring -> active -> concluding -> closed -> following_up -> ended
 //                                    \-> aborted (stop, deadline without result, error)
 //
-// `invited` is not stored: before somebody asks the facilitator to start there
+// `invited` is not stored: before somebody asks the moderator to start there
 // is nothing to keep. `following_up` and `ended` follow from the follow-up of
-// the action items after the close (`lifecycleOf`). The conversation always
+// the action items after the close (`lifecycleOf`). The chat always
 // comes from the kernel's tool call context, never from a tool argument.
 //
 // Each transition has its execution scope at the kernel (scopes.ts): the
-// start request opens `configuring` and takes the conversation's reservation,
+// start request opens `configuring` and takes the chat's reservation,
 // the handshake opens `active`, every ending its own `closing`.
 
 import { randomUUID } from 'node:crypto';
@@ -38,7 +38,7 @@ import { endResultClosingForAbort } from './closing.js';
 import type { EngineCore, Work } from './core.js';
 import { Refusal } from './core.js';
 import { refusalText } from './refusals.js';
-import { endScope, ensureScope, stoppedByOperator, syncScopes } from './scopes.js';
+import { endScope, ensureScope, stoppedByAdmin, syncScopes } from './scopes.js';
 
 // ISO 8601 date-time WITH an explicit offset or Z. A bare local time is
 // ambiguous (whose timezone?) and refused rather than guessed.
@@ -51,13 +51,13 @@ export function parseInstant(raw: string): Date | undefined {
   return Number.isFinite(ms) ? new Date(ms) : undefined;
 }
 
-export interface ConversationRef {
+export interface ChatRef {
   agentSlug: string;
   channelType: string;
-  conversationId: string;
+  chatId: string;
 }
 
-export interface ConfigureInput extends ConversationRef {
+export interface ConfigureInput extends ChatRef {
   /** Kernel-stated principal of the person the turn answers. */
   callerPrincipalId: string;
   /** The caller's name, when the kernel states it. */
@@ -77,10 +77,10 @@ export interface ConfigureInput extends ConversationRef {
   /** Reminders the request asked for: minutes before the deadline, an empty
    *  list for none. Validated here, against the deadline. */
   reminderMinutesBefore?: unknown;
-  /** The decision the facilitation is about, when it is one vote. */
+  /** The decision the moderation is about, when it is one vote. */
   decision?: DecisionSetup;
   /** Options the request named without a method: they become a vote with
-   *  the facilitator's default decision method, when it has one. */
+   *  the moderator's default decision method, when it has one. */
   undecidedOptions?: string[];
   /** An agenda of its own instead of the format's template. */
   agenda?: AgendaStepInput[];
@@ -119,7 +119,7 @@ function decidingStep(title: string, d: DecisionSetup, config: { rankedPoints: r
   };
 }
 
-/** One step of an agenda the facilitator wrote itself. */
+/** One step of an agenda the moderator wrote itself. */
 export interface AgendaStepInput {
   kind: NewStep['kind'];
   title: string;
@@ -160,7 +160,7 @@ export function agendaFor(
       const title = template.title[language];
       if (!template.method) return { kind: template.kind, title, ...(template.timeboxMinutes ? { timeboxMinutes: template.timeboxMinutes } : {}) };
       // The decision named at set-up belongs to the first deciding step; a
-      // deciding step without options gets them during the facilitation.
+      // deciding step without options gets them during the moderation.
       const fromSetup = !applied && input.decision ? input.decision : undefined;
       applied = true;
       return decidingStep(fromSetup ? input.goal : title, fromSetup ?? { method: templateMethod(template.kind, template.method, config), options: [] }, config, template.kind);
@@ -175,7 +175,7 @@ export function agendaFor(
   return [decidingStep(input.goal, d, config)];
 }
 
-/** The method of a template's deciding step: the facilitator's default for
+/** The method of a template's deciding step: the moderator's default for
  *  its kind, else the template's. A consent step stays consent: it is what
  *  its format is about (alignment), not a choice between options. */
 function templateMethod(
@@ -218,7 +218,7 @@ export interface ConfigureResult {
   participants: Participant[];
   /** Named in the request, matched to nobody yet. */
   expected: string[];
-  /** Things the facilitator has to tell the group (degradations). */
+  /** Things the moderator has to tell the group (degradations). */
   notes: string[];
   /** The definition of done the engine wrote because none was given. */
   defaultedDod?: string;
@@ -231,14 +231,14 @@ const profileLanguage = (language: string | undefined): 'de' | 'en' | undefined 
 
 export type ConfiguredHook = (engine: EngineCore, facilitation: Facilitation) => Promise<void>;
 const configured: ConfiguredHook[] = [];
-/** Runs once a facilitation was created, outside any transaction. */
+/** Runs once a moderation was created, outside any transaction. */
 export function onConfigured(hook: ConfiguredHook): void {
   if (!configured.includes(hook)) configured.push(hook);
 }
 
 export type StartCheck = (engine: EngineCore, facilitatorAgent: string, language: 'de' | 'en') => Promise<void>;
 const startChecks: StartCheck[] = [];
-/** What must hold before a new facilitation is created (quotas). */
+/** What must hold before a new moderation is created (quotas). */
 export function registerStartCheck(check: StartCheck): void {
   if (!startChecks.includes(check)) startChecks.push(check);
 }
@@ -250,17 +250,17 @@ export const DONE_WHEN_ALL =
 const REPAIRABLE = new Set(['consent_missing', 'package_outdated']);
 const READINESS_UNVERIFIED = 'The channel could not confirm that I can read every message here (no readiness check available).';
 
-const OWN_IDENTITY_REQUIRED =
-  'This facilitator has no identity of its own on this channel. A facilitator never speaks through another bot, so it cannot start a facilitation here. An operator has to give it its own channel identity first.';
+const OWN_BOT_REQUIRED =
+  'This moderator has no identity of its own on this channel. A moderator never speaks through another bot, so it cannot start a moderation here. An administrator has to give it a bot of its own on this channel first.';
 
 const PARTICIPANTS_UNKNOWN =
-  "The channel cannot list who is in this conversation, so I cannot tell when everybody has voted. Either name the participants (argument 'participants': the names from the request; the person who asked always takes part), then it closes when all of them have voted. Or set a deadline and leave closeRule out, then it is evaluated at the deadline; the definition of done must then not say that it is done when everybody has voted. Nothing was created.";
+  "The channel cannot list who is in this chat, so I cannot tell when everybody has voted. Either name the participants (argument 'participants': the names from the request; the person who asked always takes part), then it closes when all of them have voted. Or set a deadline and leave closeRule out, then it is evaluated at the deadline; the definition of done must then not say that it is done when everybody has voted. Nothing was created.";
 
 /** Who takes part, from the channel's member list and the request. */
 async function rollFor(engine: EngineCore, input: ConfigureInput): Promise<Roll & { source: ElectorateSource }> {
-  // Read as the facilitator: its own bot is the one that is in the conversation.
+  // Read as the moderator: its own bot is the one that is in the chat.
   // Fresh: the source of the electorate is fixed on this answer (spec 5.5).
-  const roster = await engine.deps.kernel.rosters()?.getRoster(input.channelType, input.conversationId, { agentSlug: input.agentSlug, fresh: true });
+  const roster = await engine.deps.kernel.rosters()?.getRoster(input.channelType, input.chatId, { agentSlug: input.agentSlug, fresh: true });
   const members = (roster?.participants ?? []).filter((p) => p.isBot !== true);
   const statedName = input.callerDisplayName && !isPlaceholderName(input.callerDisplayName, input.callerPrincipalId) ? input.callerDisplayName : undefined;
   const source = electorateSourceAtStart(rosterStatusOf(roster), members.length);
@@ -307,14 +307,14 @@ async function storeRoll(tx: Queryable, facilitationId: string, roll: Roll, lang
   return participants;
 }
 
-/** Create a facilitation in `configuring`, or adjust the one being set up. */
+/** Create a moderation in `configuring`, or adjust the one being set up. */
 export async function configureFacilitation(engine: EngineCore, request: ConfigureInput): Promise<ConfigureResult> {
   const db = engine.db();
   const now = engine.now();
   const { kernel } = engine.deps;
   const notes: string[] = [];
-  // Name, language and the facilitator's own defaults come from the kernel's
-  // record of the facilitator, not from the model. Its defaults sit over the
+  // Name, language and the moderator's own defaults come from the kernel's
+  // record of the moderator, not from the model. Its defaults sit over the
   // instance settings; what it does not set, the instance decides.
   const profile = await kernel.agentTurn()?.getProfile(request.agentSlug);
   const config = facilitatorConfig(engine.deps.config, profileSettings(profile), (m) => engine.log(`${request.agentSlug}: ${m}`));
@@ -340,12 +340,12 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
   }
 
   // Mail goes through the follow-up integration. Without one nothing is
-  // promised: the facilitator is told to say so.
+  // promised: the moderator is told to say so.
   const mailAsked = input.protocolByMail === true;
   const protocolMail = mailAsked && kernel.followup() !== undefined;
   if (mailAsked && !protocolMail) notes.push('Sending the protocol by mail is not available on this instance (no mail integration is installed). The protocol goes to the participants privately, or into this group where that is not possible.');
 
-  const existing = await store.findLiveByConversation(db, input.channelType, input.conversationId);
+  const existing = await store.findLiveByChat(db, input.channelType, input.chatId);
   // Reminders somebody asked for are kept as asked; the others follow from
   // the time to the deadline, so that none is announced that cannot happen.
   const askedHours =
@@ -360,12 +360,12 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
     );
   }
   if (existing && existing.facilitatorAgent !== input.agentSlug) {
-    throw new Refusal('conversation_taken', 'Another facilitator already facilitates this conversation. One facilitation per conversation at a time.');
+    throw new Refusal('chat_taken', 'Another moderator already moderates this chat. One moderation per chat at a time.');
   }
   if (existing && existing.phase !== 'configuring') {
     throw new Refusal(
       'already_active',
-      'This conversation already has a running facilitation. Its goal, definition of done and method change only through a proposal the group consents to.',
+      'This chat already has a running moderation. Its goal, definition of done and method change only through a proposal the group consents to.',
     );
   }
 
@@ -419,22 +419,22 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
 
   for (const check of startChecks) await check(engine, input.agentSlug, input.language ?? profileLanguage(profile?.language) ?? config.language);
 
-  // Without execution scopes nothing a facilitation does would be authorized:
+  // Without execution scopes nothing a moderation does would be authorized:
   // nothing starts, rather than something that half works.
   const missing = missingServices(kernel);
   const messages = kernel.messages();
   const execution = kernel.execution();
-  const sends = kernel.conversationSend();
+  const sends = kernel.chatSend();
   if (missing.length > 0 || !messages || !execution || !sends) {
     throw new Refusal(
       'instance_too_old',
-      `A facilitation cannot run on this instance: it does not offer what a facilitation is authorized and bounded by (missing: ${missing.join(', ')}). Nothing was started. An operator has to update idaria, or finish its setup (a database is needed).`,
+      `A moderation cannot run on this instance: it does not offer what a moderation is authorized and bounded by (missing: ${missing.join(', ')}). Nothing was started. An administrator has to update idaria, or finish its setup (a database is needed).`,
     );
   }
 
   const roll = await rollFor(engine, input);
   const openRoster = roll.open;
-  if (openRoster) notes.push('The channel could not list every member of this conversation; whoever writes here counts as a participant.');
+  if (openRoster) notes.push('The channel could not list every member of this chat; whoever writes here counts as a participant.');
 
   const language = input.language ?? profileLanguage(profile?.language) ?? config.language;
   const agenda = agendaFor({ ...input, language }, config);
@@ -448,18 +448,18 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
   const votes = agenda.some((s) => s.method !== undefined && s.method !== null);
   const closeRule = closeRuleFor({ votes, open: openRoster, asked: input.closeRule, hasDeadline: deadline !== undefined, definitionOfDone: input.definitionOfDone }) ?? 'all_contributed';
   if (votes && openRoster) {
-    notes.push('I cannot see who belongs to this conversation, so the vote is evaluated at the deadline, not when everybody has voted. To close as soon as everybody has voted, start again with the participants named.');
+    notes.push('I cannot see who belongs to this chat, so the vote is evaluated at the deadline, not when everybody has voted. To close as soon as everybody has voted, start again with the participants named.');
   }
 
   // The id is fixed before anything is stored: the kernel's scope, the
-  // reservation of the conversation and the subscription all name it.
+  // reservation of the chat and the subscription all name it.
   const facilitationId = randomUUID();
-  const process = { agentSlug: input.agentSlug, channelType: input.channelType, conversationId: input.conversationId, processId: facilitationId };
+  const process = { agentSlug: input.agentSlug, channelType: input.channelType, chatId: input.chatId, processId: facilitationId };
   const draft = {
     id: facilitationId,
     facilitatorAgent: input.agentSlug,
     channelType: input.channelType,
-    conversationId: input.conversationId,
+    chatId: input.chatId,
     createdAt: now,
     phase: 'configuring',
     followupState: 'none',
@@ -468,25 +468,25 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
     followupEndsAt: null,
   } as unknown as Facilitation;
 
-  // The `configuring` scope takes the conversation's reservation. Another
-  // facilitation or an agent discussion that holds it is the kernel's answer.
+  // The `configuring` scope takes the chat's reservation. Another
+  // moderation or an agent discussion that holds it is the kernel's answer.
   const scope = await ensureScope(engine, draft, 'configuring');
   if (!scope.ok) {
-    if (scope.code === 'conversation_busy') throw new Refusal('conversation_taken', `This conversation is already in use (${scope.message}). One facilitation or discussion per conversation at a time. Nothing was started.`);
+    if (scope.code === 'chat_busy') throw new Refusal('chat_taken', `This chat is already in use (${scope.message}). One moderation or discussion per chat at a time. Nothing was started.`);
     throw new Refusal(scope.code, `${refusalText(scope.code, scope.message)} Nothing was started.`);
   }
   /** Nothing was created: give back what was taken for it. */
   const giveBack = async (reason: string): Promise<void> => {
     try {
       await endScope(engine, scope.scope, reason);
-      await execution.releaseConversation({ processId: facilitationId, channelType: input.channelType, conversationId: input.conversationId, reason });
+      await execution.releaseChat({ processId: facilitationId, channelType: input.channelType, chatId: input.chatId, reason });
       await db.query('DELETE FROM plg_idaria_agent_facilitator_scopes WHERE facilitation_id = $1', [facilitationId]);
     } catch (err) {
-      engine.log(`facilitation ${facilitationId}: giving back its scope failed: ${err instanceof Error ? err.message : String(err)}`);
+      engine.log(`moderation ${facilitationId}: giving back its scope failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 
-  // Readiness of the facilitator's identity in this conversation: a checked
+  // Readiness of the moderator's identity in this chat: a checked
   // action under the scope. Consent that only needs renewing is repaired
   // once; anything else is said exactly and nothing starts.
   const authorization = { scopeId: scope.scope.scopeId, processId: facilitationId, phase: 'configuring' as const };
@@ -512,17 +512,17 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
     const lacking = report.missing.map((m) => `${m.code}: ${m.message}`);
     throw new Refusal(
       report.missing.some((m) => m.code === 'no_identity') ? 'no_identity' : 'not_ready',
-      `I cannot facilitate here yet. Missing: ${lacking.length > 0 ? lacking.join('; ') : 'the channel reports it is not ready'}. Nothing was started.`,
+      `I cannot moderate here yet. Missing: ${lacking.length > 0 ? lacking.join('; ') : 'the channel reports it is not ready'}. Nothing was started.`,
     );
   }
   if (report.verified === false) notes.push(READINESS_UNVERIFIED);
 
-  // Every message of the conversation, for this facilitation alone: what an
-  // earlier facilitation received here is not this one's to read.
+  // Every message of the chat, for this moderation alone: what an
+  // earlier moderation received here is not this one's to read.
   const subscription = await messages.subscribe(process, { mode: 'all' });
   if (subscription.outcome === 'refused') {
     await giveBack('subscription refused');
-    throw new Refusal(subscription.code, subscription.code === 'no_identity' ? OWN_IDENTITY_REQUIRED : `I cannot read this conversation: ${subscription.message}. Nothing was started.`);
+    throw new Refusal(subscription.code, subscription.code === 'no_identity' ? OWN_BOT_REQUIRED : `I cannot read this chat: ${subscription.message}. Nothing was started.`);
   }
 
   try {
@@ -531,7 +531,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
         id: facilitationId,
         facilitatorAgent: input.agentSlug,
         channelType: input.channelType,
-        conversationId: input.conversationId,
+        chatId: input.chatId,
         initiatorPrincipal: input.callerPrincipalId,
         initiatorParticipant: input.callerPrincipalId,
         goal: input.goal,
@@ -573,7 +573,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
       });
       await store.replaceSteps(tx, facilitation.id, agenda);
       const participants = await storeRoll(tx, facilitation.id, roll, language, now);
-      // No facilitation stays open forever.
+      // No moderation stays open forever.
       await insertIfAbsent(
         tx,
         'plg_idaria_agent_facilitator_jobs',
@@ -588,7 +588,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
         '(dedupe_key)',
       );
       // Setting up is bounded by the `configuring` scope: when it runs out,
-      // the facilitation ends with a short note (a minute before, so that
+      // the moderation ends with a short note (a minute before, so that
       // the note is still drawn from a scope that is open).
       await insertIfAbsent(
         tx,
@@ -613,7 +613,7 @@ export async function configureFacilitation(engine: EngineCore, request: Configu
   } catch (err) {
     await giveBack('not created');
     if (err instanceof Error && err.message.includes('one_active_per_conversation')) {
-      throw new Refusal('already_active', 'This conversation already has a facilitation.');
+      throw new Refusal('already_active', 'This chat already has a moderation.');
     }
     throw err;
   }
@@ -659,7 +659,7 @@ export async function announceStepOpened(w: Work, step: Step): Promise<void> {
 }
 
 const onOpen: Array<(w: Work) => Promise<void>> = [];
-/** Work that starts with the facilitation (its reminders and its deadline). */
+/** Work that starts with the moderation (its reminders and its deadline). */
 export function onOpened(hook: (w: Work) => Promise<void>): void {
   if (!onOpen.includes(hook)) onOpen.push(hook);
 }
@@ -667,19 +667,19 @@ export function onOpened(hook: (w: Work) => Promise<void>): void {
 /** configuring -> active: open the first step and post the handshake. */
 export async function openFacilitation(engine: EngineCore, facilitationId: string): Promise<Facilitation> {
   // The `active` scope is opened before the handshake is written: the kernel
-  // ends `configuring` with it, and a refusal (an operator stopped the
-  // facilitator) is the answer instead of a handshake that cannot go out.
+  // ends `configuring` with it, and a refusal (an administrator stopped the
+  // moderator) is the answer instead of a handshake that cannot go out.
   const before = await store.getFacilitation(engine.db(), facilitationId);
   if (before?.phase === 'configuring') {
     // Opening a scope is not an action the kernel's stop refuses; the
     // handshake is. Asked first, so that nothing is opened that cannot be said.
-    const stop = await stoppedByOperator(engine, before);
-    if (stop.stopped) throw new Refusal('kill_switch', `${refusalText('kill_switch', stop.message)} The facilitation was not opened.`);
+    const stop = await stoppedByAdmin(engine, before);
+    if (stop.stopped) throw new Refusal('kill_switch', `${refusalText('kill_switch', stop.message)} The moderation was not opened.`);
     const scope = await ensureScope(engine, { ...before, phase: 'active' }, 'active');
-    if (!scope.ok) throw new Refusal(scope.code, `${refusalText(scope.code, scope.message)} The facilitation was not opened.`);
+    if (!scope.ok) throw new Refusal(scope.code, `${refusalText(scope.code, scope.message)} The moderation was not opened.`);
   }
   return engine.work(facilitationId, async (w) => {
-    if (w.f.phase !== 'configuring') throw new Refusal('not_configuring', `The facilitation is ${w.f.phase}; only one that is being set up can be opened.`);
+    if (w.f.phase !== 'configuring') throw new Refusal('not_configuring', `The moderation is ${w.f.phase}; only one that is being set up can be opened.`);
     const participants = (await store.listParticipants(w.tx, w.f.id)).filter((p) => p.status === 'active');
     const steps = await store.listSteps(w.tx, w.f.id);
     const first = steps[0];
@@ -703,7 +703,7 @@ export async function openFacilitation(engine: EngineCore, facilitationId: strin
   });
 }
 
-/** What ends with a facilitation, in the same transaction as the phase change. */
+/** What ends with a moderation, in the same transaction as the phase change. */
 export async function releaseOnEnd(w: Work): Promise<void> {
   // A session summary that awaits confirmation keeps its window past the
   // close (spec 5.2); a stop or abort ends it in its own hook (sessionClose.ts).
@@ -712,7 +712,7 @@ export async function releaseOnEnd(w: Work): Promise<void> {
   await w.tx.query(`UPDATE plg_idaria_agent_facilitator_proposals SET status = 'withdrawn', decided_at = $2 WHERE facilitation_id = $1 AND status = 'open'`, [w.f.id, w.now]);
 }
 
-/** The facilitation reached `ended` (or `aborted`): retention counts from
+/** The moderation reached `ended` (or `aborted`): retention counts from
  *  here, never from `closed` (spec 5.8). Idempotent. */
 export async function markEnded(w: Work): Promise<void> {
   if (w.f.endedAt !== null) return;
@@ -743,7 +743,7 @@ export async function runAbortHooks(w: Work, report: string): Promise<void> {
 /** End without a result inside a unit of work: an honest report to the group.
  *  Idempotent. Nothing ends silently, so every way out goes through here.
  *  After `concluding` a stop does not abort: the frozen result goes out as
- *  "not confirmed (facilitation stopped)" or "published" (spec 5.2,
+ *  "not confirmed (moderation stopped)" or "published" (spec 5.2,
  *  criterion 52); only the kernel ending the process aborts it then. */
 export async function abortInWork(w: Work, input: AbortInput): Promise<void> {
   if (w.f.phase === 'closed' || w.f.phase === 'aborted') return;
@@ -795,16 +795,16 @@ export async function abortFacilitation(engine: EngineCore, facilitationId: stri
     await abortInWork(w, input);
     return w.f;
   });
-  await releaseConversation(engine, ended);
+  await releaseChat(engine, ended);
   return ended;
 }
 
-/** A facilitation ended: its conversation is given back and its scopes are
+/** A moderation ended: its chat is given back and its scopes are
  *  ended as their work is done. Called outside the lock. Idempotent. */
-export async function releaseConversation(engine: EngineCore, f: Facilitation): Promise<void> {
+export async function releaseChat(engine: EngineCore, f: Facilitation): Promise<void> {
   try {
     await syncScopes(engine, f.id);
   } catch (err) {
-    engine.log(`facilitation ${f.id}: giving back its conversation failed: ${err instanceof Error ? err.message : String(err)}`);
+    engine.log(`moderation ${f.id}: giving back its chat failed: ${err instanceof Error ? err.message : String(err)}`);
   }
 }

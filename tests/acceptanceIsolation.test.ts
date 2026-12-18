@@ -1,6 +1,6 @@
 // Acceptance suite, spec B §9 (byte5ai/idaria#2068): the criteria about
 // preparation, private status, isolation between processes, stakeholders,
-// the end of a facilitator's service and one ballot per person and round
+// the end of a moderator's service and one ballot per person and round
 // (36, 41, 53, 55, 58, 64). End to end on the fake kernel with its simulated
 // channel, a fake clock and a real Postgres; one test per (sub-)criterion
 // not already covered elsewhere, named by its number. Criterion 33 is
@@ -37,7 +37,7 @@ const GUS = { id: 'gus', displayName: 'Gus', email: 'gus@example.com' };
 const HAL = { id: 'hal', displayName: 'Hal', email: 'hal@example.com' };
 const VOTE = { method: 'single', options: ['Harbour', 'Garden'] };
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, agent = 'mira', caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, agent, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, agent = 'mira', caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, agent, caller });
 async function say(conv: string, who: string, text: string, opts: { replyTo?: string } = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
   await h.settle();
@@ -55,7 +55,7 @@ const ballotOf = async (conv: string, who: string): Promise<unknown[]> => {
 test('64. one ballot per person and round: text A then card B counts B; a retried event and a late edit of the old text change nothing', { skip: PG_SKIP }, async () => {
   h.kernel.cardSupport = { kinds: ['single_choice'], maxQuestions: 5, update: true };
   try {
-    const conv = h.kernel.conversation('ai-64-card', THREE);
+    const conv = h.kernel.chat('ai-64-card', THREE);
     await tool(conv, 'facilitation_start', { goal: 'Pick a venue', ...VOTE, open: true });
     const card = h.kernel.cards(conv).at(-1);
     assert.ok(card, 'the vote is a card');
@@ -85,7 +85,7 @@ test('64. one ballot per person and round: text A then card B counts B; a retrie
 });
 
 test('64. in a runoff only runoff ballots count: nobody has voted because of the first round, and an edit of a first-round ballot changes nothing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-64-runoff', [ANNA, BERT]);
+  const conv = h.kernel.chat('ai-64-runoff', [ANNA, BERT]);
   await startActive(h, conv, VOTE);
   await say(conv, 'anna', 'A');
   const bertFirst = await say(conv, 'bert', 'B');
@@ -111,12 +111,12 @@ test('64. in a runoff only runoff ballots count: nobody has voted because of the
 // ── 36. Preparation ────────────────────────────────────────────────────────
 
 test('36. a first request without definition of done or deadline opens `configuring` with the reservation and its scope; a preparation over several turns survives a restart; the handshake switches to `active` at once', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-36-prep', THREE);
-  assert.match(await tool(conv, 'facilitation_start', { goal: 'Prepare our retrospective', format: 'retrospective' }), /^Facilitation created/);
+  const conv = h.kernel.chat('ai-36-prep', THREE);
+  assert.match(await tool(conv, 'facilitation_start', { goal: 'Prepare our retrospective', format: 'retrospective' }), /^Moderation created/);
   const f = await h.facilitation(conv);
   assert.equal(f.phase, 'configuring');
   assert.equal(f.deadline, null);
-  assert.ok(held(f.id), 'the conversation is reserved for the preparation');
+  assert.ok(held(f.id), 'the chat is reserved for the preparation');
   assert.deepEqual(h.kernel.openScopesOf(f.id).map((s) => s.kind), ['configuring']);
   assert.equal(h.kernel.modeOf(f.id, conv), 'all');
   assert.deepEqual(posts(conv), [], 'nothing is posted before the handshake');
@@ -142,8 +142,8 @@ test('36. a first request without definition of done or deadline opens `configur
   await tool(conv, 'facilitation_stop', { reason: 'test over' });
 });
 
-test('36. an abandoned preparation ends `aborted` with one note after its 72 h and frees the conversation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-36-abandoned', THREE);
+test('36. an abandoned preparation ends `aborted` with one note after its 72 h and frees the chat', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('ai-36-abandoned', THREE);
   await tool(conv, 'facilitation_start', { goal: 'Prepare our retrospective' });
   const f = await h.facilitation(conv);
   h.clock.advance(70 * HOUR_MS);
@@ -154,35 +154,35 @@ test('36. an abandoned preparation ends `aborted` with one note after its 72 h a
   await h.tick();
   await h.tick();
   assert.equal((await h.facilitation(conv)).phase, 'aborted');
-  const notes = posts(conv).filter((t) => /not opened within the time a facilitation may take to be set up/.test(t));
+  const notes = posts(conv).filter((t) => /not opened within the time a moderation may take to be set up/.test(t));
   assert.equal(notes.length, 1, 'one note');
   assert.equal(posts(conv).length, 1, 'and nothing else');
-  assert.equal(held(f.id), false, 'the conversation is free');
+  assert.equal(held(f.id), false, 'the chat is free');
   assert.equal(h.kernel.modeOf(f.id, conv), undefined);
   const next = await startActive(h, conv, { ...VOTE, goal: 'Something else' });
-  assert.notEqual(next.id, f.id, 'a new facilitation can start there');
+  assert.notEqual(next.id, f.id, 'a new moderation can start there');
   await tool(conv, 'facilitation_stop', { reason: 'test over' });
 });
 
 test('36. a question to the facilitator outside a facilitation is answered without taking a reservation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-36-question', [GUS, HAL]);
+  const conv = h.kernel.chat('ai-36-question', [GUS, HAL]);
   const reservations = h.kernel.reservations.length;
   const scopes = h.kernel.scopes.length;
-  const { answeredBy } = await h.kernel.mention(conv, 'gus', 'what can you do as a facilitator?');
+  const { answeredBy } = await h.kernel.mention(conv, 'gus', 'what can you do as a moderator?');
   await h.settle();
   assert.equal(answeredBy, 'turn', 'the ordinary turn answers');
   assert.equal(h.kernel.reservations.length, reservations, 'no reservation');
   assert.equal(h.kernel.scopes.length, scopes, 'no scope');
   const rows = await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv]);
-  assert.equal(rows.rows.length, 0, 'no facilitation');
+  assert.equal(rows.rows.length, 0, 'no moderation');
   assert.equal(await h.kernel.privateMessage('mira', 'gus', 'status'), undefined, 'and privately: the ordinary answer');
 });
 
 // ── 41. Private status in every phase ──────────────────────────────────────
 
 test('41. a participant who is neither initiator nor owner asks privately in `configuring`, `active`, `concluding` and `following_up` and gets the status each time', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-41', THREE);
-  const agent = 'pia'; // a facilitator of its own: Bert takes part in nothing else of it
+  const conv = h.kernel.chat('ai-41', THREE);
+  const agent = 'pia'; // a moderator of its own: Bert takes part in nothing else of it
   const at = (name: string, args: Record<string, unknown> = {}): Promise<string> => tool(conv, name, args, agent);
   const ask = async (): Promise<string> => (await h.kernel.privateMessage(agent, 'bert', 'status')) ?? '';
   const phases: string[] = [];
@@ -220,11 +220,11 @@ test('41. a participant who is neither initiator nor owner asks privately in `co
 const inboundOf = async (facilitationId: string): Promise<string[]> =>
   (await h.db.pool.query<{ message_id: string }>('SELECT message_id FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [facilitationId])).rows.map((r) => r.message_id);
 const readable = async (agent: string, conv: string, processId: string): Promise<string[]> =>
-  ((await h.engine.core.deps.kernel.messages()?.listSince({ agentSlug: agent, channelType: 'teams', conversationId: conv, processId }))?.events ?? []).map((e) => e.messageId);
+  ((await h.engine.core.deps.kernel.messages()?.listSince({ agentSlug: agent, channelType: 'teams', chatId: conv, processId }))?.events ?? []).map((e) => e.messageId);
 const turnsOf = (processId: string): string[] => h.kernel.turns.filter((t) => t.processId === processId).map((t) => JSON.stringify(t));
 
 test('53. two facilitations one after another with the old events still stored: the second gets none of the first\'s on any read path; the first still resumes its own closing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-53-seq', [ANNA, BERT]);
+  const conv = h.kernel.chat('ai-53-seq', [ANNA, BERT]);
   const agent = 'quin';
   const first = await startActive(h, conv, { ...VOTE, goal: 'Name the boat' }, agent);
   const own = [await say(conv, 'anna', 'A')];
@@ -232,8 +232,8 @@ test('53. two facilitations one after another with the old events still stored: 
   h.kernel.dmBlocked.set('user:bert', 'throttled');
   own.push(await say(conv, 'bert', 'A'));
   assert.equal((await h.facilitation(conv)).phase, 'closed');
-  assert.equal((await resultClosingOf(h.db.pool, first.id))?.part, 'dispatch', 'the first facilitation\'s closing is still running');
-  assert.ok(h.kernel.events.some((e) => e.conversationId === conv && e.messageId === own[0]?.messageId), 'the old events are still stored');
+  assert.equal((await resultClosingOf(h.db.pool, first.id))?.part, 'dispatch', 'the first moderation\'s closing is still running');
+  assert.ok(h.kernel.events.some((e) => e.chatId === conv && e.messageId === own[0]?.messageId), 'the old events are still stored');
 
   const second = await startActive(h, conv, { ...VOTE, goal: 'Pick the colour' }, agent);
   assert.notEqual(second.id, first.id);
@@ -269,8 +269,8 @@ test('53. two facilitations one after another with the old events still stored: 
   await tool(conv, 'facilitation_stop', { reason: 'test over' }, agent);
 });
 
-test('53. overlap: F1 follows up while F2 runs in the same conversation; a completion and a status request bound to F1 change only F1 and reach neither F2\'s events, replay nor model context, also after a restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-53-overlap', [ANNA, BERT]);
+test('53. overlap: F1 follows up while F2 runs in the same chat; a completion and a status request bound to F1 change only F1 and reach neither F2\'s events, replay nor model context, also after a restart', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('ai-53-overlap', [ANNA, BERT]);
   const agent = 'rolf';
   const at = (name: string, args: Record<string, unknown> = {}): Promise<string> => tool(conv, name, args, agent);
   await at('facilitation_start', { goal: 'Next steps of the offsite', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true });
@@ -317,7 +317,7 @@ test('53. overlap: F1 follows up while F2 runs in the same conversation; a compl
 // ── 55. Stakeholders ───────────────────────────────────────────────────────
 
 test('55. a confirmed stakeholder receives an agreed invitation and the final protocol, but no contribution, status or anything else of the running facilitation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ai-55', THREE);
+  const conv = h.kernel.chat('ai-55', THREE);
   const agent = 'sina';
   const at = (name: string, args: Record<string, unknown> = {}): Promise<string> => tool(conv, name, args, agent);
   const agreed = async (): Promise<void> => {
@@ -346,9 +346,9 @@ test('55. a confirmed stakeholder receives an agreed invitation and the final pr
   await agreed();
   h.clock.advance(HOUR_MS);
   await h.tick();
-  assert.equal(toStakeholders(), 0, 'nothing of the running facilitation goes to a stakeholder');
+  assert.equal(toStakeholders(), 0, 'nothing of the running moderation goes to a stakeholder');
   const targets = h.kernel.scopes.filter((s) => s.processId === f.id).flatMap((s) => s.targets).map((t) => JSON.stringify(t));
-  assert.ok(targets.every((t) => !/sam|vera/i.test(t)), 'no scope lets the facilitator write to a stakeholder in the channel');
+  assert.ok(targets.every((t) => !/sam|vera/i.test(t)), 'no scope lets the moderator write to a stakeholder in the channel');
 
   // The close: the agreed invitation and the final protocol, nothing more.
   await at('facilitation_step', { action: 'close' });
@@ -369,9 +369,9 @@ test('55. a confirmed stakeholder receives an agreed invitation and the final pr
 
 // ── 58. Agent disabled or deleted ──────────────────────────────────────────
 
-/** One facilitation of `agent` in each phase of criterion 58. */
+/** One moderation of `agent` in each phase of criterion 58. */
 async function fourPhases(agent: string): Promise<Record<'configuring' | 'active' | 'concluding' | 'following_up', string>> {
-  const conv = (phase: string): string => h.kernel.conversation(`ai-58-${agent}-${phase}`, THREE);
+  const conv = (phase: string): string => h.kernel.chat(`ai-58-${agent}-${phase}`, THREE);
   const at = (c: string, name: string, args: Record<string, unknown> = {}): Promise<string> => tool(c, name, args, agent);
   const agreed = async (c: string): Promise<void> => {
     for (const who of ['anna', 'bert', 'cara']) await say(c, who, 'agreed');
@@ -408,8 +408,8 @@ async function fourPhases(agent: string): Promise<Record<'configuring' | 'active
 
 test('58. a facilitator is disabled and another deleted while processes are in `configuring`, `active`, `concluding` and `following_up`; after a restart and re-enabling nothing resumes', { skip: PG_SKIP }, async () => {
   const cases = [
-    { agent: 'tara', reason: 'agent_disabled' as const, words: /this facilitator was disabled by an operator/ },
-    { agent: 'ugo', reason: 'agent_deleted' as const, words: /this facilitator is being deleted by an operator/ },
+    { agent: 'tara', reason: 'agent_disabled' as const, words: /this moderator was disabled by an administrator/ },
+    { agent: 'ugo', reason: 'agent_deleted' as const, words: /this moderator is being deleted by an administrator/ },
   ];
   const all: Array<(typeof cases)[number] & { convs: Record<string, string> }> = [];
   const ids: string[] = [];

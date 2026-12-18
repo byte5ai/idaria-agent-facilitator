@@ -1,4 +1,4 @@
-// When a facilitation's maximum duration ends.
+// When a moderation's maximum duration ends.
 
 import { DAY_MS, HOUR_MS } from '../clock.js';
 

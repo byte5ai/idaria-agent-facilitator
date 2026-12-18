@@ -17,7 +17,7 @@ const DISCLOSURES: readonly Disclosure[] = ['full', 'existence', 'none'];
 
 export function followupTools(engine: FacilitationEngine): ToolDefinition[] {
   return [
-    // For the facilitator's ordinary turn. In follow-up the engine leaves a
+    // For the moderator's ordinary turn. In follow-up the engine leaves a
     // mention to that turn (one mention, one reply); this is how the turn
     // gets the item closed. It posts, so the kernel drops the turn's own text.
     defineTool(
@@ -25,7 +25,7 @@ export function followupTools(engine: FacilitationEngine): ToolDefinition[] {
       {
         name: 'facilitation_action_done',
         description:
-          'After a facilitation closed, while its action items are followed up: the person who wrote this message says that one of THEIR action items is done ("done", "done 2", "erledigt 2"). Call it for that and nothing else. The engine closes the item and says so in the group; you write nothing on top. Whose item it is comes from the message, never from an argument: nobody can close an item for somebody else.',
+          'After a moderation closed, while its action items are followed up: the person who wrote this message says that one of THEIR action items is done ("done", "done 2", "erledigt 2"). Call it for that and nothing else. The engine closes the item and says so in the group; you write nothing on top. Whose item it is comes from the message, never from an argument: nobody can close an item for somebody else.',
         properties: { number: { type: 'number', description: 'The number of the action item, if the person named one.' } },
       },
       async (args, ctx) => {
@@ -35,9 +35,9 @@ export function followupTools(engine: FacilitationEngine): ToolDefinition[] {
         const following = await rows<Facilitation>(
           db,
           `SELECT * FROM plg_idaria_agent_facilitator_facilitations WHERE facilitator_agent = $1 AND channel_type = $2 AND conversation_id = $3 AND followup_state = 'active' ORDER BY closed_at`,
-          [ctx.agentSlug, ctx.channelType, ctx.conversationId],
+          [ctx.agentSlug, ctx.channelType, ctx.chatId],
         );
-        if (following.length === 0) throw new Refusal('no_followup', 'No action items are being followed up in this conversation.');
+        if (following.length === 0) throw new Refusal('no_followup', 'No action items are being followed up in this chat.');
         const number = optionalNumber(args, 'number');
         const open: { f: Facilitation; item: ActionItem }[] = [];
         for (const f of following) {
@@ -74,7 +74,7 @@ export function followupTools(engine: FacilitationEngine): ToolDefinition[] {
           'Propose a stakeholder to the group: somebody who receives the protocol or is invited to follow-up meetings. The engine puts it to the group; only a stakeholder the group confirmed is ever written to.',
         properties: {
           name: { type: 'string' },
-          address: { type: 'string', description: 'Mail address; required for somebody who is not in this conversation.' },
+          address: { type: 'string', description: 'Mail address; required for somebody who is not in this chat.' },
           role: { type: 'string', enum: [...ROLES] },
           disclosure: {
             type: 'string',
@@ -94,7 +94,7 @@ export function followupTools(engine: FacilitationEngine): ToolDefinition[] {
           const { proposed } = await proposeStakeholder(w, { displayName: requiredString(args, 'name'), ...(address ? { address } : {}), role, disclosure, addedBy: ctx.callerPrincipalId ?? 'facilitator' });
           if (proposed) return 'Put to the group. The person becomes a stakeholder only when nobody objects.';
           return w.f.phase === 'configuring'
-            ? 'Noted. Nothing was posted yet: it is put to the group once the facilitation is open. The person becomes a stakeholder only when nobody objects.'
+            ? 'Noted. Nothing was posted yet: it is put to the group once the moderation is open. The person becomes a stakeholder only when nobody objects.'
             : 'Noted. Another proposal is being decided; it is put to the group afterwards. The person becomes a stakeholder only when nobody objects.';
         });
       },

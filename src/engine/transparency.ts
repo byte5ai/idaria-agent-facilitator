@@ -27,7 +27,7 @@ import { listClosings } from './resultStatus.js';
 
 export type HandshakeNote = (w: Work) => Promise<{ perception?: string; notes?: string[] }>;
 const handshakeNotes: HandshakeNote[] = [];
-/** More that the handshake must say (what the facilitator perceives here). */
+/** More that the handshake must say (what the moderator perceives here). */
 export function registerHandshakeNote(note: HandshakeNote): void {
   if (!handshakeNotes.includes(note)) handshakeNotes.push(note);
 }
@@ -94,7 +94,7 @@ async function reportToInitiator(w: Work, outcome: string): Promise<void> {
   const participants = await store.listParticipants(w.tx, w.f.id);
   const initiator = participants.find((p) => p.principalId === w.f.initiatorParticipant || p.principalId === w.f.initiatorPrincipal);
   if (!initiator || initiator.status !== 'active') {
-    await w.event('initiator_report_skipped', 'engine', { reason: initiator ? 'left the conversation' : 'not a participant' });
+    await w.event('initiator_report_skipped', 'engine', { reason: initiator ? 'left the chat' : 'not a participant' });
     return;
   }
   const t = texts(w.f.language);
@@ -121,7 +121,7 @@ const ballotsFit = (before: Step, after: Pick<Step, 'method' | 'options'>): bool
 /** Put a change of the rules to the group. Anyone may propose; it takes
  *  effect when no active participant objects within the window set at start. */
 export async function proposeChange(w: Work, change: ChangeRequest, proposer: { principalId: string; messageId?: string }): Promise<Proposal> {
-  if (w.f.phase !== 'active' && w.f.phase !== 'configuring') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+  if (w.f.phase !== 'active' && w.f.phase !== 'configuring') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
   const t = texts(w.f.language);
   const windowMinutes = w.f.settings.changeWindowHours * 60;
   const base = { proposedBy: proposer.principalId, ...(proposer.messageId ? { proposalMessageId: proposer.messageId } : {}), windowMinutes };
@@ -147,7 +147,7 @@ export async function proposeChange(w: Work, change: ChangeRequest, proposer: { 
     case 'close_rule': {
       if (change.closeRule === 'at_deadline' && !w.f.deadline) throw new Refusal('bad_input', 'Evaluating at the deadline needs a deadline.');
       if (change.closeRule === 'all_contributed' && !listKnown(w.f)) {
-        throw new Refusal('participants_unknown', 'The channel cannot list who is in this conversation, so I cannot tell when everybody has voted. This facilitation is evaluated at its deadline. Nothing was put to the group.');
+        throw new Refusal('participants_unknown', 'The channel cannot list who is in this chat, so I cannot tell when everybody has voted. This moderation is evaluated at its deadline. Nothing was put to the group.');
       }
       return openProposal(w, { ...base, kind: 'change', summary: t.change.close_rule(change.closeRule), payload: { type: change.type, closeRule: change.closeRule } });
     }
@@ -233,7 +233,7 @@ async function applyChange(w: Work, proposal: Proposal): Promise<void> {
       if (affected.length > 0) {
         const participants = await store.listParticipants(w.tx, w.f.id);
         const names = [...new Set(affected.map((c) => c.participantPrincipal))].map((id) => displayNameOf(participants, id, t.unnamedPerson));
-        // The facilitator names who needs to act again.
+        // The moderator names who needs to act again.
         w.post({ purpose: 'act_again', key: proposal.id, to: 'group', deliveryClass: 'essential', text: t.actAgain(t.list(names)) });
       }
       return;
@@ -245,9 +245,9 @@ async function applyChange(w: Work, proposal: Proposal): Promise<void> {
 
 /** A free-text definition of done is met when the group says so. */
 export async function proposeDodMet(w: Work): Promise<Proposal> {
-  if (w.f.phase !== 'active') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+  if (w.f.phase !== 'active') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
   const dod = await store.currentDod(w.tx, w.f.id);
-  if (dod?.criteria) throw new Refusal('machine_checkable', 'This definition of done is checked automatically. The facilitation concludes by itself when it is met; there is nothing to confirm.');
+  if (dod?.criteria) throw new Refusal('machine_checkable', 'This definition of done is checked automatically. The moderation concludes by itself when it is met; there is nothing to confirm.');
   const t = texts(w.f.language);
   const summary = t.closeSummary(await closingSummary(w));
   return openProposal(w, { kind: 'dod_met', summary, proposedBy: 'facilitator', windowMinutes: Math.min(w.f.settings.confirmWindowMinutes, w.f.settings.changeWindowHours * 60) });
@@ -258,14 +258,14 @@ const activeCount = async (w: Work): Promise<number> => (await store.listPartici
 /**
  * Somebody asked to close on a free-text definition of done. Where that
  * person is the only participant there is nobody left to object: the result
- * is published at once. Otherwise the facilitation concludes and its final
+ * is published at once. Otherwise the moderation concludes and its final
  * summary is put to the group for confirmation inside the closing (spec
  * 5.2): confirmed when no objection stands at the window's end.
  */
 export async function closeOnRequest(w: Work, askedBy: string | undefined): Promise<'concluded' | 'confirming'> {
-  if (w.f.phase !== 'active') throw new Refusal('not_active', `The facilitation is ${w.f.phase}.`);
+  if (w.f.phase !== 'active') throw new Refusal('not_active', `The moderation is ${w.f.phase}.`);
   const dod = await store.currentDod(w.tx, w.f.id);
-  if (dod?.criteria) throw new Refusal('machine_checkable', 'This definition of done is checked automatically. The facilitation concludes by itself when it is met; there is nothing to confirm.');
+  if (dod?.criteria) throw new Refusal('machine_checkable', 'This definition of done is checked automatically. The moderation concludes by itself when it is met; there is nothing to confirm.');
   const active = (await store.listParticipants(w.tx, w.f.id)).filter((p) => p.status === 'active');
   const asker = askedBy === undefined ? undefined : active.find((p) => p.principalId === askedBy);
   if (asker && active.length === 1 && everybodyKnown(w.f) && !(await blockingProposal(w)) && (await verifyElectorate(w)).verified && (await activeCount(w)) === 1) {

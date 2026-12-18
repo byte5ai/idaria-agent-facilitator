@@ -1,5 +1,5 @@
 // Formats as agenda templates (spec 5.4). Each is an editable agenda, not a
-// fixed script: the facilitator proposes it, the group confirms or adjusts.
+// fixed script: the moderator proposes it, the group confirms or adjusts.
 
 import type { FormatId, MethodId, StepKind } from '../model.js';
 

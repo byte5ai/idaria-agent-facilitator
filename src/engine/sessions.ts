@@ -1,10 +1,10 @@
-// Sessions (spec 6.3): a facilitation runs asynchronous phases in the chat and
+// Sessions (spec 6.3): a moderation runs asynchronous phases in the chat and
 // live sessions (meetings) with their own time slot. Every session has a
 // capability snapshot the channel declares; the engine adapts to it and to its
 // changes mid-session, and never processes a call's speech before the group
 // was told and nobody objected.
 
-import type { ConversationMessageRecord, SessionCapabilitySnapshot } from '@idaria/plugin-api';
+import type { ChatMessageRecord, SessionCapabilitySnapshot } from '@idaria/plugin-api';
 
 import { MINUTE_MS } from '../clock.js';
 import { insert, one, update } from '../db/sql.js';
@@ -48,31 +48,31 @@ export async function currentSession(q: Queryable, facilitationId: string): Prom
   return sessions.find((s) => s.kind === 'live' && s.status === 'live') ?? sessions.find((s) => s.kind === 'async');
 }
 
-/** The capabilities of a conversation or a meeting, asked of the kernel.
+/** The capabilities of a chat or a meeting, asked of the kernel.
  *  Never called inside a transaction. */
-export async function fetchSnapshot(engine: Pick<EngineCore, 'deps' | 'now'>, f: Facilitation, sessionRef?: string, conversationId = f.conversationId): Promise<SessionCapabilitySnapshot> {
+export async function fetchSnapshot(engine: Pick<EngineCore, 'deps' | 'now'>, f: Facilitation, sessionRef?: string, chatId = f.chatId): Promise<SessionCapabilitySnapshot> {
   const service = engine.deps.kernel.sessionCapabilities();
-  if (!service) return real(engine, baselineSnapshot(f.channelType, conversationId, engine.now()));
+  if (!service) return real(engine, baselineSnapshot(f.channelType, chatId, engine.now()));
   try {
     return real(
       engine,
       await withTimeout(
-        service.getSnapshot({ agentSlug: f.facilitatorAgent, channelType: f.channelType, conversationId, ...(sessionRef ? { sessionRef } : {}) }),
+        service.getSnapshot({ agentSlug: f.facilitatorAgent, channelType: f.channelType, chatId, ...(sessionRef ? { sessionRef } : {}) }),
         SNAPSHOT_TIMEOUT_MS,
         'the capability snapshot',
       ),
     );
   } catch {
     // A missing capability is information, never an error: assume the baseline.
-    return real(engine, baselineSnapshot(f.channelType, conversationId, engine.now()));
+    return real(engine, baselineSnapshot(f.channelType, chatId, engine.now()));
   }
 }
 
-/** A snapshot with what the facilitator can really do privately. */
+/** A snapshot with what the moderator can really do privately. */
 const real = <S extends Pick<SessionCapabilitySnapshot, 'outputs'>>(engine: Pick<EngineCore, 'deps'>, snapshot: S): S =>
-  withRealOutputs(snapshot, engine.deps.kernel.conversationSend() !== undefined);
+  withRealOutputs(snapshot, engine.deps.kernel.chatSend() !== undefined);
 
-/** The chat phase of a facilitation is created with it, with what the channel
+/** The chat phase of a moderation is created with it, with what the channel
  *  offers there. */
 async function createChatSession(engine: EngineCore, f: Facilitation): Promise<void> {
   const snapshot = await fetchSnapshot(engine, f);
@@ -80,7 +80,7 @@ async function createChatSession(engine: EngineCore, f: Facilitation): Promise<v
   if ((await store.listSessions(db, f.id)).some((s) => s.kind === 'async')) return;
   await insert<Session>(db, 'plg_idaria_agent_facilitator_sessions', { facilitationId: f.id, kind: 'async', modality: 'chat', capabilitySnapshot: snapshot, status: 'live', startedAt: engine.now(), createdAt: engine.now() });
   // A meeting may already be running: the kernel reports a start, not a
-  // state, so the conversation's snapshot is what tells. The session is on
+  // state, so the chat's snapshot is what tells. The session is on
   // record from the first moment; the handshake says what is perceived in it.
   if (snapshot.modality === 'online' || snapshot.modality === 'hybrid') {
     await insert<Session>(db, 'plg_idaria_agent_facilitator_sessions', {
@@ -105,7 +105,7 @@ async function ensureChatSession(w: Work): Promise<Session> {
     facilitationId: w.f.id,
     kind: 'async',
     modality: 'chat',
-    capabilitySnapshot: real(w.engine, baselineSnapshot(w.f.channelType, w.f.conversationId, w.now)),
+    capabilitySnapshot: real(w.engine, baselineSnapshot(w.f.channelType, w.f.chatId, w.now)),
     status: 'live',
     startedAt: w.now,
     createdAt: w.now,
@@ -113,8 +113,8 @@ async function ensureChatSession(w: Work): Promise<Session> {
 }
 
 /** What a session start needs from the kernel, fetched before its unit of
- *  work: the session's capabilities and, for a linked session conversation,
- *  the kernel's move to `live`, which needs the conversation's readiness
+ *  work: the session's capabilities and, for a linked session chat,
+ *  the kernel's move to `live`, which needs the chat's readiness
  *  (criterion 60). */
 export interface PreparedStart {
   snapshot?: SessionCapabilitySnapshot;
@@ -129,9 +129,9 @@ export async function prepareSessionStart(engine: EngineCore, facilitationId: st
   const session = sessionId ? sessions.find((s) => s.id === sessionId) : sessions.find((s) => s.status === 'scheduled');
   if (!session || session.status !== 'scheduled') return undefined;
   if (f.phase !== 'active' && f.phase !== 'configuring') return undefined;
-  // A linked session: what its own conversation offers.
-  const snapshot = await fetchSnapshot(engine, f, session.meetingRef ?? undefined, session.conversationId ?? f.conversationId);
-  return { snapshot, ...(session.conversationId ? { live: await goLiveAtKernel(engine, f, session) } : {}) };
+  // A linked session: what its own chat offers.
+  const snapshot = await fetchSnapshot(engine, f, session.meetingRef ?? undefined, session.chatId ?? f.chatId);
+  return { snapshot, ...(session.chatId ? { live: await goLiveAtKernel(engine, f, session) } : {}) };
 }
 
 // ── live sessions ───────────────────────────────────────────────────────────
@@ -179,8 +179,8 @@ async function sendAgenda(w: Work, session: Session): Promise<void> {
     purpose: 'session_agenda',
     key: session.id,
     to: 'group',
-    // A linked session gets its agenda in its own conversation (5.3).
-    ...(session.conversationId ? { conversationId: session.conversationId } : {}),
+    // A linked session gets its agenda in its own chat (5.3).
+    ...(session.chatId ? { chatId: session.chatId } : {}),
     deliveryClass: 'essential',
     requiredPhases: ['configuring', 'active'],
     text: t.sessionAgenda(session.title ?? w.f.goal, formatWhen(session.scheduledStart ?? w.now, w.f.timezone, w.f.language), steps.map((s) => t.agendaLine(s.position, s.title, s.timeboxMinutes))),
@@ -190,16 +190,16 @@ async function sendAgenda(w: Work, session: Session): Promise<void> {
 
 export async function startSession(w: Work, session: Session, prefetched?: SessionCapabilitySnapshot, live?: PreparedStart['live']): Promise<Session> {
   if (session.status !== 'scheduled') return session;
-  // A linked session conversation goes live only once the kernel moved it
+  // A linked session chat goes live only once the kernel moved it
   // there, which it does only where every message can be read (criterion 60).
-  if (session.conversationId && live?.ok !== true) {
+  if (session.chatId && live?.ok !== true) {
     await notLive(w, session, live && !live.ok ? live.missing : 'the readiness of the meeting chat was not checked');
     return session;
   }
   const t = texts(w.f.language);
   // Without a snapshot for the meeting the chat's capabilities are assumed.
   const chat = snapshotOf(await ensureChatSession(w));
-  const snapshot: SessionCapabilitySnapshot = real(w.engine, prefetched ?? { ...baselineSnapshot(w.f.channelType, w.f.conversationId, w.now), ...(chat ? { inputs: chat.inputs, outputs: chat.outputs } : {}) });
+  const snapshot: SessionCapabilitySnapshot = real(w.engine, prefetched ?? { ...baselineSnapshot(w.f.channelType, w.f.chatId, w.now), ...(chat ? { inputs: chat.inputs, outputs: chat.outputs } : {}) });
   const perceived: Snapshot = { ...snapshot, modality: session.modality };
   const started = (await update<Session>(w.tx, 'plg_idaria_agent_facilitator_sessions', { id: session.id }, { status: 'live', startedAt: w.now, capabilitySnapshot: { ...snapshot, modality: session.modality } })) ?? session;
   // A meeting the group scheduled here has an agenda to send; one that simply
@@ -209,7 +209,7 @@ export async function startSession(w: Work, session: Session, prefetched?: Sessi
   w.bump();
   await w.event('session_started', 'engine', { sessionId: session.id });
   if (adHoc) {
-    // A meeting nobody scheduled here is not narrated. The facilitator speaks
+    // A meeting nobody scheduled here is not narrated. The moderator speaks
     // only when it perceives something else in it than in the chat, in one line.
     const diff = diffSnapshots(chat, snapshot);
     if (diff.gained.length > 0 || diff.lost.length > 0) {
@@ -223,12 +223,12 @@ export async function startSession(w: Work, session: Session, prefetched?: Sessi
       });
     }
   } else {
-    // The facilitator says what it perceives in THIS session, so nobody assumes more.
+    // The moderator says what it perceives in THIS session, so nobody assumes more.
     w.post({
       purpose: 'session_started',
       key: session.id,
       to: 'group',
-      ...(session.conversationId ? { conversationId: session.conversationId } : {}),
+      ...(session.chatId ? { chatId: session.chatId } : {}),
       deliveryClass: 'essential',
       requiredPhases: ['configuring', 'active'],
       text: t.sessionStarted(session.title ?? w.f.goal, session.scheduledEnd ? formatWhen(session.scheduledEnd, w.f.timezone, w.f.language) : undefined, perceptionStatement(perceived, t)),
@@ -240,13 +240,13 @@ export async function startSession(w: Work, session: Session, prefetched?: Sessi
 
 /**
  * A session ends: its binding close (sessionClose.ts). Its summary goes out
- * in its conversation and, where the method or the definition of done
+ * in its chat and, where the method or the definition of done
  * requires it, waits for the group's confirmation (spec 5.2, 6.3). The chat
  * phase is not a session that ends this way.
  */
 export async function endSession(w: Work, session: Session): Promise<void> {
   // A linked session that never went live within its slot does not take place.
-  if (session.status === 'scheduled' && session.conversationId) {
+  if (session.status === 'scheduled' && session.chatId) {
     await missedSession(w, session, session.readinessDetail ?? undefined);
     return;
   }
@@ -254,7 +254,7 @@ export async function endSession(w: Work, session: Session): Promise<void> {
   // A meeting nobody scheduled or linked here is the chat with other means
   // (D26): it ends without a word, as it began. A session the group agreed
   // on ends with its binding close.
-  const adHoc = session.title === null && session.scheduledStart === null && session.conversationId === null;
+  const adHoc = session.title === null && session.scheduledStart === null && session.chatId === null;
   if (session.kind !== 'live' || adHoc) {
     await update(w.tx, 'plg_idaria_agent_facilitator_sessions', { id: session.id }, { status: 'closed', endedAt: w.now, mediaConsent: session.mediaConsent === 'granted' ? 'withdrawn' : session.mediaConsent });
     w.bump();
@@ -265,23 +265,23 @@ export async function endSession(w: Work, session: Session): Promise<void> {
 }
 
 /**
- * A meeting started in the conversation (D26). One the group scheduled here is
+ * A meeting started in the chat (D26). One the group scheduled here is
  * started; one nobody scheduled gets its session now, with what the meeting
  * offers. Nothing waits for participants to join: a channel need not say who
  * does.
  */
 export async function meetingStarted(w: Work, sessionRef: string, snapshot: SessionCapabilitySnapshot | undefined): Promise<void> {
   if (w.f.phase !== 'configuring' && w.f.phase !== 'active') return;
-  // A linked session runs in its own conversation; a meeting of the home
-  // conversation is never it.
-  const live = (await store.listSessions(w.tx, w.f.id)).filter((s) => s.kind === 'live' && s.conversationId === null);
+  // A linked session runs in its own chat; a meeting of the home
+  // chat is never it.
+  const live = (await store.listSessions(w.tx, w.f.id)).filter((s) => s.kind === 'live' && s.chatId === null);
   if (live.some((s) => s.meetingRef === sessionRef && s.status !== 'scheduled')) return;
   const scheduled = live.find((s) => s.meetingRef === sessionRef) ?? live.find((s) => s.status === 'scheduled' && s.meetingRef === null);
   if (scheduled) {
     await startSession(w, scheduled, snapshot);
     return;
   }
-  // A meeting was already running when the facilitation started (its session
+  // A meeting was already running when the moderation started (its session
   // has no reference yet): this is its start, reported late.
   const known = live.find((s) => s.status === 'live' && s.meetingRef === null);
   if (known) {
@@ -302,7 +302,7 @@ export async function meetingStarted(w: Work, sessionRef: string, snapshot: Sess
 
 /** The meeting is over: its session ends and the chat is what counts again. */
 export async function meetingEnded(w: Work, sessionRef: string, chat: SessionCapabilitySnapshot | undefined): Promise<void> {
-  const live = (await store.listSessions(w.tx, w.f.id)).filter((s) => s.kind === 'live' && s.status === 'live' && s.conversationId === null);
+  const live = (await store.listSessions(w.tx, w.f.id)).filter((s) => s.kind === 'live' && s.status === 'live' && s.chatId === null);
   const session = live.find((s) => s.meetingRef === sessionRef) ?? live[0];
   if (!session) return;
   await endSession(w, session);
@@ -313,14 +313,14 @@ export async function meetingEnded(w: Work, sessionRef: string, chat: SessionCap
 
 const setConsent = (w: Work, sessionId: string, mediaConsent: MediaConsent): Promise<unknown> => update(w.tx, 'plg_idaria_agent_facilitator_sessions', { id: sessionId }, { mediaConsent });
 
-/** Processing a call's speech starts only after the facilitator announced it
+/** Processing a call's speech starts only after the moderator announced it
  *  and no participant objected. */
 async function askMediaConsent(w: Work, session: Session): Promise<void> {
   if (session.mediaConsent === 'pending' || session.mediaConsent === 'granted') return;
   await setConsent(w, session.id, 'pending');
   try {
-    // Asked of the people in the call: in a linked session's own conversation.
-    await openProposal(w, { kind: 'media_consent', summary: texts(w.f.language).mediaConsent(), payload: { sessionId: session.id }, proposedBy: 'engine', windowMinutes: w.f.settings.confirmWindowMinutes, ...(session.conversationId ? { conversationId: session.conversationId } : {}) });
+    // Asked of the people in the call: in a linked session's own chat.
+    await openProposal(w, { kind: 'media_consent', summary: texts(w.f.language).mediaConsent(), payload: { sessionId: session.id }, proposedBy: 'engine', windowMinutes: w.f.settings.confirmWindowMinutes, ...(session.chatId ? { chatId: session.chatId } : {}) });
   } catch (err) {
     if (!(err instanceof Refusal) || err.code !== 'proposal_open') throw err;
     // Another proposal is being decided: ask afterwards.
@@ -333,10 +333,10 @@ const STOP_LISTENING = /^(?:stop listening|stop audio|do not listen|nicht mithö
 /** Anyone can stop the processing of speech at any time. */
 const stopListening: InboundHandler = async ({ w, record, author, command }) => {
   // Anyone in the call can stop it, also a session participant of a linked
-  // session conversation (6.3).
-  const inSession = record.conversationId !== w.f.conversationId;
+  // session chat (6.3).
+  const inSession = record.chatId !== w.f.chatId;
   if ((!author && !inSession) || record.kind !== 'created' || !STOP_LISTENING.test(command)) return undefined;
-  const session = inSession ? (await store.listSessions(w.tx, w.f.id)).find((s) => s.conversationId === record.conversationId) : await currentSession(w.tx, w.f.id);
+  const session = inSession ? (await store.listSessions(w.tx, w.f.id)).find((s) => s.chatId === record.chatId) : await currentSession(w.tx, w.f.id);
   if (!session || (session.mediaConsent !== 'granted' && session.mediaConsent !== 'pending')) return undefined;
   await setConsent(w, session.id, 'withdrawn');
   const proposal = await store.openProposal(w.tx, w.f.id);
@@ -353,9 +353,9 @@ export async function applySnapshot(w: Work, reported: SessionCapabilitySnapshot
   const snapshot = real(w.engine, reported);
   const t = texts(w.f.language);
   const sessions = await store.listSessions(w.tx, w.f.id);
-  // A change of a linked session conversation concerns that session alone.
-  if (snapshot.conversationId !== w.f.conversationId) {
-    const linked = sessions.find((s) => s.conversationId === snapshot.conversationId);
+  // A change of a linked session chat concerns that session alone.
+  if (snapshot.chatId !== w.f.chatId) {
+    const linked = sessions.find((s) => s.chatId === snapshot.chatId);
     if (!linked || (linked.status !== 'live' && linked.status !== 'scheduled')) return;
     const changed = diffSnapshots(snapshotOf(linked), snapshot);
     if (!changed.changed) return;
@@ -364,7 +364,7 @@ export async function applySnapshot(w: Work, reported: SessionCapabilitySnapshot
     await w.event('capabilities_changed', 'engine', { sessionId: linked.id, gained: changed.gained, lost: changed.lost });
     const tl = texts(w.f.language);
     const key = `${linked.id}:${snapshot.capturedAt}`;
-    const there = { conversationId: linked.conversationId as string };
+    const there = { chatId: linked.chatId as string };
     if (changed.gained.length > 0) w.post({ purpose: 'capability_gained', key, to: 'group', ...there, deliveryClass: 'essential', text: tl.capabilityGained(changed.gained.map((c) => tl.perceive[c])) });
     if (changed.lost.length > 0) w.post({ purpose: 'capability_lost', key, to: 'group', ...there, deliveryClass: 'essential', text: tl.capabilityLost(changed.lost.map((c) => tl.perceive[c])) });
     if (changed.lost.includes('transcribed_speech') && linked.mediaConsent !== 'not_needed') await setConsent(w, linked.id, 'withdrawn');
@@ -435,7 +435,7 @@ const pollAnswers: InboundHandler = async ({ w, record, author }) => {
     step.method === 'single' && valid.length === 1 ? { type: 'single', choice: valid[0] as string } : step.method === 'approval' ? { type: 'approval', choices: [...new Set(valid)] } : undefined;
   if (!ballot) return { outcome: 'poll_answer_invalid' };
   // Every answer to one card carries the card's message id: key it by person.
-  const own: ConversationMessageRecord = { ...record, messageId: `${record.messageId}#${principalKey(record.author)}` };
+  const own: ChatMessageRecord = { ...record, messageId: `${record.messageId}#${principalKey(record.author)}` };
   await recordBallot(w, { record: own, author, step, ballot, interpreted: record.cardAnswer.answererVerified === false, source: 'card' });
   return { outcome: 'poll_answer' };
 };
@@ -490,7 +490,7 @@ export function installSessions(): void {
   onVoteOpened(postPoll);
   onConfigured(createChatSession);
 
-  // In the handshake the facilitator says what it perceives here.
+  // In the handshake the moderator says what it perceives here.
   registerHandshakeNote(async (w) => {
     const session = await ensureChatSession(w);
     const snapshot = snapshotOf(session);
@@ -508,7 +508,7 @@ export function installSessions(): void {
     const step = await store.getStep(w.tx, String(job.payload['stepId']));
     if (!step || step.status !== 'open' || w.f.phase !== 'active') return;
     const live = await currentSession(w.tx, w.f.id);
-    w.post({ purpose: 'time_notice', key: job.id, to: 'group', ...(live?.conversationId ? { conversationId: live.conversationId } : {}), deliveryClass: 'droppable', requiredPhases: ['active'], versionBound: false, text: texts(w.f.language).timeNotice(step.title, TIME_NOTICE_MINUTES) });
+    w.post({ purpose: 'time_notice', key: job.id, to: 'group', ...(live?.chatId ? { chatId: live.chatId } : {}), deliveryClass: 'droppable', requiredPhases: ['active'], versionBound: false, text: texts(w.f.language).timeNotice(step.title, TIME_NOTICE_MINUTES) });
   });
 
   const withSession = (fn: (w: Work, session: Session, prepared: unknown) => Promise<unknown>) => async (w: Work, job: { payload: Record<string, unknown> }, prepared: unknown): Promise<void> => {
@@ -533,15 +533,15 @@ export function installSessions(): void {
     // anyone of them can object (spec 6.3).
     electorate: async (w, p) => {
       const session = await getSession(w.tx, String(p.payload['sessionId']));
-      return session?.conversationId ? (await activeMembers(w.tx, session.id)).map(asParticipant) : undefined;
+      return session?.chatId ? (await activeMembers(w.tx, session.id)).map(asParticipant) : undefined;
     },
     verifyElectorate: async (w, p) => {
       const session = await getSession(w.tx, String(p.payload['sessionId']));
-      return session?.conversationId ? (await verifySessionElectorate(w, session)).verified : windowMayPass(await verifyElectorate(w));
+      return session?.chatId ? (await verifySessionElectorate(w, session)).verified : windowMayPass(await verifyElectorate(w));
     },
     answerer: async (w, p, record) => {
       const session = await getSession(w.tx, String(p.payload['sessionId']));
-      if (!session?.conversationId || record.conversationId !== session.conversationId) return undefined;
+      if (!session?.chatId || record.chatId !== session.chatId) return undefined;
       const member = await sessionMember(w.tx, session.id, principalKey(record.author));
       return member ? asParticipant(member) : undefined;
     },
@@ -549,17 +549,17 @@ export function installSessions(): void {
       await setConsent(w, String(p.payload['sessionId']), 'granted');
       await w.event('media_consent', 'group', { sessionId: p.payload['sessionId'], granted: true });
       const there = await getSession(w.tx, String(p.payload['sessionId']));
-      w.post({ purpose: 'media_consent', key: p.id, to: 'group', ...(there?.conversationId ? { conversationId: there.conversationId } : {}), deliveryClass: 'essential', text: texts(w.f.language).mediaConsentGranted() });
+      w.post({ purpose: 'media_consent', key: p.id, to: 'group', ...(there?.chatId ? { chatId: there.chatId } : {}), deliveryClass: 'essential', text: texts(w.f.language).mediaConsentGranted() });
     },
     reject: async (w, p) => {
       await setConsent(w, String(p.payload['sessionId']), 'refused');
       await w.event('media_consent', 'group', { sessionId: p.payload['sessionId'], granted: false });
       const there = await getSession(w.tx, String(p.payload['sessionId']));
-      w.post({ purpose: 'media_consent', key: p.id, to: 'group', ...(there?.conversationId ? { conversationId: there.conversationId } : {}), deliveryClass: 'essential', text: texts(w.f.language).mediaConsentRefused() });
+      w.post({ purpose: 'media_consent', key: p.id, to: 'group', ...(there?.chatId ? { chatId: there.chatId } : {}), deliveryClass: 'essential', text: texts(w.f.language).mediaConsentRefused() });
     },
   });
 
-  // What the session offers, for the facilitator's turn.
+  // What the session offers, for the moderator's turn.
   registerContextSection(async (q, f) => {
     const session = await currentSession(q, f.id);
     const snapshot = snapshotOf(session);

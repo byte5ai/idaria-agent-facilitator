@@ -105,7 +105,7 @@ export function transparencyTools(engine: FacilitationEngine): ToolDefinition[] 
       {
         name: 'facilitation_close',
         description:
-          'Close the facilitation when the group or a participant asks for it and the definition of done is free text. ONE call is all a close needs: the open step need not be closed first, and the answers of a questionnaire and the decisions are put into the result by the engine. It concludes the facilitation and posts the final summary of decisions, answers, next steps and open points for confirmation by the group: it counts as confirmed when no objection stands at the end of its window (moderation does not re-open). Where the person who asked is the only participant the result is published at once. A machine-checkable definition of done concludes by itself.',
+          'Close the moderation when the group or a participant asks for it and the definition of done is free text. ONE call is all a close needs: the open step need not be closed first, and the answers of a questionnaire and the decisions are put into the result by the engine. It concludes the moderation and posts the final summary of decisions, answers, next steps and open points for confirmation by the group: it counts as confirmed when no objection stands at the end of its window (moderation does not re-open). Where the person who asked is the only participant the result is published at once. A machine-checkable definition of done concludes by itself.',
       },
       async (_args, ctx) => {
         const f = await liveFacilitation(engine, ctx);

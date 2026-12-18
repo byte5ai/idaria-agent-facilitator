@@ -5,14 +5,14 @@
 // (decisions, next steps, open points: open steps and topics parked while
 // it ran) is frozen as the closing document of
 // its own closing event (`session:<id>`, a row in the closings table, F2's
-// result status model) and goes out in the session's conversation, drawn
+// result status model) and goes out in the session's chat, drawn
 // from that event's `closing` scope:
 //
 //   no confirmation required   result status `published`; the session is
 //                              `closed` once the document is out
 //   confirmation required      the session is `confirming`: a consent window
 //                              starts when the document is delivered, in
-//                              which its conversation accepts consent
+//                              which its chat accepts consent
 //                              answers, status and stop, nothing else;
 //                              then `confirmed`, or `not confirmed`
 //                              (objection), and the session is `closed`
@@ -21,14 +21,14 @@
 // requires it: a free-text definition of done, or a consent decision taken
 // in the session.
 //
-// Sessions at every terminal transition of the facilitation, in the same
+// Sessions at every terminal transition of the moderation, in the same
 // transaction: a scheduled session is cancelled with one short note in its
-// conversation; a live one is closed (on stop or abort without a consent
+// chat; a live one is closed (on stop or abort without a consent
 // request); a confirming one continues its closing at the regular close and
 // ends at once on stop or abort, its document sent again without a consent
-// request and marked "not confirmed (facilitation stopped)".
+// request and marked "not confirmed (moderation stopped)".
 
-import type { ConversationMessageRecord } from '@idaria/plugin-api';
+import type { ChatMessageRecord } from '@idaria/plugin-api';
 
 import { one, rows, update } from '../db/sql.js';
 import * as store from '../db/store.js';
@@ -53,7 +53,7 @@ import { onConfirmingAnswer, sessionTitleOf } from './sessionLinks.js';
 
 const SESSIONS = 'plg_idaria_agent_facilitator_sessions';
 const OBJECTION = /^(?:objection|i object|einwand|veto|widerspruch|ich widerspreche)(?:\s*[:,-]\s*(.*))?$/is;
-/** Jobs of session closings outlive the conclusion of the facilitation. */
+/** Jobs of session closings outlive the conclusion of the moderation. */
 export const SESSION_CLOSING_JOBS = ['session_confirmation'] as const;
 
 const getSession = (q: Db | Work['tx'], id: string): Promise<Session | undefined> => one<Session>(q, `SELECT * FROM ${SESSIONS} WHERE id = $1`, [id]);
@@ -96,7 +96,7 @@ async function confirmationRequired(w: Work, session: Session): Promise<boolean>
 // ── closing a session ───────────────────────────────────────────────────────
 
 /**
- * End a live session with its summary. `stopped`: the facilitation was
+ * End a live session with its summary. `stopped`: the moderation was
  * stopped or aborted: the summary goes out without a consent request, final
  * at once.
  */
@@ -126,16 +126,16 @@ export async function closeSession(w: Work, session: Session, opts: { stopped?: 
 
 /**
  * The final session protocol also goes to the home participants (spec 5.11,
- * criterion 63): in the home conversation, when the session ran in its own
+ * criterion 63): in the home chat, when the session ran in its own
  * chat. Stakeholders never get a session protocol.
  */
 function protocolToHome(w: Work, session: Session, closing: Closing, mark: ResultMark): void {
-  if (!session.conversationId) return;
+  if (!session.chatId) return;
   w.post({
     purpose: 'session_protocol',
     key: `${closing.id}:home`,
     to: 'group',
-    conversationId: w.f.conversationId,
+    chatId: w.f.chatId,
     deliveryClass: 'essential',
     versionBound: false,
     text: markDocument(w.f.language, mark, closing.document),
@@ -149,7 +149,7 @@ function postDocument(w: Work, session: Session, closing: Closing, text: string,
     purpose,
     key,
     to: 'group',
-    ...(session.conversationId ? { conversationId: session.conversationId } : {}),
+    ...(session.chatId ? { chatId: session.chatId } : {}),
     deliveryClass: 'essential',
     versionBound: false,
     text,
@@ -184,7 +184,7 @@ async function finish(w: Work, closing: Closing, mark: ResultMark, opts: { resen
     await patchClosing(w.tx, closing.id, { documentVersion: closing.documentVersion + 1 });
     return;
   }
-  // A summary that never reached its conversation gets no status post there
+  // A summary that never reached its chat gets no status post there
   // either: nothing of its closing is sent after its delivery limit.
   if (opts.undelivered === true) return;
   postDocument(w, session, closing, mark.status === 'confirmed' ? t.summaryConfirmed(title) : t.summaryNotConfirmed(title, resultStatusWords(w.f.language, mark)), 'session_summary_status');
@@ -192,7 +192,7 @@ async function finish(w: Work, closing: Closing, mark: ResultMark, opts: { resen
 
 // ── delivery and the consent window ────────────────────────────────────────
 
-/** After delivery (under the facilitation's lock): a delivered summary that
+/** After delivery (under the moderation's lock): a delivered summary that
  *  needs confirmation opens its window; one that needs none is done; one
  *  that could not be delivered gets its status. */
 export async function sessionSummariesDelivered(engine: EngineCore, client: Db, facilitationId: string): Promise<void> {
@@ -220,7 +220,7 @@ export async function sessionSummariesDelivered(engine: EngineCore, client: Db, 
           [w.f.id, current.id],
         );
         await w.event('closing_send_dropped', 'engine', { closingId: current.id, reason: 'the delivery limit of its closing passed', sends: dropped.rows.length });
-        w.engine.log(`facilitation ${w.f.id}: session summary ${current.eventId} not delivered within the delivery limit`);
+        w.engine.log(`moderation ${w.f.id}: session summary ${current.eventId} not delivered within the delivery limit`);
       }
       if (!delivered) {
         await patchClosing(w.tx, current.id, { deliveryStatus: 'not_delivered' });
@@ -269,8 +269,8 @@ async function recordDelivery(w: Work, closingId: string): Promise<void> {
 /** A consent answer to a session summary: agreement lifts one's own
  *  objection, an objection needs a reason. Only answers bound to the
  *  summary count: a reply or a reaction to it, or any message in the
- *  session's own conversation while it is `confirming`. */
-async function consentAnswer(w: Work, record: ConversationMessageRecord, bySession?: Session): Promise<InboundResult | undefined> {
+ *  session's own chat while it is `confirming`. */
+async function consentAnswer(w: Work, record: ChatMessageRecord, bySession?: Session): Promise<InboundResult | undefined> {
   if (record.kind !== 'created' && record.kind !== 'reaction') return undefined;
   const target = record.kind === 'reaction' ? record.messageId : record.replyToMessageId;
   const open = await rows<Closing>(w.tx, `SELECT * FROM plg_idaria_agent_facilitator_closings WHERE facilitation_id = $1 AND kind = 'session' AND ended_at IS NULL AND requires_confirmation AND result_status IS NULL ORDER BY started_at`, [w.f.id]);
@@ -300,7 +300,7 @@ async function consentAnswer(w: Work, record: ConversationMessageRecord, bySessi
     return { outcome: 'session_objection_without_reason' };
   }
   await setObjection(w, closing, principal, { reason, messageId: record.messageId });
-  // Drawn from the session's own closing scope: it outlives the facilitation's.
+  // Drawn from the session's own closing scope: it outlives the moderation's.
   w.post({ purpose: 'session_objection', key: `${closing.id}:${record.eventId}`, to: 'group', deliveryClass: 'droppable', versionBound: false, closingEvent: closing.eventId, text: t.summaryObjection(voter, reason) });
   return { outcome: 'session_objection' };
 }
@@ -348,7 +348,7 @@ async function windowEnded(w: Work, closingId: string): Promise<void> {
     purpose: 'session_consent_hint',
     key: `${closing.id}:unverified`,
     to: 'group',
-    ...(session?.conversationId ? { conversationId: session.conversationId } : {}),
+    ...(session?.chatId ? { chatId: session.chatId } : {}),
     deliveryClass: 'droppable',
     versionBound: false,
     closingEvent: closing.eventId,
@@ -370,17 +370,17 @@ async function sessionConsentElectorate(w: Work, closing: Closing): Promise<Fina
   return { state: 'retry', at: new Date(Math.min(w.now.getTime() + FINAL_ELECTORATE_RETRY_MS, giveUpAt)) };
 }
 
-// ── sessions at the end of the facilitation (criterion 49) ─────────────────
+// ── sessions at the end of the moderation (criterion 49) ─────────────────
 
 /** A scheduled session that will not take place: cancelled, with one short
- *  note in its own conversation. */
+ *  note in its own chat. */
 async function cancelScheduled(w: Work, session: Session): Promise<void> {
   await update(w.tx, SESSIONS, { id: session.id }, { status: 'cancelled' });
   w.bump();
   await w.event('session_cancelled', 'engine', { sessionId: session.id });
-  if (!session.conversationId) return;
-  // Drawn from the session's own closing scope: the facilitation's
-  // moderation is over, and so is the reservation of that conversation.
+  if (!session.chatId) return;
+  // Drawn from the session's own closing scope: the moderation's
+  // moderation is over, and so is the reservation of that chat.
   const closing = await openClosing(w.tx, { facilitationId: w.f.id, kind: 'session', sessionId: session.id, document: sessionTexts(w.f.language).sessionCancelledThere(sessionTitleOf(session, w.f)), requiresConfirmation: false, now: w.now });
   await patchClosing(w.tx, closing.id, { ...finalPatch({ status: 'published' }, w.now), part: 'done', endedAt: w.now, deliveryStatus: 'pending' });
   postDocument(w, session, closing, closing.document, 'session_cancelled');
@@ -399,7 +399,7 @@ export async function sessionsAtConclusion(w: Work): Promise<void> {
 /** A live session at the end: an ad-hoc meeting just ends, an agreed
  *  session gets its binding close. */
 async function endLive(w: Work, session: Session, opts: { stopped?: boolean } = {}): Promise<void> {
-  if (session.title === null && session.scheduledStart === null && session.conversationId === null) {
+  if (session.title === null && session.scheduledStart === null && session.chatId === null) {
     await update(w.tx, SESSIONS, { id: session.id }, { status: 'closed', endedAt: w.now });
     return;
   }
@@ -425,7 +425,7 @@ export async function sessionsAtAbort(w: Work): Promise<void> {
   await w.tx.query(`UPDATE plg_idaria_agent_facilitator_jobs SET status = 'cancelled', finished_at = $2 WHERE facilitation_id = $1 AND status = 'pending' AND kind = 'session_confirmation'`, [w.f.id, w.now]);
 }
 
-/** The chat phase of a facilitation that closed regularly ends with it. */
+/** The chat phase of a moderation that closed regularly ends with it. */
 async function chatPhaseEnds(w: Work): Promise<void> {
   await w.tx.query(`UPDATE ${SESSIONS} SET status = 'closed', ended_at = $2 WHERE facilitation_id = $1 AND kind = 'async' AND status = 'live'`, [w.f.id, w.now]);
   for (const session of await store.listSessions(w.tx, w.f.id)) {
@@ -434,10 +434,10 @@ async function chatPhaseEnds(w: Work): Promise<void> {
   }
 }
 
-/** Consent answers to a session summary in the home conversation (a reply to
+/** Consent answers to a session summary in the home chat (a reply to
  *  the summary of a session that ran there). */
 const homeConsentAnswers: InboundHandler = async ({ w, record }) => {
-  if (record.conversationId !== w.f.conversationId) return undefined;
+  if (record.chatId !== w.f.chatId) return undefined;
   return consentAnswer(w, record);
 };
 
@@ -452,7 +452,7 @@ const openConfirmations = (w: Work): Promise<Closing[]> =>
  * `active` scope is held in its bounded deadline wait, and only consent
  * answers, status and stop are taken). When they have ended it runs once
  * with their outcomes: a summary that was not confirmed ends the
- * facilitation with an abort report naming it.
+ * moderation with an abort report naming it.
  */
 async function deadlineWait(w: Work): Promise<boolean> {
   if (w.f.phase !== 'active') return false;

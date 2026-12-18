@@ -1,9 +1,9 @@
-// byte5ai/idaria ADR 0426: the user purge reaches the facilitation tables
+// byte5ai/idaria ADR 0426: the user purge reaches the moderation tables
 // through `permissions.sql.tables` in the manifest. The kernel stores the
 // declaration at activation and executes it itself, also after an uninstall,
 // so a wrong declaration is only noticed when a person is erased. This suite
 // reads the declaration with the kernel's own reader, checks it against the
-// tables the migrations create, and runs it against a real facilitation the
+// tables the migrations create, and runs it against a real moderation the
 // way the kernel's plugin layer does (pluginPersonDataSql.ts).
 
 import assert from 'node:assert/strict';
@@ -182,7 +182,7 @@ async function matching(table: SqlTableDeclaration & { person: PersonRowDeclarat
 }
 
 test('a purge of one participant runs through, keeps the group rows and leaves the facilitation working', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pd-purge', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('pd-purge', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { method: 'single', options: ['Harbour', 'Old Town'] });
   await h.kernel.say(conv, 'anna', 'A');
   await h.kernel.say(conv, 'bert', 'B');
@@ -212,17 +212,17 @@ test('a purge of one participant runs through, keeps the group rows and leaves t
   assert.ok(votes.some((c) => c.participantPrincipal === PSEUDONYM));
 
   // The others go on, and the erased vote still counts. A person who is
-  // still a member of the conversation is a participant again under their
+  // still a member of the chat is a participant again under their
   // own key once the engine reads the member list: the purge erases data,
   // not a membership.
   await h.kernel.say(conv, 'cara', 'A');
   await h.settle();
-  const status = await h.tool('facilitation_status', {}, { conversation: conv });
+  const status = await h.tool('facilitation_status', {}, { chat: conv });
   assert.match(status, /Provisional tally: Harbour 2, Old Town 1/);
 });
 
 test('the event log stays append-only for everything but the purge pseudonym', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pd-append-only', [ANNA, BERT]);
+  const conv = h.kernel.chat('pd-append-only', [ANNA, BERT]);
   const f = await startActive(h, conv, { method: 'single', options: ['Harbour', 'Old Town'] });
   const events = 'plg_idaria_agent_facilitator_events';
   await assert.rejects(h.db.pool.query(`UPDATE ${events} SET kind = 'edited' WHERE facilitation_id = $1`, [f.id]), /append-only/);

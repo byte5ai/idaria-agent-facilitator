@@ -1,4 +1,4 @@
-// The operator's facilitations view: what can be checked without a browser.
+// The administrator's moderations view: what can be checked without a browser.
 // (Rendering is checked in Chrome with scripts/ui-preview.mjs.)
 
 import assert from 'node:assert/strict';

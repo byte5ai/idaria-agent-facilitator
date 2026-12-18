@@ -1,5 +1,64 @@
 # Changelog
 
+## 2.0.0
+
+### Changed (breaking)
+
+- **Code names follow the kernel's glossary names** (byte5ai/idaria#2978,
+  `@idaria/plugin-api` 2.0.0, ADR 0462, 0466, 0467, 0470, 0476, 0477, 0479). The kernel renamed its code names as a
+  hard cut, so this change runs on a 2.x kernel only (`compat.core: ">=2.4.0 <3.0"`, peer
+  `>=2.4.0` and exact dev dependency `2.4.0`, the API of the first kernel release with those names), and the released 1.x versions do not run there. The
+  release that carries it is the new major 2.0.0.
+  - Manifest: `kind: blueprint`, block `blueprint:` with id `moderator`; `omits` `fast_lane`
+    and `helper` (were `fast_path`, `sub_agent`); `adds` `chat_messages` and `own_bot_send`;
+    `requires` `own_bot`; `provides` `moderationEngine@1`; services `chatMessages@^2`,
+    `chatMessages@1`, `chatSend@^2`, `chatEvents@1`, `chatRosters@1`,
+    `moderation.followup@1`. The privacy note names the mode `shielded`.
+  - Kernel contract: `chatId` in every request and record, `sendToChat`, `reserveChat`,
+    `releaseChat`, target kind `chat`, refusal `chat_busy`, card candidates `chat_members`,
+    `ChatSendCapabilities.asOwnBot`, `AgentProfile.blueprintSettings`,
+    `blueprintProcesses:moderator`, end-of-service reason `blueprint_plugin_removed`,
+    `FollowupGrant.moderationId`, `ctx.adminSession`. The bare first major of the message
+    service is asked as `chatMessages`.
+  - Own code: every identifier that held a chat id or named a chat says `chat`
+    (`Facilitation.chatId`, `Session.chatId`, `OutboxPayload.chatId`, `findLiveByChat`,
+    `syncSessionChats`, …); `src/http/operatorApi.ts` is `src/http/adminApi.ts`. The
+    moderations API answers `chatId`, and `unknown_admin` where it answered
+    `unknown_operator`; the engine's own refusals are `chat_taken` and `foreign_chat`.
+  - Migration `0013_chat_names.sql` moves stored JSON to the new names
+    (`outbox.payload.chatId`, `sessions.capability_snapshot.chatId`, card candidates
+    `chat_members`). The columns `conversation_id` keep their name and are read as
+    `chatId`; rows of the append-only event log are not rewritten.
+  - Unchanged: plugin id `@idaria/agent-facilitator`, schema, roles and tables, the tools
+    (`facilitation_*`), setup keys, the access scope `facilitation.content`, the routes, the
+    stored actors `facilitator` and `operator` and the event kind `operator_access`, and the
+    session key `facilitation:<id>` of a moderator turn (the kernel's prefix in front of it
+    is now `moderation:`, and the kernel does not move the old history rows).
+  - `docs/acceptance-matrix.md` names the kernel's test files as they are called now, under the
+    kernel's folder `kernel/` (was `middleware/`). CI, the zip ingest mirror test and
+    `scripts/ui-preview.mjs` read the kernel's files from `kernel/` too.
+  - README: needs `@idaria/channel-teams` >= 0.59.0 and, for follow-ups,
+    `@idaria/integration-microsoft365` >= 0.16.0; the forced privacy mode is
+    `IDARIA_PRIVACY_FORCE_SHIELDED`.
+
+### Changed
+
+- **Texts use the words of the glossary** (byte5ai/idaria `docs/terminology.md`, binding
+  since 2026-12-08; ADR 0456, 0457, 0464). What people read now says moderator and
+  moderation (formerly facilitator, facilitation), blueprint (archetype), chat
+  (conversation, "Unterhaltung"), administrator (operator) and kernel (middleware): the
+  messages the moderator posts in English and German, tool descriptions and tool answers,
+  refusals, log lines, the manifest's labels, descriptions and set-up guide, the
+  moderations view, README, AGENTS.md and code comments. The blueprint's label is
+  "Moderator" / "Moderators" ("Moderatoren"), the navigation entry "Moderations", the
+  protocol line "Moderator: <name>", the result status "not confirmed (moderation
+  stopped)". Code names are the subject of the entry above; 2.0.0 keeps the plugin id, the
+  tool names (`facilitation_*`), tables, config keys, the access scope
+  `facilitation.content`, routes and the session key. Tests that assert the texts are adjusted; test names are unchanged. The
+  interface for administrators is called idaria Admin (formerly "the web UI") and the
+  standard source of the store the idaria Hub, in README, comments and the error message of
+  the packaging script.
+
 ## 1.10.0
 
 ### Added

@@ -1,5 +1,5 @@
 // D25 (live): "the protocol goes to the participants by mail" had no effect.
-// The mail was only ever sent when an operator had switched it on for the
+// The mail was only ever sent when an administrator had switched it on for the
 // whole instance; a request could not ask for it.
 
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ let h: Harness;
 let followup: FakeFollowup;
 before(async () => {
   if (PG_SKIP) return;
-  // The instance default: protocol mail is NOT switched on by the operator.
+  // The instance default: protocol mail is NOT switched on by the administrator.
   h = await createHarness({ start: '2026-11-18T09:00:00Z' });
   followup = new FakeFollowup();
   h.kernel.followup = followup;
@@ -25,7 +25,7 @@ after(async () => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function vote(conv: string, who: string[]): Promise<void> {
   for (const person of who) {
     await h.kernel.say(conv, person, 'A');
@@ -37,7 +37,7 @@ const VOTE = { goal: 'Pick a venue', method: 'single', options: ['Harbour', 'Gar
 const mailEvents = async (conv: string) => (await store.listEvents(h.db.pool, (await h.facilitation(conv)).id, ['protocol_mail'])).map((e) => e.payload);
 
 test('a facilitation set up with the protocol by mail sends it through the follow-up service, and says so only then', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pm-asked', [ANNA, BERT]);
+  const conv = h.kernel.chat('pm-asked', [ANNA, BERT]);
   const started = await tool(conv, 'facilitation_start', { ...VOTE, protocolByMail: true });
   assert.doesNotMatch(started, /mail is not available/i);
   assert.match(posts(conv)[0] ?? '', /\nProtocol: after the close it also goes by mail to the participants whose address the channel knows\.\n/);
@@ -52,7 +52,7 @@ test('a facilitation set up with the protocol by mail sends it through the follo
 });
 
 test('without the wish no mail is sent and none is announced', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pm-not-asked', [ANNA, BERT]);
+  const conv = h.kernel.chat('pm-not-asked', [ANNA, BERT]);
   await tool(conv, 'facilitation_start', VOTE);
   assert.doesNotMatch(posts(conv)[0] ?? '', /mail/i);
   const before = followup.mails.length;
@@ -63,7 +63,7 @@ test('without the wish no mail is sent and none is announced', { skip: PG_SKIP }
 });
 
 test('a mail that was refused or whose outcome is unknown is never called sent, and each recipient has its outcome on record', { skip: PG_SKIP }, async () => {
-  const refused = h.kernel.conversation('pm-refused', [ANNA, BERT]);
+  const refused = h.kernel.chat('pm-refused', [ANNA, BERT]);
   await tool(refused, 'facilitation_start', { ...VOTE, protocolByMail: true });
   followup.configured = false;
   try {
@@ -75,7 +75,7 @@ test('a mail that was refused or whose outcome is unknown is never called sent, 
   assert.ok(posts(refused).some((p) => /^The protocol could not be mailed \(no calendar integration is set up for this instance\)/.test(p)));
   assert.deepEqual(await mailEvents(refused), [{ outcome: 'not_configured', recipients: [{ address: 'anna@example.com', outcome: 'not_sent' }, { address: 'bert@example.com', outcome: 'not_sent' }] }]);
 
-  const unknown = h.kernel.conversation('pm-unknown', [ANNA, BERT]);
+  const unknown = h.kernel.chat('pm-unknown', [ANNA, BERT]);
   await tool(unknown, 'facilitation_start', { ...VOTE, protocolByMail: true });
   followup.afterEffects.set('sendMail', 'throw');
   try {
@@ -88,7 +88,7 @@ test('a mail that was refused or whose outcome is unknown is never called sent, 
 });
 
 test('asked for on an instance without a mail integration: said at the start, nothing is promised', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pm-no-service', [ANNA, BERT]);
+  const conv = h.kernel.chat('pm-no-service', [ANNA, BERT]);
   h.kernel.followup = undefined;
   try {
     const started = await tool(conv, 'facilitation_start', { ...VOTE, protocolByMail: true });

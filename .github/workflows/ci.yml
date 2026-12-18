@@ -48,7 +48,7 @@ jobs:
           ref: ${{ inputs.kernel_ref || 'main' }}
           path: odoo-bot
           sparse-checkout: |
-            middleware/src/plugins/zipExtractor.ts
+            kernel/src/plugins/zipExtractor.ts
           sparse-checkout-cone-mode: false
 
       - uses: actions/setup-node@v4

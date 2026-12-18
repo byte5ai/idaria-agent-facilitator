@@ -1,4 +1,4 @@
-// The facilitation lock behind a transaction-mode pooler (1.0.5).
+// The moderation lock behind a transaction-mode pooler (1.0.5).
 //
 // Live, a mention was not processed: "its lock was not free within 15015 ms",
 // for minutes, while the engine was doing nothing. The instance reaches
@@ -89,7 +89,7 @@ test('a whole facilitation runs behind a pooler in transaction mode', { skip: PG
     const engine = new FacilitationEngine({ kernel: { ...kernel, db: () => pooled.db }, config: h.engine.core.config, clock: h.clock, log: () => undefined });
     await engine.start();
     h.engine = engine;
-    const conv = h.kernel.conversation('behind-a-pooler', [ANNA, BERT]);
+    const conv = h.kernel.chat('behind-a-pooler', [ANNA, BERT]);
     await startActive(h, conv, { method: 'single', options: ['Thai', 'Pizza'] });
     await h.kernel.say(conv, 'anna', 'A');
     await h.kernel.say(conv, 'bert', 'A');

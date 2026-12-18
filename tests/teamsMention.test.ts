@@ -1,6 +1,6 @@
 // D36: a mention as Teams writes it. The stored text carries the mentioned
 // display name without an "@", several words and parentheses included
-// ("Mona (Test) erledigt 1"); that the message addresses the facilitator is
+// ("Mona (Test) erledigt 1"); that the message addresses the moderator is
 // the kernel's statement on the record, not something read from the text.
 
 import assert from 'node:assert/strict';
@@ -35,10 +35,10 @@ test('the mention at the start of a text is taken off as the channel wrote it', 
   assert.equal(addressed('@Bert Mona (Test) status'), 'status', 'more than one mention');
   // What follows the name is kept as it is.
   assert.equal(withoutMention('Mona (Test) halte bitte als Aufgabe fest: Raum buchen.', NAMES, true), 'halte bitte als Aufgabe fest: Raum buchen.');
-  // The kernel knows the facilitator as "Mona", Teams shows "Mona (Test)".
+  // The kernel knows the moderator as "Mona", Teams shows "Mona (Test)".
   assert.equal(normaliseCommand('Mona (Test) erledigt 1', { names: ['Mona', 'mona'], addressed: true }), 'erledigt 1');
   assert.equal(normaliseCommand('Mona (bitte) erledigt 1', { names: ['Mona'], addressed: false }), 'mona (bitte) erledigt 1');
-  // A name that only begins like the facilitator's is no mention.
+  // A name that only begins like the moderator's is no mention.
   assert.equal(addressed('Monalisa status'), 'monalisa status');
 
   // Without the kernel's statement only the whole name is a mention: a
@@ -74,8 +74,8 @@ async function teams(conv: string, who: string, text: string): Promise<'engine' 
 }
 
 async function followUp(conv: string, count: number) {
-  h.kernel.conversation(conv, [ANNA, BERT]);
-  const at = { agent: 'mona', conversation: conv };
+  h.kernel.chat(conv, [ANNA, BERT]);
+  const at = { agent: 'mona', chat: conv };
   await h.tool('facilitation_start', { goal: `Next steps ${conv}`, followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true }, at);
   for (let n = 1; n <= count; n += 1) {
     await h.tool('facilitation_record_action_item', { description: `Task ${String(n)}`, owner: 'Anna', dueDate: inHours(48) }, at);
@@ -114,7 +114,7 @@ test('scenario A, follow-up: "Mona (Test) erledigt 1" is taken by the engine, th
 });
 
 test('scenario B, during a vote: a request with a real mention that does not end in "?" gets its turn, and a command after a mention is read', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tm-vote', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('tm-vote', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] }, 'mona');
   const turns = h.kernel.turns.length;
   h.kernel.onTurn = () => 'Noted, I put that to the group after the vote.';
@@ -142,7 +142,7 @@ test('scenario B, during a vote: a request with a real mention that does not end
 // ── 1.5.2 ───────────────────────────────────────────────────────────────────
 
 test('a ballot after a mention is a ballot: "Mona (Test) A" is counted for its author, without a model', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tm-ballot', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('tm-ballot', [ANNA, BERT, CARA]);
   const f = await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] }, 'mona');
   const turns = h.kernel.turns.length;
   await teams(conv, 'anna', 'Mona (Test) A');

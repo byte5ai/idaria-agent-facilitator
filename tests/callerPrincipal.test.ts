@@ -10,7 +10,7 @@ import { test } from 'node:test';
 
 import { resolveContext } from '../src/tools/toolkit.js';
 
-const base = { agentSlug: 'nora-test', channelType: 'discord', conversationId: 'c-1' };
+const base = { agentSlug: 'nora-test', channelType: 'discord', chatId: 'c-1' };
 
 test('K1: the caller is keyed like a message author, not by the routing principal', () => {
   assert.equal(
@@ -27,7 +27,7 @@ test('K1: the caller is keyed like a message author, not by the routing principa
   );
 });
 
-test('K1: a kernel that already states the conversation form is taken as is', () => {
+test('K1: a kernel that already states the chat form is taken as is', () => {
   assert.equal(
     resolveContext({ ...base, channelType: 'teams', callerPrincipalId: 'user:aad-marcel', callerUserRef: { kind: 'teams-aad', id: 'AAD-Marcel' } }).callerPrincipalId,
     'user:aad-marcel',

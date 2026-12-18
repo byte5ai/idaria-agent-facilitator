@@ -25,9 +25,9 @@ const lockRows = async (conv: string): Promise<number> =>
   (await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_locks WHERE facilitation_id = $1', [(await h.facilitation(conv)).id])).rows.length;
 
 async function withReminderDue(id: string): Promise<string> {
-  const conv = h.kernel.conversation(id, [ANNA, BERT]);
+  const conv = h.kernel.chat(id, [ANNA, BERT]);
   const deadline = new Date(h.clock.now().getTime() + 3 * HOUR_MS).toISOString();
-  await h.tool('facilitation_start', { goal: 'Pick a venue', method: 'single', options: ['Harbour', 'Garden'], deadline, reminderMinutesBefore: [60], open: true }, { conversation: conv });
+  await h.tool('facilitation_start', { goal: 'Pick a venue', method: 'single', options: ['Harbour', 'Garden'], deadline, reminderMinutesBefore: [60], open: true }, { chat: conv });
   // As live: the private reminder cannot arrive, which adds a neutral note.
   h.kernel.dmBlocked.set('user:anna', 'app_not_installed');
   h.kernel.dmBlocked.set('user:bert', 'app_not_installed');
@@ -43,7 +43,7 @@ test('a mention right after a reminder is processed, and the lock is free afterw
     const answered = h.kernel.turns.length;
     await h.kernel.say(conv, 'anna', 'Mira, how long is the vote still open?');
     await h.settle();
-    assert.equal(h.kernel.turns.length, answered + 1, 'the mention reached the facilitator');
+    assert.equal(h.kernel.turns.length, answered + 1, 'the mention reached the moderator');
     await h.kernel.say(conv, 'anna', 'A');
     await h.settle();
     assert.deepEqual((await outcomes(conv)).slice(-2), ['free_text', 'ballot']);

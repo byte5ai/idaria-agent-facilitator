@@ -124,7 +124,7 @@ export interface EvaluationInput {
   /** "Every participant" means every active participant. */
   activeParticipants: readonly string[];
   closeRule: CloseRule;
-  /** The deadline (of the facilitation or of the runoff round) has passed. */
+  /** The deadline (of the moderation or of the runoff round) has passed. */
   deadlineReached: boolean;
   /** Consent only: the step's consent window has ended. `undefined`: the
    *  step has no window (opened before windows existed); then it is decided

@@ -22,14 +22,14 @@ after(async () => {
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
 const last = (conv: string): string => posts(conv).at(-1) ?? '';
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string, opts = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
   await h.settle();
   return record;
 }
-/** A reply to the facilitator's last message: what it hears in follow-up
- *  without a turn of the facilitator being started (a mention starts one). */
+/** A reply to the moderator's last message: what it hears in follow-up
+ *  without a turn of the moderator being started (a mention starts one). */
 async function reply(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text, { replyTo: h.kernel.groupPosts(conv).at(-1)?.messageId ?? '' });
   await h.settle();
@@ -69,7 +69,7 @@ test('templates are in the language of the facilitation and an agenda of the gro
 });
 
 test('an agenda is announced in the handshake, the opening step is the handshake, the first working step opens with its instruction', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pr-agenda', FOUR);
+  const conv = h.kernel.chat('pr-agenda', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', format: 'decision' });
   await tool(conv, 'facilitation_open');
   const [handshake, step] = posts(conv);
@@ -79,7 +79,7 @@ test('an agenda is announced in the handshake, the opening step is the handshake
 });
 
 test('silent voices: before a discussion closes, whoever has not contributed is invited privately; the group line names nobody', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pr-silent', FOUR);
+  const conv = h.kernel.chat('pr-silent', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Team rules', definitionOfDone: 'Rules agreed', agenda: [{ kind: 'discuss', title: 'Discuss the rules' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
   for (const who of ['anna', 'bert', 'cara']) {
@@ -103,7 +103,7 @@ test('silent voices: before a discussion closes, whoever has not contributed is 
 });
 
 test('timebox: when it ends the engine says where the step stands and the group decides to extend or close; nothing closes silently', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pr-timebox', FOUR);
+  const conv = h.kernel.chat('pr-timebox', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Ideas for the offsite', definitionOfDone: 'Ideas collected', agenda: [{ kind: 'collect', title: 'Collect ideas', timeboxMinutes: 10 }, { kind: 'discuss', title: 'Discuss' }] });
   await tool(conv, 'facilitation_open');
   assert.match(last(conv), /^Step 1 of 2: Collect ideas\. .* Timebox until /);
@@ -137,7 +137,7 @@ test('timebox: when it ends the engine says where the step stands and the group 
 });
 
 test('a proposal: an objection keeps it from holding, agreeing lifts it, it holds when its window ends (not when everybody agreed); one at a time', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pr-proposal', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('pr-proposal', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', { goal: 'Offsite', definitionOfDone: 'Plan agreed', agenda: [{ kind: 'discuss', title: 'Discuss' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
   assert.match(await tool(conv, 'facilitation_propose_summary', { text: 'We want an offsite in spring, within budget.' }), /put to the group/);
@@ -163,13 +163,13 @@ test('a proposal: an objection keeps it from holding, agreeing lifts it, it hold
 });
 
 test('retrospective: ideas without mentions, clusters and decisions by consent, action items confirmed by their owners, protocol, reminder before the due date', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pr-retro', FOUR);
+  const conv = h.kernel.chat('pr-retro', FOUR);
   const turns = h.kernel.turns.length;
   await tool(conv, 'facilitation_start', { goal: 'Retrospective sprint 12', definitionOfDone: 'Actions with owners are agreed', format: 'retrospective', followUp: true });
   await tool(conv, 'facilitation_open');
   assert.match(posts(conv)[1] ?? '', /^Step 2 of 7: What went well, what did not\./);
 
-  // Collected without mentioning the facilitator and without a model.
+  // Collected without mentioning the moderator and without a model.
   await say(conv, 'anna', 'Releases were calm');
   await say(conv, 'bert', 'Too many meetings');
   await say(conv, 'cara', 'Standups ran long');
@@ -222,7 +222,7 @@ test('retrospective: ideas without mentions, clusters and decisions by consent, 
   await tool(conv, 'facilitation_step', { action: 'close' });
   await tool(conv, 'facilitation_step', { action: 'close' });
   const closing = last(conv);
-  assert.match(closing, /^Proposal: close the facilitation with this summary:\nDecisions:\n- Standups are capped at 10 minutes\n- One meeting-free day per week\nNext steps:\n- #1 Set a 10-minute timer in standups \(Cara, due .*\): open\n- #2 Block Wednesdays.*\nOpen points:\n- Tooling for release notes/);
+  assert.match(closing, /^Proposal: close the moderation with this summary:\nDecisions:\n- Standups are capped at 10 minutes\n- One meeting-free day per week\nNext steps:\n- #1 Set a 10-minute timer in standups \(Cara, due .*\): open\n- #2 Block Wednesdays.*\nOpen points:\n- Tooling for release notes/);
   assert.equal((await h.facilitation(conv)).phase, 'active', 'the group confirms before anything closes');
   await everybody(conv, 'agreed');
   const closed = await h.facilitation(conv);
@@ -243,20 +243,20 @@ test('retrospective: ideas without mentions, clusters and decisions by consent, 
   assert.deepEqual(h.kernel.dms.slice(dms).map((d) => d.principal), ['user:bert']);
   assert.match(h.kernel.dms.at(-1)?.text ?? '', /Hello Bert, action item #2 is due .*answer me here with "done 2", or write it in the group and mention me/);
   assert.doesNotMatch(last(conv), /action item #2 is due/, 'privately only: the group is not pinged as well');
-  // In follow-up the facilitator hears a reply to one of its messages.
+  // In follow-up the moderator hears a reply to one of its messages.
   await reply(conv, 'cara', 'done 2');
   assert.equal(last(conv), 'Cara, action item #2 is not yours to close.');
   await reply(conv, 'bert', 'done 2');
   assert.equal(last(conv), 'Done, thank you Bert: #2 Block Wednesdays in the team calendar');
   assert.equal((await h.facilitation(conv)).followupState, 'active', 'one item is still open');
   await reply(conv, 'cara', 'erledigt 1');
-  assert.equal(last(conv), 'The follow-up of the action items has ended. I am no longer reading this conversation.');
+  assert.equal(last(conv), 'The follow-up of the action items has ended. I am no longer reading this chat.');
   assert.equal((await h.facilitation(conv)).followupState, 'ended');
   assert.equal(h.kernel.subscriptions.has(`mira|teams|${conv}`), false);
 });
 
 test('follow-up ends by itself 7 days (the grace) after the last due date; ended_at and retention count from there', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pr-followup-end', [ANNA, BERT]);
+  const conv = h.kernel.chat('pr-followup-end', [ANNA, BERT]);
   await tool(conv, 'facilitation_start', { goal: 'Next steps', definitionOfDone: 'Owners agreed', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
   await tool(conv, 'facilitation_record_action_item', { description: 'Write the summary', owner: 'Anna', dueDate: inDays(2) });
@@ -281,7 +281,7 @@ test('follow-up ends by itself 7 days (the grace) after the last due date; ended
 });
 
 test('a deciding step without options waits for them; setting them announces how to vote, and the vote concludes', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pr-setdecision', [ANNA, BERT]);
+  const conv = h.kernel.chat('pr-setdecision', [ANNA, BERT]);
   await tool(conv, 'facilitation_start', { goal: 'Where to eat', definitionOfDone: 'A place is chosen', format: 'decision' });
   await tool(conv, 'facilitation_open');
   await say(conv, 'anna', 'Thai');
@@ -300,7 +300,7 @@ test('a deciding step without options waits for them; setting them announces how
 });
 
 test('review 7: while a consent vote is open, a free-standing answer is a ballot; only a reply to the proposal answers the proposal', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pr-consent-vs-proposal', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('pr-consent-vs-proposal', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', { goal: 'Buy the tool', definitionOfDone: 'Decided by consent', method: 'consent', statement: 'We buy the tool this quarter' });
   await tool(conv, 'facilitation_open');
   const f = await h.facilitation(conv);

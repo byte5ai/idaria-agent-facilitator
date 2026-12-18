@@ -2,7 +2,7 @@
 //
 // The handshake announces how to contribute ("A > C > B"). A message that is
 // such a ballot from its first to its last character counts at once. Anything
-// else is free text and goes to the facilitator's turn; what is read from it
+// else is free text and goes to the moderator's turn; what is read from it
 // counts only after its author confirmed. So this parser is strict on purpose:
 // when in doubt it says "not a ballot", never "probably this".
 

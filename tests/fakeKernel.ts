@@ -6,19 +6,19 @@
 // same database. Authorship is whatever `say()` was called with: the channel
 // states it, the engine can only read it.
 
-import { EXECUTION_GRANT_RULES, EXECUTION_SCOPE_PHASES, SESSION_CONVERSATION_TRANSITIONS } from '@idaria/plugin-api';
+import { EXECUTION_GRANT_RULES, EXECUTION_SCOPE_PHASES, LINKED_CHAT_TRANSITIONS } from '@idaria/plugin-api';
 import type {
   LinkRequest,
   LinkRequestReply,
-  SessionConversationState,
+  LinkedChatState,
   AddressedMessageReply,
   AddressedMessageRequest,
   AuthorizeActionRequest,
   ChannelReadinessReport,
   ChannelReadinessService,
-  ConversationMessageMode,
-  ConversationMessageRecord,
-  ConversationMessagesService,
+  ChatMessageMode,
+  ChatMessageRecord,
+  ChatMessagesService,
   ExecutionActionType,
   ExecutionAuthorization,
   ExecutionAuthorizationService,
@@ -32,20 +32,20 @@ import type {
   ExecutionRefusalCode,
   ExecutionScopeKind,
   ExecutionTarget,
-  FacilitationFollowupService,
+  ModerationFollowupService,
   GrantOperation,
   GrantRefusalCode,
   OpenExecutionScopeRequest,
   PrivateMessageReply,
   PrivateMessageRequest,
-  ProcessConversationMessageRecord,
-  ProcessConversationMessagesService,
+  ProcessChatMessageRecord,
+  ProcessChatMessagesService,
   ProcessMessageScope,
   ScopedAgentTurnOutcome,
   ScopedAgentTurnRequest,
   ScopedAgentTurnService,
-  ScopedConversationSendRequest,
-  ScopedConversationSendService,
+  ScopedChatSendRequest,
+  ScopedChatSendService,
   ScopedReactionOutcome,
   ScopedSendOutcome,
   SendAuthorization,
@@ -58,10 +58,10 @@ import type { CardAnswerValue, CardSupport, CardUpdate, QuestionCard } from '../
 import type { Clock } from '../src/clock.js';
 import type { Db } from '../src/db/pool.js';
 import type {
-  ConversationEventsService,
-  ConversationMembershipEvent,
-  ConversationRoster,
-  ConversationRostersService,
+  ChatEventsService,
+  ChatMembershipEvent,
+  ChatRoster,
+  ChatRostersService,
   Kernel,
 } from '../src/kernel.js';
 
@@ -94,7 +94,7 @@ export function fakeClock(start: string | Date = '2026-11-18T09:00:00Z'): FakeCl
 
 export interface Post {
   as: string;
-  conversationId: string;
+  chatId: string;
   text: string;
   mentions: { user: string; text: string }[];
   poll?: unknown;
@@ -102,7 +102,7 @@ export interface Post {
   /** The id answers and updates of the card refer to. */
   cardMessageId?: string;
   messageId: string;
-  /** The facilitation the post was authorized for. */
+  /** The moderation the post was authorized for. */
   processId?: string;
 }
 
@@ -110,7 +110,7 @@ export interface DirectMessage {
   as: string | undefined;
   principal: string;
   text: string;
-  /** The facilitation the message was authorized for. */
+  /** The moderation the message was authorized for. */
   processId?: string;
   /** The platform id the channel reported for it. */
   messageId?: string;
@@ -139,12 +139,12 @@ export interface FakeReservation {
   agentSlug: string;
   processId: string;
   channelType: string;
-  conversationId: string;
+  chatId: string;
   role: 'home' | 'session';
   reservedAt: string;
   releasedAt?: string;
   /** `session` role: the session state the kernel reads by (#2076). */
-  sessionState?: SessionConversationState;
+  sessionState?: LinkedChatState;
   sessionId?: string;
 }
 
@@ -177,7 +177,7 @@ export interface FakeGrant {
 }
 
 export interface FakeProcessSubscription extends ProcessMessageScope {
-  mode: ConversationMessageMode;
+  mode: ChatMessageMode;
   ended: boolean;
 }
 
@@ -185,7 +185,7 @@ export interface FakeProcessSubscription extends ProcessMessageScope {
 export type TurnAnswer = { outcome: 'refused'; code: string; message: string } | { outcome: 'failed'; message: string } | { outcome: 'completed'; text: string };
 
 export interface SayOptions {
-  /** The channel states that the message addresses the facilitator, however
+  /** The channel states that the message addresses the moderator, however
    *  the mention stands in the text (Teams: the display name, without "@"). */
   addressed?: boolean;
   replyTo?: string;
@@ -194,11 +194,11 @@ export interface SayOptions {
   at?: string;
 }
 
-/** A stand-in for the M365 connector's `facilitation.followup`: it refuses
+/** A stand-in for the M365 integration's `moderation.followup`: it refuses
  *  anybody outside the grant, answers on a quarter-hour grid in UTC, and
  *  never returns anything but busy intervals. */
-export class FakeFollowup implements FacilitationFollowupService {
-  readonly calls: { method: string; grant: { facilitationId: string; allowed: readonly string[]; grantId?: string }; request: Record<string, unknown> }[] = [];
+export class FakeFollowup implements ModerationFollowupService {
+  readonly calls: { method: string; grant: { moderationId: string; allowed: readonly string[]; grantId?: string }; request: Record<string, unknown> }[] = [];
   /** Busy intervals per address; an address that is absent is "unknown". */
   readonly calendars = new Map<string, { start: string; end: string }[]>();
   readonly mails: { recipients: readonly string[]; subject: string; body: string }[] = [];
@@ -219,7 +219,7 @@ export class FakeFollowup implements FacilitationFollowupService {
     return value;
   }
 
-  /** The kernel's `grantVerification`, as the connector asks it (M1). */
+  /** The kernel's `grantVerification`, as the integration asks it (M1). */
   verify: ((request: { grantId: string; operation: GrantOperation; recipients: readonly string[] }) => { allowed: true } | { allowed: false; code: string; message: string }) | undefined;
   private operation: GrantOperation = 'send_mail';
 
@@ -234,7 +234,7 @@ export class FakeFollowup implements FacilitationFollowupService {
     return rejected.length > 0 ? { outcome: 'refused' as const, code: 'recipient_not_allowed' as const, message: 'outside the grant', rejected } : undefined;
   }
 
-  async freeBusy(grant: { facilitationId: string; allowed: readonly string[]; grantId?: string }, request: { attendees: readonly string[]; from: string; to: string }) {
+  async freeBusy(grant: { moderationId: string; allowed: readonly string[]; grantId?: string }, request: { attendees: readonly string[]; from: string; to: string }) {
     this.calls.push({ method: 'freeBusy', grant, request });
     await this.onCall('freeBusy');
     this.operation = 'free_busy';
@@ -246,7 +246,7 @@ export class FakeFollowup implements FacilitationFollowupService {
     };
   }
 
-  async createInvitation(grant: { facilitationId: string; allowed: readonly string[]; grantId?: string }, request: { attendees: readonly string[]; subject: string; start: string; end: string; body: string; online?: boolean }) {
+  async createInvitation(grant: { moderationId: string; allowed: readonly string[]; grantId?: string }, request: { attendees: readonly string[]; subject: string; start: string; end: string; body: string; online?: boolean }) {
     this.calls.push({ method: 'createInvitation', grant, request });
     await this.onCall('createInvitation');
     this.operation = 'create_invitation';
@@ -256,7 +256,7 @@ export class FakeFollowup implements FacilitationFollowupService {
     return this.finish('createInvitation', { outcome: 'created' as const, eventId: `event-${String(this.invitations.length)}`, ...(request.online && this.joinLinks ? { joinUrl: 'https://teams.example/join/1' } : {}) });
   }
 
-  async sendMail(grant: { facilitationId: string; allowed: readonly string[]; grantId?: string }, request: { recipients: readonly string[]; subject: string; body: string }) {
+  async sendMail(grant: { moderationId: string; allowed: readonly string[]; grantId?: string }, request: { recipients: readonly string[]; subject: string; body: string }) {
     this.calls.push({ method: 'sendMail', grant, request });
     await this.onCall('sendMail');
     this.operation = 'send_mail';
@@ -269,8 +269,8 @@ export class FakeFollowup implements FacilitationFollowupService {
   }
 }
 
-const scopeKey = (s: { agentSlug: string; channelType: string; conversationId: string }): string =>
-  `${s.agentSlug}|${s.channelType}|${s.conversationId}`;
+const scopeKey = (s: { agentSlug: string; channelType: string; chatId: string }): string =>
+  `${s.agentSlug}|${s.channelType}|${s.chatId}`;
 
 export class FakeKernel {
   /** The channel this simulated transport is. Teams unless a test names
@@ -279,18 +279,18 @@ export class FakeKernel {
   readonly posts: Post[] = [];
   readonly dms: DirectMessage[] = [];
   readonly turns: ScopedAgentTurnRequest[] = [];
-  readonly events: ConversationMessageRecord[] = [];
+  readonly events: ChatMessageRecord[] = [];
   readonly subscriptions = new Set<string>();
   /** Agents without an identity of their own on the channel. */
   readonly noIdentity = new Set<string>();
   /** Per agent: the channel types it has an identity of its own on. Absent:
    *  the simulated channel, unless the agent is in {@link noIdentity}. */
   readonly ownIdentities = new Map<string, string[]>();
-  /** Per agent: the archetype settings the operator set (`AgentProfile.archetypeSettings`). */
+  /** Per agent: the blueprint settings the administrator set (`AgentProfile.blueprintSettings`). */
   readonly agentSettings = new Map<string, Record<string, string | readonly number[]>>();
-  /** Per `agent|conversation`: what the readiness check reports missing. */
+  /** Per `agent|chat`: what the readiness check reports missing. */
   readonly notReady = new Map<string, { code: string; message: string }[]>();
-  /** `agent|conversation` keys whose missing consent a repair fixes; and the repairs asked for. */
+  /** `agent|chat` keys whose missing consent a repair fixes; and the repairs asked for. */
   readonly repairable = new Set<string>();
   readonly repairs: string[] = [];
   /** Principals a private message cannot reach, with the channel's code. */
@@ -299,22 +299,22 @@ export class FakeKernel {
    *  ('lost' delivers but reports failure: a lost confirmation; 'hang' never
    *  answers). */
   readonly sendFaults: Array<'throw' | 'lost' | 'hang' | { code: string; message: string }> = [];
-  /** Conversations a group send cannot reach right now, with the channel's
+  /** Chats a group send cannot reach right now, with the channel's
    *  code (a fault that lasts, unlike `sendFaults`). */
-  readonly blockedConversations = new Map<string, string>();
-  /** Answers the facilitator's turn; default: says nothing. */
+  readonly blockedChats = new Map<string, string>();
+  /** Answers the moderator's turn; default: says nothing. */
   onTurn: (request: ScopedAgentTurnRequest) => string | TurnAnswer | Promise<string | TurnAnswer> = () => '[silent]';
-  private followupService: FacilitationFollowupService | undefined;
-  get followup(): FacilitationFollowupService | undefined {
+  private followupService: ModerationFollowupService | undefined;
+  get followup(): ModerationFollowupService | undefined {
     return this.followupService;
   }
   /** The integration asks this kernel about every grant it is handed. */
-  set followup(service: FacilitationFollowupService | undefined) {
+  set followup(service: ModerationFollowupService | undefined) {
     this.followupService = service;
     if (service instanceof FakeFollowup) service.verify = (request) => this.verifyGrant(request);
   }
   snapshots = new Map<string, SessionCapabilitySnapshot>();
-  /** Display names and languages the kernel knows of facilitators. */
+  /** Display names and languages the kernel knows of moderators. */
   readonly names = new Map<string, string>();
   readonly languages = new Map<string, string>();
   /** Services a test wants to be absent. */
@@ -325,36 +325,36 @@ export class FakeKernel {
   private seq = 0;
   private readonly members = new Map<string, FakeUser[]>();
   private readonly partialRosters = new Set<string>();
-  /** Conversations the channel cannot list the members of (people still
+  /** Chats the channel cannot list the members of (people still
    *  write there under their names). */
   private readonly noRosters = new Set<string>();
-  /** Conversations the instance's default bot is not in. */
+  /** Chats the instance's default bot is not in. */
   readonly ownBotOnly = new Set<string>();
   /** A kernel that asks the channel as the agent named with a roster call. */
   rosterAsAgent = false;
   /** Every roster call, with the agent it named. */
-  readonly rosterAsks: Array<{ conversationId: string; agentSlug?: string; fresh?: boolean }> = [];
+  readonly rosterAsks: Array<{ chatId: string; agentSlug?: string; fresh?: boolean }> = [];
   /** What the channel declares about question cards. Undefined: a kernel or a
    *  channel without them (no `capabilities`, no `updateCard`). */
   cardSupport: CardSupport | undefined;
-  /** The channel sets reactions as the facilitator (spec 5.14). */
+  /** The channel sets reactions as the moderator (spec 5.14). */
   reactionSupport = false;
-  /** Every reaction the facilitator set. */
-  readonly reactions: Array<{ as: string; conversationId: string; messageId: string; reaction: string }> = [];
+  /** Every reaction the moderator set. */
+  readonly reactions: Array<{ as: string; chatId: string; messageId: string; reaction: string }> = [];
   /** Every card update the engine asked for. */
-  readonly cardUpdates: Array<{ as: string; conversationId: string; cardMessageId: string; update: CardUpdate }> = [];
+  readonly cardUpdates: Array<{ as: string; chatId: string; cardMessageId: string; update: CardUpdate }> = [];
   /** The channel declares cards and still refuses the next ones (too large, ...). */
   refuseCards = 0;
   /** Card updates to refuse next. */
   readonly cardUpdateFaults: Array<{ code: string; message: string }> = [];
   /** A kernel that states the caller's display name with a tool call. */
   statesCallerName = false;
-  private readonly listeners = new Map<string, Set<(record: ConversationMessageRecord) => void | Promise<void>>>();
-  private readonly membershipListeners = new Set<(event: ConversationMembershipEvent) => void>();
+  private readonly listeners = new Map<string, Set<(record: ChatMessageRecord) => void | Promise<void>>>();
+  private readonly membershipListeners = new Set<(event: ChatMembershipEvent) => void>();
   private readonly capabilityListeners = new Map<string, Set<(s: SessionCapabilitySnapshot) => void | Promise<void>>>();
   private readonly sessionListeners = new Map<string, Set<(e: SessionEventRecord) => void | Promise<void>>>();
   private readonly revisions = new Map<string, number>();
-  private readonly originals = new Map<string, ConversationMessageRecord>();
+  private readonly originals = new Map<string, ChatMessageRecord>();
 
   constructor(
     private readonly database: Db | undefined,
@@ -384,25 +384,25 @@ export class FakeKernel {
 
   // ── the simulated channel ────────────────────────────────────────────────
 
-  conversation(id: string, members: FakeUser[], opts: { partialRoster?: boolean; noRoster?: boolean } = {}): string {
+  chat(id: string, members: FakeUser[], opts: { partialRoster?: boolean; noRoster?: boolean } = {}): string {
     this.members.set(id, [...members]);
     if (opts.partialRoster) this.partialRosters.add(id);
-    // Registering a conversation again says what the channel can do now.
+    // Registering a chat again says what the channel can do now.
     if (opts.noRoster) this.noRosters.add(id);
     else this.noRosters.delete(id);
     return id;
   }
 
-  /** The kernel ends the subscriptions of an agent in a conversation on its
+  /** The kernel ends the subscriptions of an agent in a chat on its
    *  own (their ground is gone). Nothing tells the engine, and a process
-   *  subscribes a conversation once: it does not get it back. */
-  endSubscription(agentSlug: string, conversationId: string): void {
-    for (const sub of this.processSubscriptions) if (sub.agentSlug === agentSlug && sub.conversationId === conversationId) sub.ended = true;
+   *  subscribes a chat once: it does not get it back. */
+  endSubscription(agentSlug: string, chatId: string): void {
+    for (const sub of this.processSubscriptions) if (sub.agentSlug === agentSlug && sub.chatId === chatId) sub.ended = true;
     this.refreshSubscriptions();
   }
 
   /** Subscribe refusals to answer next, per agent (the kernel will not give
-   *  the conversation back). */
+   *  the chat back). */
   readonly subscribeRefusals = new Map<string, { code: 'unavailable' | 'not_ready' | 'not_present'; message: string }>();
   /** Bot names a message can mention besides the agent's slug. */
   private addressed(text: string | undefined, agentSlug: string): boolean {
@@ -410,8 +410,8 @@ export class FakeKernel {
     return [agentSlug, this.names.get(agentSlug) ?? agentSlug].some((name) => lower.includes(`@${name.toLowerCase()}`));
   }
 
-  private user(conversationId: string, userId: string): FakeUser {
-    return this.members.get(conversationId)?.find((m) => m.id === userId) ?? { id: userId, displayName: userId };
+  private user(chatId: string, userId: string): FakeUser {
+    return this.members.get(chatId)?.find((m) => m.id === userId) ?? { id: userId, displayName: userId };
   }
 
   private nextId(prefix: string): string {
@@ -420,18 +420,18 @@ export class FakeKernel {
   }
 
   private async emit(
-    conversationId: string,
+    chatId: string,
     userId: string,
-    partial: Pick<ConversationMessageRecord, 'kind' | 'messageId' | 'revision'> & Partial<ConversationMessageRecord>,
+    partial: Pick<ChatMessageRecord, 'kind' | 'messageId' | 'revision'> & Partial<ChatMessageRecord>,
     at?: string,
-  ): Promise<ConversationMessageRecord> {
-    const user = this.user(conversationId, userId);
+  ): Promise<ChatMessageRecord> {
+    const user = this.user(chatId, userId);
     // Time passes between any two things people do, so order is never a tie.
     if (!at) this.clock.advance(this.tickMs);
     const when = at ?? this.clock.now().toISOString();
     const base = {
       channelType: this.channelType,
-      conversationId,
+      chatId,
       // As the kernel does: channel-native id in original case, principal lower-cased.
       author: { kind: this.userKind, id: user.id, displayName: user.displayName, principalId: `user:${user.id.toLowerCase()}` },
       tenantId: 'tenant-1',
@@ -439,7 +439,7 @@ export class FakeKernel {
       receivedAt: when,
       ...partial,
     };
-    let last: ConversationMessageRecord | undefined;
+    let last: ChatMessageRecord | undefined;
     // Which process a message goes to is decided before it is stored: a
     // reply to a message, or an answer to a card, that belongs to a process
     // goes to that process alone. Anything else goes to the process that
@@ -448,12 +448,12 @@ export class FakeKernel {
     const reference = partial.kind === 'card_answer' ? (this.bound.get(partial.cardAnswer?.cardId ?? '') ?? this.bound.get(partial.messageId)) : partial.kind === 'reaction' ? this.bound.get(partial.messageId) : partial.replyToMessageId ? this.bound.get(partial.replyToMessageId) : undefined;
     // Decided once, before any process sees the message: a process that
     // ends its reading while handling it does not hand it on to the others.
-    const boundHere = reference !== undefined && this.processSubscriptions.some((other) => other.processId === reference && other.conversationId === conversationId && !other.ended && other.mode !== 'none');
+    const boundHere = reference !== undefined && this.processSubscriptions.some((other) => other.processId === reference && other.chatId === chatId && !other.ended && other.mode !== 'none');
     for (const sub of [...this.processSubscriptions]) {
-      if (sub.ended || sub.mode === 'none' || sub.channelType !== this.channelType || sub.conversationId !== conversationId) continue;
+      if (sub.ended || sub.mode === 'none' || sub.channelType !== this.channelType || sub.chatId !== chatId) continue;
       const addressedToBot = partial.addressedToBot === true || this.addressed(partial.text, sub.agentSlug);
       if (boundHere ? sub.processId !== reference : !(sub.mode === 'all' || addressedToBot)) continue;
-      const record: ProcessConversationMessageRecord = { ...base, eventId: this.nextId('evt'), receivedByChannelKey: `28:${sub.agentSlug}`, processId: sub.processId, ...(addressedToBot ? { addressedToBot: true } : {}) };
+      const record: ProcessChatMessageRecord = { ...base, eventId: this.nextId('evt'), receivedByChannelKey: `28:${sub.agentSlug}`, processId: sub.processId, ...(addressedToBot ? { addressedToBot: true } : {}) };
       this.events.push(record);
       last = record;
       // With `onAddressedMessage` registered, a plain message that addresses
@@ -461,7 +461,7 @@ export class FakeKernel {
       // not pushed: the handler is its live path. Replies and card answers
       // bound to a process are pushed as before, and so is everything where
       // a process of the agent reads every message.
-      const viaHandler = addressedToBot && sub.mode === 'addressed' && !boundHere && this.addressedMessages && (this.addressedHandlers.get(sub.agentSlug)?.size ?? 0) > 0 && this.ordinaryTurnRuns(sub.agentSlug, conversationId);
+      const viaHandler = addressedToBot && sub.mode === 'addressed' && !boundHere && this.addressedMessages && (this.addressedHandlers.get(sub.agentSlug)?.size ?? 0) > 0 && this.ordinaryTurnRuns(sub.agentSlug, chatId);
       if (viaHandler) continue;
       for (const listener of [...(this.listeners.get(sub.agentSlug) ?? [])]) await listener(record);
     }
@@ -469,11 +469,11 @@ export class FakeKernel {
   }
 
   /** A person writes in the group. Returns the stored record (message id). */
-  async say(conversationId: string, userId: string, text: string, opts: SayOptions = {}): Promise<ConversationMessageRecord> {
+  async say(chatId: string, userId: string, text: string, opts: SayOptions = {}): Promise<ChatMessageRecord> {
     const messageId = this.nextId('msg');
     this.revisions.set(messageId, 0);
     const record = await this.emit(
-      conversationId,
+      chatId,
       userId,
       {
         kind: 'created',
@@ -491,37 +491,37 @@ export class FakeKernel {
     return record;
   }
 
-  async edit(conversationId: string, userId: string, messageId: string, text: string): Promise<ConversationMessageRecord> {
+  async edit(chatId: string, userId: string, messageId: string, text: string): Promise<ChatMessageRecord> {
     const revision = (this.revisions.get(messageId) ?? 0) + 1;
     this.revisions.set(messageId, revision);
-    return this.emit(conversationId, userId, { kind: 'edited', messageId, revision, text });
+    return this.emit(chatId, userId, { kind: 'edited', messageId, revision, text });
   }
 
-  async remove(conversationId: string, userId: string, messageId: string): Promise<ConversationMessageRecord> {
+  async remove(chatId: string, userId: string, messageId: string): Promise<ChatMessageRecord> {
     const revision = (this.revisions.get(messageId) ?? 0) + 1;
     this.revisions.set(messageId, revision);
-    return this.emit(conversationId, userId, { kind: 'deleted', messageId, revision });
+    return this.emit(chatId, userId, { kind: 'deleted', messageId, revision });
   }
 
-  async react(conversationId: string, userId: string, messageId: string, name = 'like', removed = false): Promise<ConversationMessageRecord> {
-    return this.emit(conversationId, userId, { kind: 'reaction', messageId, revision: 0, reaction: { name, removed } });
+  async react(chatId: string, userId: string, messageId: string, name = 'like', removed = false): Promise<ChatMessageRecord> {
+    return this.emit(chatId, userId, { kind: 'reaction', messageId, revision: 0, reaction: { name, removed } });
   }
 
-  /** The cards the facilitator posted in a conversation, oldest first. */
-  cards(conversationId: string): Array<Post & { card: QuestionCard; cardMessageId: string }> {
-    return this.posts.filter((p): p is Post & { card: QuestionCard; cardMessageId: string } => p.conversationId === conversationId && p.card !== undefined && p.cardMessageId !== undefined);
+  /** The cards the moderator posted in a chat, oldest first. */
+  cards(chatId: string): Array<Post & { card: QuestionCard; cardMessageId: string }> {
+    return this.posts.filter((p): p is Post & { card: QuestionCard; cardMessageId: string } => p.chatId === chatId && p.card !== undefined && p.cardMessageId !== undefined);
   }
 
   /** A person submits a question card. What the client sends back (card id,
    *  proposal, answers) can be overridden to forge a submission. */
   async submitCard(
-    conversationId: string,
+    chatId: string,
     userId: string,
     post: { card: QuestionCard; cardMessageId: string },
     answers: readonly CardAnswerValue[],
     forged: { cardId?: string; proposalId?: string; proposalVersion?: number; verified?: boolean } = {},
-  ): Promise<ConversationMessageRecord> {
-    return this.emit(conversationId, userId, {
+  ): Promise<ChatMessageRecord> {
+    return this.emit(chatId, userId, {
       kind: 'card_answer',
       messageId: post.cardMessageId,
       revision: 0,
@@ -536,85 +536,85 @@ export class FakeKernel {
     } as never);
   }
 
-  async answerCard(conversationId: string, userId: string, cardId: string, value: unknown, messageId = cardId): Promise<ConversationMessageRecord> {
-    return this.emit(conversationId, userId, { kind: 'card_answer', messageId, revision: 0, cardAnswer: { cardId, value } });
+  async answerCard(chatId: string, userId: string, cardId: string, value: unknown, messageId = cardId): Promise<ChatMessageRecord> {
+    return this.emit(chatId, userId, { kind: 'card_answer', messageId, revision: 0, cardAnswer: { cardId, value } });
   }
 
-  join(conversationId: string, user: FakeUser, opts: { missed?: boolean } = {}): void {
-    this.members.set(conversationId, [...(this.members.get(conversationId) ?? []), user]);
+  join(chatId: string, user: FakeUser, opts: { missed?: boolean } = {}): void {
+    this.members.set(chatId, [...(this.members.get(chatId) ?? []), user]);
     // `missed`: the channel's membership event never reached the kernel.
-    if (opts.missed !== true) this.emitMembership({ kind: 'members_added', conversationId, members: [{ kind: this.userKind, ...user }] });
+    if (opts.missed !== true) this.emitMembership({ kind: 'members_added', chatId, members: [{ kind: this.userKind, ...user }] });
   }
 
-  /** Another bot is added to the conversation (a second facilitator, an assistant). */
-  joinBot(conversationId: string, id: string, displayName: string): void {
-    this.emitMembership({ kind: 'members_added', conversationId, members: [{ kind: this.botKind, id, displayName, isBot: true }] });
+  /** Another bot is added to the chat (a second moderator, an assistant). */
+  joinBot(chatId: string, id: string, displayName: string): void {
+    this.emitMembership({ kind: 'members_added', chatId, members: [{ kind: this.botKind, id, displayName, isBot: true }] });
   }
 
-  leave(conversationId: string, userId: string): void {
-    const user = this.user(conversationId, userId);
-    this.members.set(conversationId, (this.members.get(conversationId) ?? []).filter((m) => m.id !== userId));
-    this.emitMembership({ kind: 'members_removed', conversationId, members: [{ kind: this.userKind, ...user }] });
+  leave(chatId: string, userId: string): void {
+    const user = this.user(chatId, userId);
+    this.members.set(chatId, (this.members.get(chatId) ?? []).filter((m) => m.id !== userId));
+    this.emitMembership({ kind: 'members_removed', chatId, members: [{ kind: this.userKind, ...user }] });
   }
 
-  private emitMembership(partial: Pick<ConversationMembershipEvent, 'kind' | 'conversationId' | 'members'>): void {
-    const event: ConversationMembershipEvent = { channelId: `${this.channelType}-1`, channelType: this.channelType, occurredAt: this.clock.now().toISOString(), ...partial };
+  private emitMembership(partial: Pick<ChatMembershipEvent, 'kind' | 'chatId' | 'members'>): void {
+    const event: ChatMembershipEvent = { channelId: `${this.channelType}-1`, channelType: this.channelType, occurredAt: this.clock.now().toISOString(), ...partial };
     for (const listener of [...this.membershipListeners]) listener(event);
   }
 
   async changeCapabilities(agentSlug: string, snapshot: SessionCapabilitySnapshot): Promise<void> {
-    this.snapshots.set(`${snapshot.conversationId}|${snapshot.sessionRef ?? ''}`, snapshot);
+    this.snapshots.set(`${snapshot.chatId}|${snapshot.sessionRef ?? ''}`, snapshot);
     for (const listener of [...(this.capabilityListeners.get(agentSlug) ?? [])]) await listener(snapshot);
   }
 
-  /** What a conversation (or a meeting in it) offers. */
-  capabilities(conversationId: string, inputs: SessionCapabilitySnapshot['inputs'], outputs: SessionCapabilitySnapshot['outputs'], opts: { sessionRef?: string; modality?: SessionCapabilitySnapshot['modality'] } = {}): SessionCapabilitySnapshot {
+  /** What a chat (or a meeting in it) offers. */
+  capabilities(chatId: string, inputs: SessionCapabilitySnapshot['inputs'], outputs: SessionCapabilitySnapshot['outputs'], opts: { sessionRef?: string; modality?: SessionCapabilitySnapshot['modality'] } = {}): SessionCapabilitySnapshot {
     const snapshot: SessionCapabilitySnapshot = {
       channelType: this.channelType,
-      conversationId,
+      chatId,
       ...(opts.sessionRef ? { sessionRef: opts.sessionRef } : {}),
       modality: opts.modality ?? 'chat',
       inputs,
       outputs,
       capturedAt: this.clock.now().toISOString(),
     };
-    this.snapshots.set(`${conversationId}|${opts.sessionRef ?? ''}`, snapshot);
+    this.snapshots.set(`${chatId}|${opts.sessionRef ?? ''}`, snapshot);
     return snapshot;
   }
 
-  async sessionEvent(agentSlug: string, conversationId: string, sessionRef: string, kind: SessionEventRecord['kind']): Promise<void> {
-    const event: SessionEventRecord = { channelType: this.channelType, conversationId, sessionRef, kind, occurredAt: this.clock.now().toISOString() };
+  async sessionEvent(agentSlug: string, chatId: string, sessionRef: string, kind: SessionEventRecord['kind']): Promise<void> {
+    const event: SessionEventRecord = { channelType: this.channelType, chatId, sessionRef, kind, occurredAt: this.clock.now().toISOString() };
     for (const listener of [...(this.sessionListeners.get(agentSlug) ?? [])]) await listener(event);
   }
 
-  /** The tool call context the kernel states for a turn in a conversation. */
-  context(agentSlug: string, conversationId: string, callerId: string, inboundEventId?: string) {
-    const name = this.statesCallerName ? this.members.get(conversationId)?.find((m) => m.id === callerId)?.displayName : undefined;
+  /** The tool call context the kernel states for a turn in a chat. */
+  context(agentSlug: string, chatId: string, callerId: string, inboundEventId?: string) {
+    const name = this.statesCallerName ? this.members.get(chatId)?.find((m) => m.id === callerId)?.displayName : undefined;
     return {
       agentSlug,
       channelType: this.channelType,
-      conversationId,
+      chatId,
       callerPrincipalId: `user:${callerId.toLowerCase()}`,
       callerUserRef: { kind: this.userKind, id: callerId, ...(name ? { displayName: name } : {}) },
       ...(inboundEventId ? { inboundEventId } : {}),
     };
   }
 
-  groupPosts(conversationId: string, as?: string): Post[] {
-    return this.posts.filter((p) => p.conversationId === conversationId && (as === undefined || p.as === as));
+  groupPosts(chatId: string, as?: string): Post[] {
+    return this.posts.filter((p) => p.chatId === chatId && (as === undefined || p.as === as));
   }
 
   // ── execution scopes, reservations, kill switch (kernel #2090) ───────────
 
   /** Every scope the engine opened, open and ended. */
   readonly scopes: FakeScope[] = [];
-  /** Who holds (or held) a conversation's reservation. */
+  /** Who holds (or held) a chat's reservation. */
   readonly reservations: FakeReservation[] = [];
   /** Every action the kernel authorized, in order. */
   readonly authorizations: FakeAuthorization[] = [];
-  /** An operator's stop: the whole instance, agents, or single processes. */
+  /** An administrator's stop: the whole instance, agents, or single processes. */
   readonly killSwitch = { instance: false, agents: new Set<string>(), processes: new Set<string>() };
-  /** Conversations an agent discussion holds. */
+  /** Chats an agent discussion holds. */
   readonly discussions = new Set<string>();
   /** How long a `configuring` scope may last. */
   configuringMaxMs = 72 * 3_600_000;
@@ -636,16 +636,16 @@ export class FakeKernel {
     return this.scopes.find((s) => s.processId === processId && s.kind === kind && s.eventId === eventId);
   }
 
-  private holds(processId: string, conversationId: string): boolean {
-    return this.reservations.some((r) => r.processId === processId && r.conversationId === conversationId && r.releasedAt === undefined);
+  private holds(processId: string, chatId: string): boolean {
+    return this.reservations.some((r) => r.processId === processId && r.chatId === chatId && r.releasedAt === undefined);
   }
 
-  private sessionReservation(processId: string, conversationId: string): FakeReservation | undefined {
-    return this.reservations.filter((r) => r.processId === processId && r.conversationId === conversationId && r.role === 'session').at(-1);
+  private sessionReservation(processId: string, chatId: string): FakeReservation | undefined {
+    return this.reservations.filter((r) => r.processId === processId && r.chatId === chatId && r.role === 'session').at(-1);
   }
 
-  private held(processId: string, conversationId: string): boolean {
-    return this.reservations.some((r) => r.processId === processId && r.conversationId === conversationId);
+  private held(processId: string, chatId: string): boolean {
+    return this.reservations.some((r) => r.processId === processId && r.chatId === chatId);
   }
 
   private killed(scope: FakeScope): string | undefined {
@@ -660,12 +660,12 @@ export class FakeKernel {
   private accessChanged(): void {
     for (const sub of this.processSubscriptions) {
       if (sub.ended) continue;
-      const session = this.sessionReservation(sub.processId, sub.conversationId);
+      const session = this.sessionReservation(sub.processId, sub.chatId);
       if (this.openScopesOf(sub.processId).length === 0) sub.ended = true;
-      // A session conversation is read as its state allows (#2076).
+      // A session chat is read as its state allows (#2076).
       else if (session?.releasedAt !== undefined) sub.ended = true;
       else if (session?.sessionState === 'scheduled' && sub.mode === 'all') sub.mode = 'addressed';
-      else if (sub.mode === 'all' && !this.holds(sub.processId, sub.conversationId)) sub.mode = 'addressed';
+      else if (sub.mode === 'all' && !this.holds(sub.processId, sub.chatId)) sub.mode = 'addressed';
     }
     this.refreshSubscriptions();
   }
@@ -683,10 +683,10 @@ export class FakeKernel {
     this.accessChanged();
   }
 
-  /** A kernel that never heard of a process: what a facilitation from before
+  /** A kernel that never heard of a process: what a moderation from before
    *  execution scopes looks like to it. It reads through a subscription of
    *  the first major instead. */
-  forget(processId: string, agentSlug: string, conversationId: string): void {
+  forget(processId: string, agentSlug: string, chatId: string): void {
     const drop = <T extends { processId: string }>(list: T[]): void => {
       for (let i = list.length - 1; i >= 0; i -= 1) if (list[i]?.processId === processId) list.splice(i, 1);
     };
@@ -694,14 +694,14 @@ export class FakeKernel {
     drop(this.reservations);
     drop(this.processSubscriptions);
     this.refreshSubscriptions();
-    this.legacySubscriptions.add(scopeKey({ agentSlug, channelType: this.channelType, conversationId }));
+    this.legacySubscriptions.add(scopeKey({ agentSlug, channelType: this.channelType, chatId }));
   }
 
-  /** The kernel takes a conversation's reservation away (an operator freed
-   *  the conversation). Whoever read everything there reads only what is
+  /** The kernel takes a chat's reservation away (an administrator freed
+   *  the chat). Whoever read everything there reads only what is
    *  addressed to it from now on. Nothing tells the engine. */
-  takeReservation(conversationId: string): void {
-    for (const r of this.reservations) if (r.conversationId === conversationId && r.releasedAt === undefined) r.releasedAt = this.clock.now().toISOString();
+  takeReservation(chatId: string): void {
+    for (const r of this.reservations) if (r.chatId === chatId && r.releasedAt === undefined) r.releasedAt = this.clock.now().toISOString();
     this.accessChanged();
   }
 
@@ -720,7 +720,7 @@ export class FakeKernel {
     if (request.target) {
       const wanted = request.target;
       const listed = scope.targets.find((t) =>
-        t.kind === wanted.kind && t.channelType === wanted.channelType && (t.kind === 'conversation' ? t.conversationId === (wanted as typeof t).conversationId : t.principalId.toLowerCase() === (wanted as typeof t).principalId.toLowerCase()),
+        t.kind === wanted.kind && t.channelType === wanted.channelType && (t.kind === 'chat' ? t.chatId === (wanted as typeof t).chatId : t.principalId.toLowerCase() === (wanted as typeof t).principalId.toLowerCase()),
       );
       if (!listed) return this.refuse('target_not_allowed', 'this scope does not list that target');
       if (listed.kind === 'person' && listed.restriction === 'status_only' && request.purpose !== 'status') return this.refuse('target_not_allowed', 'this person may only receive the status');
@@ -732,7 +732,7 @@ export class FakeKernel {
     if (scope.state !== 'open') return this.refuse('scope_ended', 'this scope has ended');
     if (new Date(scope.deadline).getTime() <= this.clock.now().getTime()) return this.refuse('deadline_passed', `this scope's deadline passed at ${scope.deadline}`);
     const killed = this.killed(scope);
-    if (killed) return this.refuse('kill_switch', `stopped by an operator (${killed} kill switch)`);
+    if (killed) return this.refuse('kill_switch', `stopped by an administrator (${killed} kill switch)`);
     if (scope.used.actions + 1 > scope.budget.actions || scope.used.modelCalls + modelCalls > scope.budget.modelCalls) return this.refuse('budget_exhausted', "this scope's budget is used up");
     scope.used = { actions: scope.used.actions + 1, modelCalls: scope.used.modelCalls + modelCalls };
     const authorizationId = this.nextId('auth');
@@ -745,7 +745,7 @@ export class FakeKernel {
   /** Every deadline-wait request, with how many closing scopes were open then. */
   readonly waitRequests: { processId: string; openClosings: number }[] = [];
 
-  /** Agents an operator disabled. */
+  /** Agents an administrator disabled. */
   readonly disabled = new Set<string>();
 
   private readonly executionService: ExecutionAuthorizationService = {
@@ -789,12 +789,12 @@ export class FakeKernel {
       }
       const targets: ExecutionTarget[] = [...(request.targets ?? [])];
       if (request.kind === 'configuring') {
-        if (!request.home) return this.refuse('invalid_request', "a 'configuring' scope needs the home conversation");
-        const holder = this.reservations.find((r) => r.conversationId === request.home?.conversationId && r.releasedAt === undefined);
-        if (this.discussions.has(request.home.conversationId)) return this.refuse('conversation_busy', 'an agent discussion holds this conversation');
-        if (holder && holder.processId !== request.processId) return this.refuse('conversation_busy', 'another process holds this conversation');
-        if (!holder) this.reservations.push({ agentSlug: request.agentSlug, processId: request.processId, channelType: request.home.channelType, conversationId: request.home.conversationId, role: 'home', reservedAt: this.clock.now().toISOString() });
-        targets.unshift({ kind: 'conversation', ...request.home });
+        if (!request.home) return this.refuse('invalid_request', "a 'configuring' scope needs the home chat");
+        const holder = this.reservations.find((r) => r.chatId === request.home?.chatId && r.releasedAt === undefined);
+        if (this.discussions.has(request.home.chatId)) return this.refuse('chat_busy', 'an agent discussion holds this chat');
+        if (holder && holder.processId !== request.processId) return this.refuse('chat_busy', 'another process holds this chat');
+        if (!holder) this.reservations.push({ agentSlug: request.agentSlug, processId: request.processId, channelType: request.home.channelType, chatId: request.home.chatId, role: 'home', reservedAt: this.clock.now().toISOString() });
+        targets.unshift({ kind: 'chat', ...request.home });
       }
       if (request.kind === 'active') {
         for (const s of existing) {
@@ -834,7 +834,7 @@ export class FakeKernel {
       const scope = this.scopes.find((s) => s.id === scopeId);
       if (!scope) return this.refuse('unknown_scope', 'no such scope');
       if (scope.state !== 'open') return this.refuse('scope_ended', 'this scope has ended');
-      scope.targets = [...scope.targets.filter((t) => t.kind === 'conversation'), ...people];
+      scope.targets = [...scope.targets.filter((t) => t.kind === 'chat'), ...people];
       return { outcome: 'updated', scope: { ...scope } };
     },
     extendScope: async (scopeId, change) => {
@@ -869,43 +869,43 @@ export class FakeKernel {
       this.accessChanged();
     },
     listScopes: async (processId) => this.scopes.filter((s) => s.processId === processId).map((s) => ({ ...s })),
-    reserveConversation: async (request) => {
+    reserveChat: async (request) => {
       if (this.openScopesOf(request.processId).length === 0) return this.refuse('scope_order', 'this process has no open scope');
-      const holder = this.reservations.find((r) => r.conversationId === request.conversationId && r.releasedAt === undefined);
+      const holder = this.reservations.find((r) => r.chatId === request.chatId && r.releasedAt === undefined);
       if (holder && holder.processId === request.processId) return { outcome: 'reserved', reservation: holder };
-      // A process takes back its own home conversation without a link.
-      if (!request.linkRequestId && this.reservations.some((r) => r.processId === request.processId && r.conversationId === request.conversationId && r.role === 'home')) {
-        if (holder || this.discussions.has(request.conversationId)) return this.refuse('conversation_busy', 'another process holds this conversation');
-        const back: FakeReservation = { agentSlug: request.agentSlug, processId: request.processId, channelType: request.channelType, conversationId: request.conversationId, role: 'home', reservedAt: this.clock.now().toISOString() };
+      // A process takes back its own home chat without a link.
+      if (!request.linkRequestId && this.reservations.some((r) => r.processId === request.processId && r.chatId === request.chatId && r.role === 'home')) {
+        if (holder || this.discussions.has(request.chatId)) return this.refuse('chat_busy', 'another process holds this chat');
+        const back: FakeReservation = { agentSlug: request.agentSlug, processId: request.processId, channelType: request.channelType, chatId: request.chatId, role: 'home', reservedAt: this.clock.now().toISOString() };
         this.reservations.push(back);
         return { outcome: 'reserved', reservation: back };
       }
-      // #2089: a session conversation is linked on a link request made inside it.
+      // #2089: a session chat is linked on a link request made inside it.
       const link = request.linkRequestId ? this.linkRequests.get(request.linkRequestId) : undefined;
-      if (!link || link.used || link.conversationId !== request.conversationId || !link.processIds.includes(request.processId) || Date.parse(link.expiresAt) <= this.clock.now().getTime()) {
-        return this.refuse('link_not_authorized', 'a session conversation is linked only on a link request made inside it');
+      if (!link || link.used || link.chatId !== request.chatId || !link.processIds.includes(request.processId) || Date.parse(link.expiresAt) <= this.clock.now().getTime()) {
+        return this.refuse('link_not_authorized', 'a session chat is linked only on a link request made inside it');
       }
-      if (this.discussions.has(request.conversationId)) return this.refuse('conversation_busy', 'an agent discussion holds this conversation');
-      if (holder) return this.refuse('conversation_busy', 'another process holds this conversation');
+      if (this.discussions.has(request.chatId)) return this.refuse('chat_busy', 'an agent discussion holds this chat');
+      if (holder) return this.refuse('chat_busy', 'another process holds this chat');
       link.used = true;
-      const reservation: FakeReservation = { agentSlug: request.agentSlug, processId: request.processId, channelType: request.channelType, conversationId: request.conversationId, role: 'session', reservedAt: this.clock.now().toISOString(), sessionState: 'scheduled', ...(request.sessionId ? { sessionId: request.sessionId } : {}) };
+      const reservation: FakeReservation = { agentSlug: request.agentSlug, processId: request.processId, channelType: request.channelType, chatId: request.chatId, role: 'session', reservedAt: this.clock.now().toISOString(), sessionState: 'scheduled', ...(request.sessionId ? { sessionId: request.sessionId } : {}) };
       this.reservations.push(reservation);
       for (const scope of this.openScopesOf(request.processId)) {
-        if ((scope.kind === 'configuring' || scope.kind === 'active') && !scope.targets.some((t) => t.kind === 'conversation' && t.conversationId === request.conversationId)) {
-          scope.targets = [...scope.targets, { kind: 'conversation', channelType: request.channelType, conversationId: request.conversationId }];
+        if ((scope.kind === 'configuring' || scope.kind === 'active') && !scope.targets.some((t) => t.kind === 'chat' && t.chatId === request.chatId)) {
+          scope.targets = [...scope.targets, { kind: 'chat', channelType: request.channelType, chatId: request.chatId }];
         }
       }
       this.accessChanged();
       return { outcome: 'reserved', reservation };
     },
     setSessionState: async (request) => {
-      const reservation = this.sessionReservation(request.processId, request.conversationId);
-      if (!reservation) return this.refuse('unknown_scope', 'this process never linked that conversation');
+      const reservation = this.sessionReservation(request.processId, request.chatId);
+      if (!reservation) return this.refuse('unknown_scope', 'this process never linked that chat');
       const from = reservation.sessionState ?? 'scheduled';
       if (from === request.state) return { outcome: 'updated', reservation };
-      if (reservation.releasedAt !== undefined || !SESSION_CONVERSATION_TRANSITIONS[from].includes(request.state)) return this.refuse('session_state', `a session does not go from '${from}' to '${request.state}'`);
+      if (reservation.releasedAt !== undefined || !LINKED_CHAT_TRANSITIONS[from].includes(request.state)) return this.refuse('session_state', `a session does not go from '${from}' to '${request.state}'`);
       if (request.state === 'live') {
-        const missing = this.notReady.get(`${reservation.agentSlug}|${request.conversationId}`) ?? [];
+        const missing = this.notReady.get(`${reservation.agentSlug}|${request.chatId}`) ?? [];
         if (missing.length > 0) return this.refuse('not_ready', missing.map((m) => `${m.code}: ${m.message}`).join('; '));
       }
       reservation.sessionState = request.state;
@@ -913,9 +913,9 @@ export class FakeKernel {
       this.accessChanged();
       return { outcome: 'updated', reservation };
     },
-    releaseConversation: async (request) => {
+    releaseChat: async (request) => {
       for (const r of this.reservations) {
-        if (r.processId === request.processId && r.conversationId === request.conversationId && r.releasedAt === undefined) r.releasedAt = this.clock.now().toISOString();
+        if (r.processId === request.processId && r.chatId === request.chatId && r.releasedAt === undefined) r.releasedAt = this.clock.now().toISOString();
       }
       this.accessChanged();
     },
@@ -972,7 +972,7 @@ export class FakeKernel {
       const scope = this.scopes.find((s) => s.id === grant.scopeId);
       if (!scope || scope.state !== 'open') return { allowed: false, code: 'scope_ended', message: 'the scope of the grant has ended' };
       if (!this.grantLive(grant)) return { allowed: false, code: 'expired', message: 'the grant has expired' };
-      if (this.killed(scope)) return { allowed: false, code: 'kill_switch', message: 'stopped by an operator' };
+      if (this.killed(scope)) return { allowed: false, code: 'kill_switch', message: 'stopped by an administrator' };
       if (!EXECUTION_GRANT_RULES[grant.kind].operations.includes(request.operation)) return { allowed: false, code: 'operation_not_covered', message: `a ${grant.kind} grant does not cover ${request.operation}` };
       const outside = request.recipients.map((r) => r.toLowerCase()).filter((r) => !grant.recipients.includes(r));
       return outside.length > 0 ? { allowed: false, code: 'recipient_not_covered', message: `not covered: ${outside.join(', ')}` } : { allowed: true };
@@ -981,17 +981,17 @@ export class FakeKernel {
     return answer;
   }
 
-  // ── conversationMessages@2: subscriptions bound to a process ─────────────
+  // ── chatMessages@2: subscriptions bound to a process ─────────────
 
-  /** One subscription per process and conversation. */
+  /** One subscription per process and chat. */
   readonly processSubscriptions: FakeProcessSubscription[] = [];
   /** Which process a posted message or card belongs to. */
   private readonly bound = new Map<string, string>();
   private readonly privateHandlers = new Map<string, Set<(request: PrivateMessageRequest) => Promise<PrivateMessageReply>>>();
-  /** Subscriptions of the first major (a facilitation from before 1.4.0). */
+  /** Subscriptions of the first major (a moderation from before 1.4.0). */
   readonly legacySubscriptions = new Set<string>();
 
-  /** `subscriptions` lists `agent|channel|conversation` while some process of
+  /** `subscriptions` lists `agent|channel|chat` while some process of
    *  the agent receives messages there. */
   private refreshSubscriptions(): void {
     this.subscriptions.clear();
@@ -1001,39 +1001,39 @@ export class FakeKernel {
   }
 
   private subscriptionOf(scope: ProcessMessageScope): FakeProcessSubscription | undefined {
-    return this.processSubscriptions.find((s) => s.agentSlug === scope.agentSlug && s.conversationId === scope.conversationId && s.processId === scope.processId);
+    return this.processSubscriptions.find((s) => s.agentSlug === scope.agentSlug && s.chatId === scope.chatId && s.processId === scope.processId);
   }
 
-  /** Does a mention start the facilitator's ordinary turn in this
-   *  conversation? As the kernel: not where a process of the agent reads
+  /** Does a mention start the moderator's ordinary turn in this
+   *  chat? As the kernel: not where a process of the agent reads
    *  every message (the engine answers there); otherwise yes, also where a
    *  process hears what is addressed to it. */
-  ordinaryTurnRuns(agentSlug: string, conversationId: string): boolean {
-    return !this.processSubscriptions.some((s) => s.agentSlug === agentSlug && s.conversationId === conversationId && !s.ended && s.mode === 'all');
+  ordinaryTurnRuns(agentSlug: string, chatId: string): boolean {
+    return !this.processSubscriptions.some((s) => s.agentSlug === agentSlug && s.chatId === chatId && !s.ended && s.mode === 'all');
   }
 
-  /** The mode a process reads a conversation in; undefined: not (any more). */
-  modeOf(processId: string, conversationId: string): ConversationMessageMode | undefined {
-    const sub = this.processSubscriptions.find((s) => s.processId === processId && s.conversationId === conversationId);
+  /** The mode a process reads a chat in; undefined: not (any more). */
+  modeOf(processId: string, chatId: string): ChatMessageMode | undefined {
+    const sub = this.processSubscriptions.find((s) => s.processId === processId && s.chatId === chatId);
     return sub && !sub.ended ? sub.mode : undefined;
   }
 
-  private readonly messagesService: ProcessConversationMessagesService = {
+  private readonly messagesService: ProcessChatMessagesService = {
     subscribe: async (scope, options) => {
       if (!this.hasIdentity(scope.agentSlug)) return { outcome: 'refused', code: 'no_identity', message: `agent '${scope.agentSlug}' has no identity on ${scope.channelType}` };
       const existing = this.subscriptionOf(scope);
-      if (existing?.ended) return { outcome: 'refused', code: 'ended', message: "this process's subscription for the conversation has ended" };
+      if (existing?.ended) return { outcome: 'refused', code: 'ended', message: "this process's subscription for the chat has ended" };
       const refusal = this.subscribeRefusals.get(scope.agentSlug);
       // A new subscription, and (kernel K6.4) one that is turned up to every
       // message: the kernel asks the channel's readiness for both, and the
       // refused subscription keeps its mode.
       if (refusal && (!existing || (options.mode === 'all' && existing.mode !== 'all'))) return { outcome: 'refused', ...refusal };
-      if (!this.members.has(scope.conversationId)) return { outcome: 'refused', code: 'not_present', message: 'the bot was never observed in this conversation' };
+      if (!this.members.has(scope.chatId)) return { outcome: 'refused', code: 'not_present', message: 'the bot was never observed in this chat' };
       if (this.openScopesOf(scope.processId).length === 0) return { outcome: 'refused', code: 'no_scope', message: 'this process has no open execution scope' };
-      const session = this.sessionReservation(scope.processId, scope.conversationId);
+      const session = this.sessionReservation(scope.processId, scope.chatId);
       if (session && (session.releasedAt !== undefined || (session.sessionState === 'scheduled' && options.mode === 'all'))) return { outcome: 'refused', code: 'session_state', message: 'the session state does not allow that' };
-      if (options.mode === 'all' && !this.holds(scope.processId, scope.conversationId)) return { outcome: 'refused', code: 'not_reserved', message: 'every message of a conversation is read only by the process that holds its reservation' };
-      if (options.mode === 'addressed' && !this.held(scope.processId, scope.conversationId)) return { outcome: 'refused', code: 'not_reserved', message: 'this process never held the reservation of this conversation' };
+      if (options.mode === 'all' && !this.holds(scope.processId, scope.chatId)) return { outcome: 'refused', code: 'not_reserved', message: 'every message of a chat is read only by the process that holds its reservation' };
+      if (options.mode === 'addressed' && !this.held(scope.processId, scope.chatId)) return { outcome: 'refused', code: 'not_reserved', message: 'this process never held the reservation of this chat' };
       if (existing) existing.mode = options.mode;
       else this.processSubscriptions.push({ ...scope, mode: options.mode, ended: false });
       this.refreshSubscriptions();
@@ -1045,9 +1045,9 @@ export class FakeKernel {
     },
     onMessage: (agentSlug, handler) => {
       const set = this.listeners.get(agentSlug) ?? new Set();
-      set.add(handler as (record: ConversationMessageRecord) => void | Promise<void>);
+      set.add(handler as (record: ChatMessageRecord) => void | Promise<void>);
       this.listeners.set(agentSlug, set);
-      return () => set.delete(handler as (record: ConversationMessageRecord) => void | Promise<void>);
+      return () => set.delete(handler as (record: ChatMessageRecord) => void | Promise<void>);
     },
     getEvent: async (scope, messageId, revision) => {
       const matching = this.forScope(scope).filter((e) => e.messageId === messageId && (e.kind === 'created' || e.kind === 'edited' || e.kind === 'deleted'));
@@ -1090,12 +1090,12 @@ export class FakeKernel {
 
   /** What a process may read: only what was stored for it. Reads end with
    *  the subscription. */
-  private forScope(scope: ProcessMessageScope): ProcessConversationMessageRecord[] {
+  private forScope(scope: ProcessMessageScope): ProcessChatMessageRecord[] {
     const sub = this.subscriptionOf(scope);
     if (!sub || sub.ended) return [];
-    const own = (this.events as ProcessConversationMessageRecord[]).filter((e) => e.processId === scope.processId && e.conversationId === scope.conversationId);
+    const own = (this.events as ProcessChatMessageRecord[]).filter((e) => e.processId === scope.processId && e.chatId === scope.chatId);
     // #2089: an older revision says it was superseded.
-    const family = (e: ConversationMessageRecord): string | undefined => (e.kind === 'transcript_segment' ? `t:${e.messageId}` : e.kind === 'created' || e.kind === 'edited' || e.kind === 'deleted' ? `m:${e.messageId}` : undefined);
+    const family = (e: ChatMessageRecord): string | undefined => (e.kind === 'transcript_segment' ? `t:${e.messageId}` : e.kind === 'created' || e.kind === 'edited' || e.kind === 'deleted' ? `m:${e.messageId}` : undefined);
     const latest = new Map<string, number>();
     for (const e of own) {
       const key = family(e);
@@ -1111,32 +1111,32 @@ export class FakeKernel {
   // ── link requests (#2089) and transcript segments ────────────────────────
 
   private readonly linkHandlers = new Map<string, Set<(request: LinkRequest) => Promise<LinkRequestReply>>>();
-  readonly linkRequests = new Map<string, { conversationId: string; processIds: string[]; expiresAt: string; used: boolean }>();
-  /** Answers the facilitator's link handling gave as the turn's answer. */
-  readonly linkAnswers: Array<{ conversationId: string; userId: string; answer: string | undefined; handled: boolean }> = [];
+  readonly linkRequests = new Map<string, { chatId: string; processIds: string[]; expiresAt: string; used: boolean }>();
+  /** Answers the moderator's link handling gave as the turn's answer. */
+  readonly linkAnswers: Array<{ chatId: string; userId: string; answer: string | undefined; handled: boolean }> = [];
 
   /**
-   * A person mentions the facilitator in a conversation none of its
+   * A person mentions the moderator in a chat none of its
    * processes reads. As the kernel: a typed link request to the engine,
    * nothing stored, no read access.
    */
-  async linkRequest(conversationId: string, userId: string, text: string, agentSlug = 'mira'): Promise<{ handled: boolean; answer?: string; linkRequestId?: string }> {
-    const reads = this.processSubscriptions.some((s) => s.agentSlug === agentSlug && s.conversationId === conversationId && !s.ended && s.mode !== 'none');
+  async linkRequest(chatId: string, userId: string, text: string, agentSlug = 'mira'): Promise<{ handled: boolean; answer?: string; linkRequestId?: string }> {
+    const reads = this.processSubscriptions.some((s) => s.agentSlug === agentSlug && s.chatId === chatId && !s.ended && s.mode !== 'none');
     const processIds = [...new Set(this.scopes.filter((s) => s.agentSlug === agentSlug && s.state === 'open' && (s.kind === 'configuring' || s.kind === 'active')).map((s) => s.processId))];
     if (reads || processIds.length === 0) return { handled: false };
     const linkRequestId = this.nextId('link');
     const expiresAt = new Date(this.clock.now().getTime() + 3_600_000).toISOString();
-    this.linkRequests.set(linkRequestId, { conversationId, processIds, expiresAt, used: false });
-    const user = this.user(conversationId, userId);
+    this.linkRequests.set(linkRequestId, { chatId, processIds, expiresAt, used: false });
+    const user = this.user(chatId, userId);
     for (const handler of [...(this.linkHandlers.get(agentSlug) ?? [])]) {
-      const reply = await handler({ linkRequestId, agentSlug, channelType: this.channelType, conversationId, principalId: userId, displayName: user.displayName, text, processIds, expiresAt });
+      const reply = await handler({ linkRequestId, agentSlug, channelType: this.channelType, chatId, principalId: userId, displayName: user.displayName, text, processIds, expiresAt });
       if (reply.handled) {
-        this.linkAnswers.push({ conversationId, userId, answer: reply.answer, handled: true });
+        this.linkAnswers.push({ chatId, userId, answer: reply.answer, handled: true });
         return { handled: true, ...(reply.answer !== undefined ? { answer: reply.answer } : {}), linkRequestId };
       }
     }
     this.linkRequests.delete(linkRequestId);
-    this.linkAnswers.push({ conversationId, userId, answer: undefined, handled: false });
+    this.linkAnswers.push({ chatId, userId, answer: undefined, handled: false });
     return { handled: false };
   }
 
@@ -1144,11 +1144,11 @@ export class FakeKernel {
 
   /** A transcript segment of a live session (#2089). `participant`: the
    *  media channel is bound to `userId`; `shared`: a room microphone. */
-  async transcript(conversationId: string, input: { segmentId: string; text: string; source: 'participant' | 'shared'; userId?: string; speakerHint?: string; sessionId?: string }): Promise<ConversationMessageRecord> {
+  async transcript(chatId: string, input: { segmentId: string; text: string; source: 'participant' | 'shared'; userId?: string; speakerHint?: string; sessionId?: string }): Promise<ChatMessageRecord> {
     const revision = (this.segmentRevisions.get(input.segmentId) ?? -1) + 1;
     this.segmentRevisions.set(input.segmentId, revision);
     const author = input.source === 'participant' ? undefined : { kind: 'custom', id: 'media:room-1', displayName: 'Room microphone' };
-    return this.emit(conversationId, input.userId ?? 'media:room-1', {
+    return this.emit(chatId, input.userId ?? 'media:room-1', {
       kind: 'transcript_segment',
       messageId: input.segmentId,
       revision,
@@ -1165,9 +1165,9 @@ export class FakeKernel {
   readonly addressedAsked: AddressedMessageRequest[] = [];
 
   /**
-   * A person mentions the facilitator in a group. As the kernel and the
+   * A person mentions the moderator in a group. As the kernel and the
    * channel together: the message is stored for the processes it goes to,
-   * and the facilitator's turn starts unless a process reads every message
+   * and the moderator's turn starts unless a process reads every message
    * there. Before the model runs, the kernel asks the engine whether a
    * process that listens for addressed messages takes it.
    *
@@ -1180,28 +1180,28 @@ export class FakeKernel {
    * arrives first and the event is stored afterwards; `none` the channel
    * states no message id at all.
    */
-  async mention(conversationId: string, userId: string, text: string, opts: SayOptions & { agent?: string; event?: 'known' | 'unnamed' | 'late' | 'none' } = {}): Promise<{ answeredBy: 'engine' | 'turn' | 'suppressed'; record: ConversationMessageRecord | undefined }> {
+  async mention(chatId: string, userId: string, text: string, opts: SayOptions & { agent?: string; event?: 'known' | 'unnamed' | 'late' | 'none' } = {}): Promise<{ answeredBy: 'engine' | 'turn' | 'suppressed'; record: ChatMessageRecord | undefined }> {
     const agentSlug = opts.agent ?? 'mira';
     const timing = opts.event ?? 'known';
     // `addressed`: the text is as the channel wrote it (a real mention).
     const body = opts.addressed === true || text.toLowerCase().includes(`@${agentSlug}`) ? text : `@${agentSlug} ${text}`;
-    let record: ConversationMessageRecord | undefined;
+    let record: ChatMessageRecord | undefined;
     const store = async (): Promise<void> => {
-      record = await this.say(conversationId, userId, body, opts);
+      record = await this.say(chatId, userId, body, opts);
     };
     if (timing !== 'late') await store();
-    if (!this.ordinaryTurnRuns(agentSlug, conversationId)) {
+    if (!this.ordinaryTurnRuns(agentSlug, chatId)) {
       if (timing === 'late') await store();
       return { answeredBy: 'suppressed', record };
     }
-    const processIds = this.processSubscriptions.filter((s) => s.agentSlug === agentSlug && s.conversationId === conversationId && !s.ended && s.mode === 'addressed').map((s) => s.processId);
+    const processIds = this.processSubscriptions.filter((s) => s.agentSlug === agentSlug && s.chatId === chatId && !s.ended && s.mode === 'addressed').map((s) => s.processId);
     let handled = false;
     if (this.addressedMessages && processIds.length > 0) {
       const stored = record && record.eventId !== 'not-stored' ? record : undefined;
       const request: AddressedMessageRequest = {
         agentSlug,
         channelType: this.channelType,
-        conversationId,
+        chatId,
         principalId: userId,
         text: body,
         ...(timing !== 'none' && stored ? { messageId: stored.messageId } : timing === 'late' ? { messageId: `msg-${String(this.seq + 1).padStart(5, '0')}` } : {}),
@@ -1220,15 +1220,15 @@ export class FakeKernel {
 
   /** A kernel before private status requests (plugin-api 1.68). */
   privateMessages = true;
-  /** Private chats: what a person wrote to a facilitator and what they got. */
+  /** Private chats: what a person wrote to a moderator and what they got. */
   readonly privateAnswers: Array<{ agentSlug: string; userId: string; text: string; answer: string | undefined }> = [];
 
   /**
-   * A person writes to the facilitator in a private chat. As the kernel's
+   * A person writes to the moderator in a private chat. As the kernel's
    * router: the message reaches the engine only when the person is listed on
    * an open scope of a process of that agent, and the engine's answer is
    * given only when it is authorized as a private message to that person.
-   * `undefined`: the facilitator's fixed answer to private requests.
+   * `undefined`: the moderator's fixed answer to private requests.
    */
   async privateMessage(agentSlug: string, userId: string, text: string, options: { replyToMessageId?: string } = {}): Promise<string | undefined> {
     const listed = [...new Set(this.scopes.filter((s) => s.agentSlug === agentSlug && s.state === 'open' && s.targets.some((t) => t.kind === 'person' && t.principalId.toLowerCase() === userId.toLowerCase())).map((s) => s.processId))];
@@ -1249,7 +1249,7 @@ export class FakeKernel {
     return answer;
   }
 
-  // ── conversationSend@2: every send is an authorized action ───────────────
+  // ── chatSend@2: every send is an authorized action ───────────────
 
   private authorizeSend(agentSlug: string, authorization: SendAuthorization | Omit<SendAuthorization, 'emission' | 'purpose'>, action: ExecutionActionType, target: ExecutionTarget | undefined, fixed: { purpose?: ExecutionPurpose } = {}): { authorizationId: string } | { outcome: 'unreachable'; code: string; message: string; executionCode: ExecutionRefusalCode } {
     const scope = this.scopes.find((s) => s.id === authorization.scopeId && s.processId === authorization.processId);
@@ -1263,10 +1263,10 @@ export class FakeKernel {
   }
 
   /** The channel's part of a post: faults, cards, the message itself. */
-  private async post(agentSlug: string, conversationId: string, message: ScopedConversationSendRequest['message'], processId: string): Promise<{ outcome: 'delivered'; messageId: string; cardMessageId?: string } | { outcome: 'unreachable'; code: string; message: string }> {
+  private async post(agentSlug: string, chatId: string, message: ScopedChatSendRequest['message'], processId: string): Promise<{ outcome: 'delivered'; messageId: string; cardMessageId?: string } | { outcome: 'unreachable'; code: string; message: string }> {
     if (!this.hasIdentity(agentSlug)) return { outcome: 'unreachable', code: 'no_identity', message: 'no own identity' };
-    const blocked = this.blockedConversations.get(conversationId);
-    if (blocked !== undefined) return { outcome: 'unreachable', code: blocked, message: 'the conversation cannot be reached right now' };
+    const blocked = this.blockedChats.get(chatId);
+    if (blocked !== undefined) return { outcome: 'unreachable', code: blocked, message: 'the chat cannot be reached right now' };
     const fault = this.sendFaults.shift();
     if (fault === 'throw') throw new Error('channel connection reset');
     // A channel call that never answers.
@@ -1285,7 +1285,7 @@ export class FakeKernel {
     // As Teams 0.38.4: a fixed candidate list needs one candidate where the
     // volunteer button is shown (the card's only question), two otherwise.
     for (const q of card?.questions ?? []) {
-      if (q.kind !== 'assignment' || q.candidates === 'conversation_members') continue;
+      if (q.kind !== 'assignment' || q.candidates === 'chat_members') continue;
       const volunteerShown = q.allowVolunteer !== false && card?.questions.length === 1;
       if (q.candidates.length > 20) return { outcome: 'unreachable', code: 'channel_error', message: 'invalid question card: at most 20 candidates' };
       if (q.candidates.length < (volunteerShown ? 1 : 2)) {
@@ -1296,7 +1296,7 @@ export class FakeKernel {
     const cardMessageId = `${messageId}-card`;
     this.posts.push({
       as: agentSlug,
-      conversationId,
+      chatId,
       text: message.text,
       mentions: [...(message.mentions ?? [])],
       ...(message.poll !== undefined ? { poll: message.poll } : {}),
@@ -1312,24 +1312,24 @@ export class FakeKernel {
     return { outcome: 'delivered', messageId, ...(message.poll !== undefined || card !== undefined ? { cardMessageId } : {}) };
   }
 
-  private readonly sendService: ScopedConversationSendService = {
-    capabilities: () => ({ asOwnIdentity: true, mentions: true, poll: true, ...(this.cardSupport ? { card: this.cardSupport } : {}), reactions: this.reactionSupport }),
+  private readonly sendService: ScopedChatSendService = {
+    capabilities: () => ({ asOwnBot: true, mentions: true, poll: true, ...(this.cardSupport ? { card: this.cardSupport } : {}), reactions: this.reactionSupport }),
     // As the kernel (plugin-api 1.82.0): drawn like a post, set only on a
-    // message stored for this process in this conversation.
+    // message stored for this process in this chat.
     react: async (request): Promise<ScopedReactionOutcome> => {
       if (!this.reactionSupport) return { outcome: 'unreachable', code: 'channel_error', message: 'this channel cannot set reactions' };
-      const granted = this.authorizeSend(request.agentSlug, { ...request.authorization, emission: 'data' } as never, 'post', { kind: 'conversation', channelType: request.channelType, conversationId: request.conversationId });
+      const granted = this.authorizeSend(request.agentSlug, { ...request.authorization, emission: 'data' } as never, 'post', { kind: 'chat', channelType: request.channelType, chatId: request.chatId });
       if ('outcome' in granted) return granted;
-      const scope = { agentSlug: request.agentSlug, channelType: request.channelType, conversationId: request.conversationId, processId: request.authorization.processId };
+      const scope = { agentSlug: request.agentSlug, channelType: request.channelType, chatId: request.chatId, processId: request.authorization.processId };
       const record = this.forScope(scope as never).find((e) => e.eventId === request.messageEventId);
-      if (!record) return { outcome: 'unreachable', code: 'not_permitted', message: 'no such message of this process in this conversation', authorizationId: granted.authorizationId };
-      this.reactions.push({ as: request.agentSlug, conversationId: request.conversationId, messageId: record.messageId, reaction: request.reaction });
+      if (!record) return { outcome: 'unreachable', code: 'not_permitted', message: 'no such message of this process in this chat', authorizationId: granted.authorizationId };
+      this.reactions.push({ as: request.agentSlug, chatId: request.chatId, messageId: record.messageId, reaction: request.reaction });
       return { outcome: 'reacted', authorizationId: granted.authorizationId };
     },
-    sendToConversation: async (request): Promise<ScopedSendOutcome> => {
-      const granted = this.authorizeSend(request.agentSlug, request.authorization, 'post', { kind: 'conversation', channelType: request.channelType, conversationId: request.conversationId });
+    sendToChat: async (request): Promise<ScopedSendOutcome> => {
+      const granted = this.authorizeSend(request.agentSlug, request.authorization, 'post', { kind: 'chat', channelType: request.channelType, chatId: request.chatId });
       if ('outcome' in granted) return granted;
-      const outcome = await this.post(request.agentSlug, request.conversationId, request.message, request.authorization.processId);
+      const outcome = await this.post(request.agentSlug, request.chatId, request.message, request.authorization.processId);
       return outcome.outcome === 'delivered' ? { ...outcome, authorizationId: granted.authorizationId } : { ...outcome, authorizationId: granted.authorizationId };
     },
     sendToPerson: async (request): Promise<ScopedSendOutcome> => {
@@ -1345,12 +1345,12 @@ export class FakeKernel {
       return { outcome: 'delivered', authorizationId: granted.authorizationId, messageId };
     },
     updateCard: async (request) => {
-      const granted = this.authorizeSend(request.agentSlug, request.authorization, 'card_update', { kind: 'conversation', channelType: request.channelType, conversationId: request.conversationId });
+      const granted = this.authorizeSend(request.agentSlug, request.authorization, 'card_update', { kind: 'chat', channelType: request.channelType, chatId: request.chatId });
       if ('outcome' in granted) return granted;
       const fault = this.cardUpdateFaults.shift();
       if (fault) return { outcome: 'unreachable', ...fault };
       if (!this.cardSupport?.update) return { outcome: 'unreachable', code: 'channel_error', message: 'this channel cannot update cards' };
-      this.cardUpdates.push({ as: request.agentSlug, conversationId: request.conversationId, cardMessageId: request.cardMessageId, update: request.update });
+      this.cardUpdates.push({ as: request.agentSlug, chatId: request.chatId, cardMessageId: request.cardMessageId, update: request.update });
       return { outcome: 'updated' };
     },
     checkReadiness: async (request) => {
@@ -1381,19 +1381,19 @@ export class FakeKernel {
     },
     getProfile: async (agentSlug) => ({
       agentSlug,
-      kind: 'facilitator',
-      archetype: 'facilitator',
+      kind: 'moderator',
+      blueprint: 'moderator',
       displayName: this.names.get(agentSlug) ?? `${agentSlug.charAt(0).toUpperCase()}${agentSlug.slice(1)}`,
       ...(this.languages.has(agentSlug) ? { language: this.languages.get(agentSlug) as string } : {}),
-      ownIdentityChannelTypes: this.identityChannels(agentSlug),
-      ...(this.agentSettings.has(agentSlug) ? { archetypeSettings: this.agentSettings.get(agentSlug) } : {}),
+      ownBotChannelTypes: this.identityChannels(agentSlug),
+      ...(this.agentSettings.has(agentSlug) ? { blueprintSettings: this.agentSettings.get(agentSlug) } : {}),
     }),
   };
 
-  private readinessOf(request: { agentSlug: string; conversationId: string }): ChannelReadinessReport {
+  private readinessOf(request: { agentSlug: string; chatId: string }): ChannelReadinessReport {
     const missing = [
       ...(!this.hasIdentity(request.agentSlug) ? [{ code: 'no_identity', message: 'the facilitator has no bot of its own' }] : []),
-      ...(this.notReady.get(`${request.agentSlug}|${request.conversationId}`) ?? []),
+      ...(this.notReady.get(`${request.agentSlug}|${request.chatId}`) ?? []),
     ];
     const has = (code: string): boolean => missing.some((m) => m.code === code);
     return {
@@ -1408,7 +1408,7 @@ export class FakeKernel {
   private readonly readinessService: ChannelReadinessService = {
     check: async (request): Promise<ChannelReadinessReport> => this.readinessOf(request),
     repairConsent: async (request) => {
-      const key = `${request.agentSlug}|${request.conversationId}`;
+      const key = `${request.agentSlug}|${request.chatId}`;
       this.repairs.push(key);
       if (!this.repairable.has(key)) return { outcome: 'failed', code: 'graph_forbidden', message: 'an admin has to consent' };
       this.notReady.delete(key);
@@ -1418,9 +1418,9 @@ export class FakeKernel {
 
   private readonly capabilitiesService: SessionCapabilitiesService = {
     getSnapshot: async (request) =>
-      this.snapshots.get(`${request.conversationId}|${request.sessionRef ?? ''}`) ?? {
+      this.snapshots.get(`${request.chatId}|${request.sessionRef ?? ''}`) ?? {
         channelType: request.channelType,
-        conversationId: request.conversationId,
+        chatId: request.chatId,
         ...(request.sessionRef ? { sessionRef: request.sessionRef } : {}),
         modality: 'chat',
         inputs: ['text', 'message_edits', 'reactions'],
@@ -1441,47 +1441,47 @@ export class FakeKernel {
     },
   };
 
-  private readonly eventsService: ConversationEventsService = {
+  private readonly eventsService: ChatEventsService = {
     subscribe: (fn) => {
       this.membershipListeners.add(fn);
       return () => this.membershipListeners.delete(fn);
     },
   };
 
-  private readonly rostersService: ConversationRostersService = {
-    getRoster: async (_channelType: string, conversationId: string, opts?: { agentSlug?: string; fresh?: boolean }): Promise<ConversationRoster | undefined> => {
-      this.rosterAsks.push({ conversationId, ...(opts?.agentSlug ? { agentSlug: opts.agentSlug } : {}), ...(opts?.fresh ? { fresh: true } : {}) });
+  private readonly rostersService: ChatRostersService = {
+    getRoster: async (_channelType: string, chatId: string, opts?: { agentSlug?: string; fresh?: boolean }): Promise<ChatRoster | undefined> => {
+      this.rosterAsks.push({ chatId, ...(opts?.agentSlug ? { agentSlug: opts.agentSlug } : {}), ...(opts?.fresh ? { fresh: true } : {}) });
       // The channel's cache (Teams: five minutes): an answer younger than
       // `rosterCacheMs` is given again unless the caller asks for a fresh one.
-      const cached = this.rosterCache.get(conversationId);
+      const cached = this.rosterCache.get(chatId);
       if (cached && opts?.fresh !== true && this.clock.now().getTime() - cached.at < this.rosterCacheMs) return cached.roster;
-      const roster = this.readRoster(conversationId, opts);
-      this.rosterCache.set(conversationId, { at: this.clock.now().getTime(), roster });
+      const roster = this.readRoster(chatId, opts);
+      this.rosterCache.set(chatId, { at: this.clock.now().getTime(), roster });
       return roster;
     },
   };
 
   /** How long the channel caches a member list; 0 = no cache. */
   rosterCacheMs = 0;
-  /** What the channel's cache holds per conversation. */
-  private readonly rosterCache = new Map<string, { at: number; roster: ConversationRoster | undefined }>();
-  /** A status the channel states for a conversation's member list (#2091). */
+  /** What the channel's cache holds per chat. */
+  private readonly rosterCache = new Map<string, { at: number; roster: ChatRoster | undefined }>();
+  /** A status the channel states for a chat's member list (#2091). */
   readonly rosterStatus = new Map<string, 'complete' | 'partial' | 'unknown'>();
 
-  private readRoster(conversationId: string, opts?: { agentSlug?: string }): ConversationRoster | undefined {
+  private readRoster(chatId: string, opts?: { agentSlug?: string }): ChatRoster | undefined {
     {
-      const members = this.members.get(conversationId);
-      if (!members || this.noRosters.has(conversationId)) return undefined;
-      // Only the facilitator's own bot is in this conversation: the kernel
+      const members = this.members.get(chatId);
+      if (!members || this.noRosters.has(chatId)) return undefined;
+      // Only the moderator's own bot is in this chat: the kernel
       // can list it as that agent, and only a kernel that knows how.
-      if (this.ownBotOnly.has(conversationId)) {
+      if (this.ownBotOnly.has(chatId)) {
         const asked = this.rosterAsAgent ? opts?.agentSlug : undefined;
         if (!asked || !this.hasIdentity(asked)) return undefined;
       }
-      const stated = this.rosterStatus.get(conversationId);
+      const stated = this.rosterStatus.get(chatId);
       return {
-        conversationType: 'group',
-        partial: stated !== undefined ? stated !== 'complete' : this.partialRosters.has(conversationId),
+        chatType: 'group',
+        partial: stated !== undefined ? stated !== 'complete' : this.partialRosters.has(chatId),
         ...(stated !== undefined ? { status: stated } : {}),
         participants: [
           ...members.map((m) => ({ userRef: { kind: this.userKind, id: m.id, displayName: m.displayName, ...(m.email ? { email: m.email } : {}) } })),
@@ -1491,12 +1491,12 @@ export class FakeKernel {
     }
   }
 
-  /** What the kernel answers for the bare name `conversationMessages` instead
+  /** What the kernel answers for the bare name `chatMessages` instead
    *  of the first major (a kernel on which the name means something else). */
   legacyAnswer: unknown;
 
-  /** The first major, kept for a facilitation from before 1.4.0. */
-  private readonly legacyMessagesService: Pick<ConversationMessagesService, 'unsubscribe'> = {
+  /** The first major, kept for a moderation from before 1.4.0. */
+  private readonly legacyMessagesService: Pick<ChatMessagesService, 'unsubscribe'> = {
     unsubscribe: async (scope) => {
       this.legacySubscriptions.delete(scopeKey(scope));
     },
@@ -1512,14 +1512,14 @@ export class FakeKernel {
       messages: () => {
         if (this.absent.has('messages')) return undefined;
         const { onPrivateMessage, onAddressedMessage, ...older } = this.messagesService;
-        return { ...older, ...(this.privateMessages ? { onPrivateMessage } : {}), ...(this.addressedMessages ? { onAddressedMessage } : {}) } as ProcessConversationMessagesService;
+        return { ...older, ...(this.privateMessages ? { onPrivateMessage } : {}), ...(this.addressedMessages ? { onAddressedMessage } : {}) } as ProcessChatMessagesService;
       },
       agentTurn: unless('agentTurn', this.turnService),
-      conversationSend: unless('conversationSend', this.sendService),
-      legacyMessages: () => (this.absent.has('legacyMessages') ? undefined : ((this.legacyAnswer as Pick<ConversationMessagesService, 'unsubscribe'> | undefined) ?? this.legacyMessagesService)),
+      chatSend: unless('chatSend', this.sendService),
+      legacyMessages: () => (this.absent.has('legacyMessages') ? undefined : ((this.legacyAnswer as Pick<ChatMessagesService, 'unsubscribe'> | undefined) ?? this.legacyMessagesService)),
       readiness: unless('readiness', this.readinessService),
       sessionCapabilities: unless('sessionCapabilities', this.capabilitiesService),
-      conversationEvents: unless('conversationEvents', this.eventsService),
+      chatEvents: unless('chatEvents', this.eventsService),
       rosters: unless('rosters', this.rostersService),
       followup: () => (this.absent.has('followup') ? undefined : this.followup),
     };

@@ -1,12 +1,12 @@
-// A facilitation the kernel no longer lets read its conversation. Nothing
+// A moderation the kernel no longer lets read its chat. Nothing
 // tells the engine; it has to notice, and it must never leave the
-// facilitation active without being able to read.
+// moderation active without being able to read.
 //
 //   the reservation was taken away   reading went down to what is addressed
-//                                    to the facilitator: taken again
-//   the subscription was ended       a process subscribes a conversation
+//                                    to the moderator: taken again
+//   the subscription was ended       a process subscribes a chat
 //                                    once: it does not come back, and the
-//                                    facilitation ends
+//                                    moderation ends
 //   the agent's service was ended    its scopes are gone too: nothing of it
 //                                    is authorized any more
 
@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
 import { MINUTE_MS } from '../src/clock.js';
-import { operatorTerminate } from '../src/engine/governance.js';
+import { adminTerminate } from '../src/engine/governance.js';
 import { FOUR, createHarness, startActive } from './harness.js';
 import type { Harness } from './harness.js';
 import { PG_SKIP } from './pg.js';
@@ -33,7 +33,7 @@ const valid = async (facilitationId: string): Promise<number> =>
   (await h.db.pool.query(`SELECT 1 FROM plg_idaria_agent_facilitator_contributions WHERE facilitation_id = $1 AND status = 'valid'`, [facilitationId])).rows.length;
 
 test('a lost subscription is taken again on the next pass; the group is told once that it continues', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-restore', FOUR);
+  const conv = h.kernel.chat('or-restore', FOUR);
   const f = await startActive(h, conv, VOTE);
   await h.kernel.say(conv, 'anna', 'A');
   await h.settle();
@@ -56,7 +56,7 @@ test('a lost subscription is taken again on the next pass; the group is told onc
 });
 
 test('K6.4: turning the subscription back up to every message can be refused as not ready; it is on record, retried, and never taken as read', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-not-ready', FOUR);
+  const conv = h.kernel.chat('or-not-ready', FOUR);
   const f = await startActive(h, conv, VOTE);
   const told = (): number => h.kernel.groupPosts(conv).filter((p) => /continues/.test(p.text)).length;
   const refusals = async (): Promise<string[]> =>
@@ -84,7 +84,7 @@ test('K6.4: turning the subscription back up to every message can be refused as 
 });
 
 test('K6.4: a channel that stays not ready ends the facilitation with that reason, never left active on what is addressed', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-not-ready-stays', FOUR);
+  const conv = h.kernel.chat('or-not-ready-stays', FOUR);
   const f = await startActive(h, conv, VOTE);
   h.kernel.takeReservation(conv);
   h.kernel.subscribeRefusals.set('mira', { code: 'not_ready', message: 'the channel cannot deliver every message here' });
@@ -102,7 +102,7 @@ test('K6.4: a channel that stays not ready ends the facilitation with that reaso
 });
 
 test('a subscription that is still there is left alone: nothing is said', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-fine', FOUR);
+  const conv = h.kernel.chat('or-fine', FOUR);
   await startActive(h, conv, VOTE);
   await h.tick();
   await h.kernel.say(conv, 'anna', 'A');
@@ -111,15 +111,15 @@ test('a subscription that is still there is left alone: nothing is said', { skip
   assert.equal(h.kernel.groupPosts(conv).filter((p) => /continues/.test(p.text)).length, 0);
 });
 
-test('when the kernel does not give the conversation back, the facilitation ends as aborted with the reason on record', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-refused', FOUR);
+test('when the kernel does not give the chat back, the facilitation ends as aborted with the reason on record', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('or-refused', FOUR);
   const f = await startActive(h, conv, VOTE);
   await h.kernel.say(conv, 'anna', 'A');
   await h.settle();
   h.kernel.endSubscription('mira', conv);
   {
     await h.tick();
-    // A refusal may pass (the facilitator is being rebuilt): not at once.
+    // A refusal may pass (the moderator is being rebuilt): not at once.
     assert.equal((await h.facilitation(conv)).phase, 'active');
     h.clock.advance(5 * MINUTE_MS);
     await h.tick();
@@ -139,15 +139,15 @@ test('when the kernel does not give the conversation back, the facilitation ends
 });
 
 test('tools never answer created or opened for a facilitation the engine cannot read', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-tools', FOUR);
-  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VOTE }, { conversation: conv });
+  const conv = h.kernel.chat('or-tools', FOUR);
+  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VOTE }, { chat: conv });
   h.kernel.endSubscription('mira', conv);
   {
     const before = h.kernel.groupPosts(conv).length;
-    const started = await h.tool('facilitation_start', { goal: 'Pick a date', definitionOfDone: 'A date is chosen', ...VOTE }, { conversation: conv });
+    const started = await h.tool('facilitation_start', { goal: 'Pick a date', definitionOfDone: 'A date is chosen', ...VOTE }, { chat: conv });
     assert.match(started, /^Refused \(no_subscription\)/);
-    assert.doesNotMatch(started, /Facilitation created|Setup updated/);
-    const opened = await h.tool('facilitation_open', {}, { conversation: conv });
+    assert.doesNotMatch(started, /Moderation created|Setup updated/);
+    const opened = await h.tool('facilitation_open', {}, { chat: conv });
     assert.match(opened, /^Refused \(no_subscription\)/);
     assert.doesNotMatch(opened, /Opened/);
     assert.equal((await h.facilitation(conv)).phase, 'configuring', 'nothing was opened');
@@ -157,24 +157,24 @@ test('tools never answer created or opened for a facilitation the engine cannot 
 });
 
 test('facilitation_open does not say opened when its handshake could not be posted', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-handshake', FOUR);
-  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VOTE }, { conversation: conv });
+  const conv = h.kernel.chat('or-handshake', FOUR);
+  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VOTE }, { chat: conv });
   h.kernel.sendFaults.push({ code: 'channel_error', message: 'the channel is down' });
-  const opened = await h.tool('facilitation_open', {}, { conversation: conv });
+  const opened = await h.tool('facilitation_open', {}, { chat: conv });
   assert.doesNotMatch(opened, /^Opened/);
   assert.match(opened, /NOT posted/);
   assert.match(opened, /channel_error/);
 });
 
 test("what a facilitation of an agent out of service still had to say is given up at once, and does not arrive under a later facilitation", { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-stale', FOUR);
+  const conv = h.kernel.chat('or-stale', FOUR);
   const orphan = await startActive(h, conv, VOTE);
   // The agent is disabled: the kernel ends its scopes, and with them its
-  // subscriptions. The operator ends the facilitation before the engine
+  // subscriptions. The administrator ends the moderation before the engine
   // noticed anything.
   h.kernel.disabled.add('mira');
   h.kernel.endService('mira');
-  await operatorTerminate(h.engine.core, orphan.id, 'op@example.com', 'cleaning up');
+  await adminTerminate(h.engine.core, orphan.id, 'op@example.com', 'cleaning up');
   await h.settle();
   assert.equal(h.kernel.groupPosts(conv).filter((p) => /ends without a result/.test(p.text)).length, 0, 'it could not be posted');
   const rows = await h.db.pool.query<{ status: string; attempts: number; last_error: string }>(`SELECT status, attempts, last_error FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'abort'`, [orphan.id]);
@@ -184,7 +184,7 @@ test("what a facilitation of an agent out of service still had to say is given u
   assert.ok(refused.rows.some((r) => r.payload.code === 'not_permitted'), 'the refusal is on record');
   const reportsThen = h.kernel.dms.filter((d) => /cleaning up/.test(d.text)).length;
 
-  // The agent is back in service; a new facilitation starts in the conversation.
+  // The agent is back in service; a new moderation starts in the chat.
   h.kernel.disabled.delete('mira');
   const next = await startActive(h, conv, { ...VOTE, goal: 'Pick a date' });
   assert.notEqual(next.id, orphan.id);
@@ -198,10 +198,10 @@ test("what a facilitation of an agent out of service still had to say is given u
 });
 
 test('a provider that answers without a code or a message leaves a readable error, never "undefined"', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-malformed', FOUR);
-  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VOTE }, { conversation: conv });
+  const conv = h.kernel.chat('or-malformed', FOUR);
+  await h.tool('facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VOTE }, { chat: conv });
   h.kernel.sendFaults.push({} as never);
-  const opened = await h.tool('facilitation_open', {}, { conversation: conv });
+  const opened = await h.tool('facilitation_open', {}, { chat: conv });
   const row = (await h.db.pool.query<{ last_error: string }>(`SELECT last_error FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 AND purpose = 'handshake'`, [(await h.facilitation(conv)).id])).rows[0];
   assert.doesNotMatch(row?.last_error ?? '', /undefined/);
   assert.match(row?.last_error ?? '', /^malformed_outcome: /);
@@ -210,7 +210,7 @@ test('a provider that answers without a code or a message leaves a readable erro
 });
 
 test('S1: a gap that is found when the engine comes up is announced like one found on a pass, also without any message since the last gap', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('or-activate', FOUR);
+  const conv = h.kernel.chat('or-activate', FOUR);
   const f = await startActive(h, conv, VOTE);
   await h.kernel.say(conv, 'anna', 'A');
   await h.settle();

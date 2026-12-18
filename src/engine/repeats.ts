@@ -28,7 +28,7 @@ export interface RepeatRules {
 }
 
 /** Positions from `from` on move one down, to make room at `from`. Done in
- *  two passes so the unique (facilitation, position) never collides. */
+ *  two passes so the unique (moderation, position) never collides. */
 async function makeRoom(w: Work, from: number): Promise<void> {
   const OFFSET = 100000;
   await w.tx.query(`UPDATE plg_idaria_agent_facilitator_steps SET position = position + $3 WHERE facilitation_id = $1 AND position >= $2`, [w.f.id, from, OFFSET]);

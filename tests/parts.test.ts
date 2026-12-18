@@ -20,7 +20,7 @@ after(async () => {
   if (!PG_SKIP) await h.close();
 });
 
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, caller });
 async function say(conv: string, who: string, text: string) {
   const record = await h.kernel.say(conv, who, text);
   await h.settle();
@@ -39,7 +39,7 @@ test('a list is several points; anything else is one', () => {
 });
 
 test('criterion 50: three ideas in one message are three contributions in different clusters; a retry adds nothing; an edit replaces exactly its parts', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pt-retro', FOUR);
+  const conv = h.kernel.chat('pt-retro', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Retrospective sprint 12', definitionOfDone: 'Actions with owners are agreed', format: 'retrospective' });
   await tool(conv, 'facilitation_open');
   const said = await say(conv, 'bert', '- Too many meetings\n- Standups ran long\n- No focus time');
@@ -77,9 +77,9 @@ test('criterion 50: three ideas in one message are three contributions in differ
 });
 
 test('criterion 50: points read from free text are confirmed in one question and count together', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pt-free', FOUR);
+  const conv = h.kernel.chat('pt-free', FOUR);
   await startActive(h, conv, { goal: 'Ideas for the offsite', format: 'ideas' });
-  // Addressed to the facilitator, so the collecting step leaves it to the
+  // Addressed to the moderator, so the collecting step leaves it to the
   // model, which reads two points from it.
   const said = await say(conv, 'cara', '@mira maybe a boat trip, and a cooking class would be fun too?');
   const answer = await tool(conv, 'facilitation_record_contribution', { messageId: said.messageId, parts: [{ kind: 'idea', summary: 'a boat trip' }, { kind: 'idea', summary: 'a cooking class' }] });
@@ -92,7 +92,7 @@ test('criterion 50: points read from free text are confirmed in one question and
 });
 
 test('criterion 23: a tool-call ballot that differs from the message is refused; an outdated revision is refused, and so is its confirmation', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('pt-authentic', FOUR);
+  const conv = h.kernel.chat('pt-authentic', FOUR);
   await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] });
   const ballot = await say(conv, 'anna', 'A');
   assert.match(await tool(conv, 'facilitation_record_contribution', { messageId: ballot.messageId, kind: 'vote', summary: 'Garden', ballot: 'B' }), /^Refused \(content_mismatch\)/);

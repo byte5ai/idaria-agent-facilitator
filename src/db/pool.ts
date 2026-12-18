@@ -1,6 +1,6 @@
 // The database as the engine reaches it, declared structurally.
 //
-// An archetype plugin has no pool and no connection of its own (kernel #2088,
+// A blueprint plugin has no pool and no connection of its own (kernel #2088,
 // plugin-api 1.62.0). The kernel hands it two things on `ctx.sql`: one
 // statement, and one transaction. Each runs as the plugin's own database
 // role, in the plugin's own schema, on whatever server session a pooler
@@ -40,7 +40,7 @@ export interface KernelSql {
 
 /**
  * The engine's database from the kernel's accessor, or undefined when the
- * kernel gave none: no grant by the operator, or a kernel that predates the
+ * kernel gave none: no grant by the administrator, or a kernel that predates the
  * accessor's `query` and `transaction`.
  */
 export function dbOf(sql: KernelSql | undefined): Db | undefined {

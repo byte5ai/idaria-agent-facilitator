@@ -28,8 +28,15 @@ export type Table =
   | 'plg_idaria_agent_facilitator_session_participants'
   | 'plg_idaria_agent_facilitator_transcript_segments';
 
-const toSnake = (key: string): string => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
-const toCamel = (key: string): string => key.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
+/** Columns whose stored name differs from the row's field. The chat of a
+ *  moderation and of a session is stored as `conversation_id` (migrations 0001
+ *  and 0008, which are never edited); rows carry it as `chatId`, the kernel's
+ *  name since plugin-api 2.0.0. */
+const COLUMN_OF_FIELD: Readonly<Record<string, string>> = { chatId: 'conversation_id' };
+const FIELD_OF_COLUMN: Readonly<Record<string, string>> = { conversation_id: 'chatId' };
+
+const toSnake = (key: string): string => COLUMN_OF_FIELD[key] ?? key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+const toCamel = (key: string): string => FIELD_OF_COLUMN[key] ?? key.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());
 
 export function camelize<T>(row: Record<string, unknown>): T {
   const out: Record<string, unknown> = {};

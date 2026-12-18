@@ -20,13 +20,13 @@ after(async () => {
 });
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 async function say(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text);
   await h.settle();
 }
-/** A reply to the facilitator's last message: what it hears in follow-up
- *  without a turn of the facilitator being started (a mention starts one). */
+/** A reply to the moderator's last message: what it hears in follow-up
+ *  without a turn of the moderator being started (a mention starts one). */
 async function reply(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text, { replyTo: h.kernel.groupPosts(conv).at(-1)?.messageId ?? '' });
   await h.settle();
@@ -39,7 +39,7 @@ test('a reminder offset below one hour is printed in minutes', () => {
 });
 
 test('a bare "yes" in a collecting step is not a collected point', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st-yes', FOUR);
+  const conv = h.kernel.chat('st-yes', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Next steps', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }], open: true });
   const f = await h.facilitation(conv);
   await tool(conv, 'facilitation_record_action_item', { description: 'Write the summary', owner: 'Anna', dueDate: inHours(48) });
@@ -51,7 +51,7 @@ test('a bare "yes" in a collecting step is not a collected point', { skip: PG_SK
 });
 
 test('a close at the deadline counts who voted, not who said anything earlier', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('st-count', FOUR);
+  const conv = h.kernel.chat('st-count', FOUR);
   await tool(conv, 'facilitation_start', {
     goal: 'Pick a venue',
     deadline: inHours(3),
@@ -72,7 +72,7 @@ test('a close at the deadline counts who voted, not who said anything earlier', 
 });
 
 async function followUp(conv: string, items: number): Promise<void> {
-  h.kernel.conversation(conv, [ANNA, BERT]);
+  h.kernel.chat(conv, [ANNA, BERT]);
   await tool(conv, 'facilitation_start', { goal: 'Next steps', followUp: true, agenda: [{ kind: 'assign', title: 'Assign' }, { kind: 'close', title: 'Close' }], open: true });
   for (let n = 1; n <= items; n += 1) {
     await tool(conv, 'facilitation_record_action_item', { description: `Task ${String(n)}`, owner: 'Anna', dueDate: inHours(48) });
@@ -107,7 +107,7 @@ test('an owner who cannot be reached privately is reminded in the group instead'
   }
 });
 
-// In follow-up the facilitator hears what is addressed to it (a mention, a
+// In follow-up the moderator hears what is addressed to it (a mention, a
 // reply to one of its messages, a card button): spec 2043 §6.2.
 test('"done" without a number closes the only open item of its owner, and asks which one when there are several', { skip: PG_SKIP }, async () => {
   await followUp('st-done-one', 1);

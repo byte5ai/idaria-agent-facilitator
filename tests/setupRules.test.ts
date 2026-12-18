@@ -20,16 +20,16 @@ after(async () => {
 // ── S7: a close rule that contradicts the definition of done ────────────────
 
 test('S7: "open until the deadline" together with "done when everybody has voted" is refused, with the way out', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('tr-rule', FOUR);
+  const conv = h.kernel.chat('tr-rule', FOUR);
   const deadline = new Date(h.clock.now().getTime() + 5 * 3600_000).toISOString();
   for (const definitionOfDone of ['Abgeschlossen, wenn alle abgestimmt haben oder die Deadline erreicht ist', 'Done when everybody has voted or the deadline is reached']) {
-    const answer = await h.tool('facilitation_start', { ...SETUP, definitionOfDone, deadline, closeRule: 'at_deadline' }, { conversation: conv });
+    const answer = await h.tool('facilitation_start', { ...SETUP, definitionOfDone, deadline, closeRule: 'at_deadline' }, { chat: conv });
     assert.match(answer, /^Refused \(close_rule_contradiction\)/);
     assert.match(answer, /all_contributed/);
   }
   assert.equal((await h.db.pool.query('SELECT 1 FROM plg_idaria_agent_facilitator_facilitations WHERE conversation_id = $1', [conv])).rows.length, 0, 'nothing was created');
   // Each of the two alone is fine.
-  assert.match(await h.tool('facilitation_start', { ...SETUP, definitionOfDone: 'Done when everybody has voted or the deadline is reached', deadline }, { conversation: conv }), /^Facilitation created/);
-  const other = h.kernel.conversation('tr-rule-deadline', FOUR);
-  assert.match(await h.tool('facilitation_start', { ...SETUP, deadline, closeRule: 'at_deadline' }, { conversation: other }), /^Facilitation created/);
+  assert.match(await h.tool('facilitation_start', { ...SETUP, definitionOfDone: 'Done when everybody has voted or the deadline is reached', deadline }, { chat: conv }), /^Moderation created/);
+  const other = h.kernel.chat('tr-rule-deadline', FOUR);
+  assert.match(await h.tool('facilitation_start', { ...SETUP, deadline, closeRule: 'at_deadline' }, { chat: other }), /^Moderation created/);
 });

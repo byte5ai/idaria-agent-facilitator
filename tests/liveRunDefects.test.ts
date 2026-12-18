@@ -33,7 +33,7 @@ async function say(conv: string, who: string, text: string): Promise<void> {
   await h.kernel.say(conv, who, text);
   await h.settle();
 }
-const tool = (conv: string, name: string, input: Record<string, unknown> = {}): Promise<string> => h.tool(name, input, { conversation: conv });
+const tool = (conv: string, name: string, input: Record<string, unknown> = {}): Promise<string> => h.tool(name, input, { chat: conv });
 const windowMinutes = async (conv: string): Promise<number | undefined> => {
   const f = await h.facilitation(conv);
   const open = await store.openProposal(h.db.pool, f.id);
@@ -41,7 +41,7 @@ const windowMinutes = async (conv: string): Promise<number | undefined> => {
 };
 
 test('spec 5.7: a proposal during a live session has the live window (default 5 minutes); in the chat it keeps the normal one', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lr-live-window', THREE);
+  const conv = h.kernel.chat('lr-live-window', THREE);
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls', 'private_messages']);
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls', 'private_messages'], { sessionRef: 'meet-lr', modality: 'online' });
   await tool(conv, 'facilitation_start', {
@@ -69,7 +69,7 @@ test('spec 5.7: a proposal during a live session has the live window (default 5 
 });
 
 test('a proposal that people explicitly agreed to is not announced as "nobody objected"', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lr-agreed-text', THREE);
+  const conv = h.kernel.chat('lr-agreed-text', THREE);
   await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] });
   await tool(conv, 'facilitation_propose_summary', { text: 'Budget is settled.' });
   await say(conv, 'anna', 'agreed');
@@ -90,10 +90,10 @@ test('the mail-failure text does not claim a private delivery that did not happe
 });
 
 test('a turn with one tool call and its guards fits the model calls it reserves', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('lr-turn-calls', THREE);
+  const conv = h.kernel.chat('lr-turn-calls', THREE);
   await startActive(h, conv, { method: 'single', options: ['Harbour', 'Garden'] });
   h.kernel.onTurn = () => 'Noted.';
-  // Seen live: main model, tool call, answer, three verifier calls and the
+  // Seen live: main model, tool call, answer, three fact check calls and the
   // helpers needed nine calls; the reservation was eight.
   h.kernel.turnModelCalls = 9;
   try {

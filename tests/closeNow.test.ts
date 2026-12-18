@@ -1,6 +1,6 @@
 // D28 (live run): a vote that closes at the deadline could not be ended by the
 // group. "weiter" and "einverstanden" were dropped without an answer, and the
-// facilitator said it cannot close by hand. Closing early changes a rule, so
+// moderator said it cannot close by hand. Closing early changes a rule, so
 // it goes the way every rule change goes: a proposal the group consents to.
 
 import assert from 'node:assert/strict';
@@ -26,11 +26,11 @@ async function say(conv: string, who: string, text: string): Promise<void> {
 const outcomes = async (conv: string): Promise<string[]> =>
   (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { conversation: conv });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}): Promise<string> => h.tool(name, args, { chat: conv });
 const atDeadline = (): Record<string, unknown> => ({ goal: 'Pick the name', method: 'ranked', options: ['Alpha', 'Bravo', 'Charlie'], open: true, closeRule: 'at_deadline', deadline: new Date(h.clock.now().getTime() + 48 * HOUR_MS).toISOString() });
 
 test('D28: "next" in a vote proposes to close it now, and the group consents', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cn-next', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cn-next', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', atDeadline());
   await say(conv, 'anna', 'A > B > C');
   await say(conv, 'bert', 'A > C > B');
@@ -51,7 +51,7 @@ test('D28: "next" in a vote proposes to close it now, and the group consents', {
 });
 
 test('D28: an objection keeps the vote open until its deadline', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cn-objection', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cn-objection', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', atDeadline());
   await say(conv, 'anna', 'A > B > C');
   await say(conv, 'anna', 'next');
@@ -63,7 +63,7 @@ test('D28: an objection keeps the vote open until its deadline', { skip: PG_SKIP
 });
 
 test('D28: nobody objects within the window: the vote closes with the votes cast, and a tie goes to a runoff instead of an abort', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cn-window', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cn-window', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', atDeadline());
   await say(conv, 'anna', 'A > B > C');
   await say(conv, 'bert', 'B > A > C');
@@ -76,7 +76,7 @@ test('D28: nobody objects within the window: the vote closes with the votes cast
 });
 
 test('D28: "next" before anybody voted, and a bare "agreed" with nothing to agree to, are answered once with what is possible', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cn-hint', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cn-hint', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', atDeadline());
   const turns = h.kernel.turns.length;
   await say(conv, 'anna', 'weiter');
@@ -94,7 +94,7 @@ test('D28: "next" before anybody voted, and a bare "agreed" with nothing to agre
 });
 
 test('D28: the facilitator can put "close now" to the group; the tool never closes a vote by itself', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cn-tool', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cn-tool', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', atDeadline());
   const none = await tool(conv, 'facilitation_step', { action: 'close' });
   assert.match(none, /^Refused \(no_votes\)/);
@@ -111,7 +111,7 @@ test('D28: the facilitator can put "close now" to the group; the tool never clos
 });
 
 test('D28: a vote that closes when everybody voted says so, and can be closed early the same way', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cn-all', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('cn-all', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', { goal: 'Pick the name', method: 'single', options: ['Thai', 'Pizza'], open: true });
   await say(conv, 'bert', 'einverstanden');
   assert.match(posts(conv).at(-1) ?? '', /closes when everybody has voted/i);
@@ -124,7 +124,7 @@ test('D28: a vote that closes when everybody voted says so, and can be closed ea
 });
 
 test('D28, as in the live run: the only participant has voted and writes "weiter": the vote closes when the window of that consent ends', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('cn-alone', [ANNA]);
+  const conv = h.kernel.chat('cn-alone', [ANNA]);
   await tool(conv, 'facilitation_start', atDeadline());
   await say(conv, 'anna', 'A > B > C');
   assert.equal((await h.facilitation(conv)).phase, 'active');

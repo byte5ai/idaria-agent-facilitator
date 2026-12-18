@@ -1,7 +1,7 @@
-// D19 (live runs): in a vote the facilitator answered small talk with model
+// D19 (live runs): in a vote the moderator answered small talk with model
 // text, up to an unprompted "correction" nobody understood. In a step that is
 // decided by choosing between announced options, a message gets a model turn
-// only when it is meant for the facilitator.
+// only when it is meant for the moderator.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -27,8 +27,8 @@ const outcomes = async (conv: string): Promise<string[]> =>
   (await h.db.pool.query<{ outcome: string }>('SELECT outcome FROM plg_idaria_agent_facilitator_inbound WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id])).rows.map((r) => r.outcome);
 
 test('in a vote, small talk gets no model turn; ballots and commands are handled as before', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('qv-vote', [ANNA, BERT, CARA]);
-  await h.tool('facilitation_start', { goal: 'Pick the name', method: 'ranked', options: ['Alpha', 'Bravo', 'Charlie'], open: true }, { conversation: conv });
+  const conv = h.kernel.chat('qv-vote', [ANNA, BERT, CARA]);
+  await h.tool('facilitation_start', { goal: 'Pick the name', method: 'ranked', options: ['Alpha', 'Bravo', 'Charlie'], open: true }, { chat: conv });
   const turns = (): number => h.kernel.turns.length;
   const posts = (): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
   h.kernel.onTurn = () => 'Model text nobody asked for.';
@@ -50,7 +50,7 @@ test('in a vote, small talk gets no model turn; ballots and commands are handled
     assert.match(posts().at(-1) ?? '', /^Status: running/);
     assert.equal(turns(), before);
 
-    // Meant for the facilitator: a question, the facilitator's name, the process.
+    // Meant for the moderator: a question, the moderator's name, the process.
     await say(conv, 'bert', 'Wie viele Punkte bekommt der erste Platz?');
     await say(conv, 'bert', 'Mira, ich bin unsicher');
     await say(conv, 'cara', 'Können wir die Abstimmung verlängern');
@@ -65,15 +65,15 @@ test('in a vote, small talk gets no model turn; ballots and commands are handled
 });
 
 test('outside a vote between options every message still reaches the facilitator', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('qv-discuss', [ANNA, BERT]);
-  await h.tool('facilitation_start', { goal: 'Talk it through', open: true }, { conversation: conv });
+  const conv = h.kernel.chat('qv-discuss', [ANNA, BERT]);
+  await h.tool('facilitation_start', { goal: 'Talk it through', open: true }, { chat: conv });
   const before = h.kernel.turns.length;
   await say(conv, 'anna', 'Ich überlege noch.');
   assert.equal(h.kernel.turns.length, before + 1);
 
   // Consent and assignment are answered in free words.
-  const consent = h.kernel.conversation('qv-consent', [ANNA, BERT]);
-  await h.tool('facilitation_start', { goal: 'We go with plan B', method: 'consent', statement: 'Plan B', open: true }, { conversation: consent });
+  const consent = h.kernel.chat('qv-consent', [ANNA, BERT]);
+  await h.tool('facilitation_start', { goal: 'We go with plan B', method: 'consent', statement: 'Plan B', open: true }, { chat: consent });
   const mid = h.kernel.turns.length;
   await say(consent, 'anna', 'Ich habe da noch Bauchschmerzen wegen der Kosten');
   assert.equal(h.kernel.turns.length, mid + 1);

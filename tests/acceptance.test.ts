@@ -4,7 +4,7 @@
 // a real Postgres. One test per criterion, named by its number.
 //
 // Not here: the first half of 10 (refusing a business plugin, a consultation
-// grant or a memory tool for a facilitator, and the 1:1 refusal) is enforced
+// grant or a memory tool for a moderator, and the 1:1 refusal) is enforced
 // by the kernel and tested there; 13 rests on the Teams channel's simulated
 // transport and its recorded manual checklist, with the field scenario in
 // Slack, Discord and Telegram in fieldScenarioChannels.test.ts. Where each
@@ -23,7 +23,7 @@ import { scoped } from '../src/engine/capabilities.js';
 import { Refusal } from '../src/engine/core.js';
 import { listAudit, protocolFor } from '../src/engine/governance.js';
 import { buildProtocol } from '../src/engine/protocol.js';
-import { handle } from '../src/http/operatorApi.js';
+import { handle } from '../src/http/adminApi.js';
 import { evaluate } from '../src/methods/evaluate.js';
 import { toOptions } from '../src/methods/ballot.js';
 import type { OutboxRow } from '../src/model.js';
@@ -52,7 +52,7 @@ const posts = (conv: string, as?: string): string[] => h.kernel.groupPosts(conv,
 const last = (conv: string): string => posts(conv).at(-1) ?? '';
 const result = (conv: string): string => posts(conv).find((t) => t.startsWith('Result for')) ?? '';
 const count = (conv: string, prefix: string): number => posts(conv).filter((t) => t.startsWith(prefix)).length;
-const tool = (conv: string, name: string, args: Record<string, unknown> = {}, agent = 'mira', caller = 'anna'): Promise<string> => h.tool(name, args, { conversation: conv, agent, caller });
+const tool = (conv: string, name: string, args: Record<string, unknown> = {}, agent = 'mira', caller = 'anna'): Promise<string> => h.tool(name, args, { chat: conv, agent, caller });
 const status = (conv: string): Promise<string> => tool(conv, 'facilitation_status');
 async function say(conv: string, who: string, text: string, opts = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
@@ -70,7 +70,7 @@ const reminderDms = (): number => h.kernel.dms.filter((d) => d.text.includes('is
 const outbox = async (conv: string) => rows<OutboxRow>(h.db.pool, 'SELECT * FROM plg_idaria_agent_facilitator_outbox WHERE facilitation_id = $1 ORDER BY seq', [(await h.facilitation(conv)).id]);
 
 test('1. field scenario: four people, ranked vote 3/2/1, deadline in three days, two votes without a mention, restart in between', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-01', FOUR);
+  const conv = h.kernel.chat('ac-01', FOUR);
   const f = await startActive(h, conv, { ...VENUES, deadline: inHours(72) });
   assert.match(posts(conv)[0] ?? '', /^Hello, I am Mira/);
   const turns = h.kernel.turns.length;
@@ -87,7 +87,7 @@ test('1. field scenario: four people, ranked vote 3/2/1, deadline in three days,
   assert.equal(posts(conv).length, quiet, 'no echo of the ballot');
   assert.match(await status(conv), /Contributed: 2 of 4\nStill open: 2 contributions/);
 
-  await h.restart(); // a middleware restart between the second and the third vote
+  await h.restart(); // a kernel restart between the second and the third vote
   assert.match(await status(conv), /Contributed: 2 of 4\nStill open: 2 contributions/);
 
   quiet = posts(conv).length;
@@ -100,10 +100,10 @@ test('1. field scenario: four people, ranked vote 3/2/1, deadline in three days,
   await say(conv, 'dave', '@Mira C > A');
   const closed = await h.facilitation(conv);
   assert.equal(closed.id, f.id);
-  assert.equal(closed.phase, 'closed', 'the fourth vote concludes the facilitation');
+  assert.equal(closed.phase, 'closed', 'the fourth vote concludes the moderation');
   assert.match(posts(conv).find((t) => t.startsWith('Result for')) ?? '', /- Pick a venue: Harbour \(Harbour 10, Old Town 6, Castle Hill 6\)/);
   const report = h.kernel.dms.slice(dms).find((d) => d.principal === 'user:anna');
-  assert.match(report?.text ?? '', /you started this facilitation.*Result for "Pick a venue"/s, 'and it is sent to the initiator');
+  assert.match(report?.text ?? '', /you started this moderation.*Result for "Pick a venue"/s, 'and it is sent to the initiator');
   assert.equal(h.kernel.turns.length, turns, 'no model recorded or counted anything');
   assert.ok(posts(conv).every((_t, i) => h.kernel.groupPosts(conv)[i]?.as === 'mira'));
 
@@ -121,7 +121,7 @@ test('1. field scenario: four people, ranked vote 3/2/1, deadline in three days,
 });
 
 test('2. deadline: one reminder at -24 h and one at -2 h (private to the missing person, neutral in the group), honest close at the deadline, no abort before', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-02', FOUR);
+  const conv = h.kernel.chat('ac-02', FOUR);
   const f = await startActive(h, conv, { ...VENUES, deadline: inHours(72) });
   const deadline = f.deadline as Date;
   for (const [who, vote] of [['anna', 'A > B'], ['bert', 'A'], ['cara', 'B > A']] as const) await say(conv, who, vote);
@@ -144,12 +144,12 @@ test('2. deadline: one reminder at -24 h and one at -2 h (private to the missing
   await h.tick();
   assert.equal((await h.facilitation(conv)).phase, 'closed');
   assert.match(posts(conv).find((t) => t.startsWith('Result for')) ?? '', /The deadline has passed; 3 of 4 contributed, and this is the result of what was contributed\./);
-  assert.equal(count(conv, 'This facilitation ends without'), 0);
+  assert.equal(count(conv, 'This moderation ends without'), 0);
 });
 
 test('3. races and delivery: vote and reminder in the same second, crash between commit and send, lost confirmation, vote and deadline at once', { skip: PG_SKIP }, async () => {
   // (a) The last vote and a due reminder in the same second: no reminder is delivered.
-  const a = h.kernel.conversation('ac-03a', FOUR);
+  const a = h.kernel.chat('ac-03a', FOUR);
   const fa = await startActive(h, a, { ...VENUES, deadline: inHours(72) });
   await everybody(a, 'A', ['anna', 'bert', 'cara']);
   h.clock.set(new Date((fa.deadline as Date).getTime() - 24 * HOUR_MS));
@@ -166,7 +166,7 @@ test('3. races and delivery: vote and reminder in the same second, crash between
   assert.equal(reminderDms(), remindersBefore);
 
   // (b) A crash after commit and before send: an essential message is sent after the restart, a reminder is not.
-  const b = h.kernel.conversation('ac-03b', FOUR);
+  const b = h.kernel.chat('ac-03b', FOUR);
   const fb = await startActive(h, b, VENUES);
   await withFacilitationLock(h.db.pool, fb.id, (client) =>
     h.engine.core.workOn(client, fb.id, async (w) => {
@@ -179,7 +179,7 @@ test('3. races and delivery: vote and reminder in the same second, crash between
   assert.equal(count(b, 'Reminder: never sent'), 0);
 
   // (c) A lost send confirmation: the result is retried, a reminder is not.
-  const c = h.kernel.conversation('ac-03c', FOUR);
+  const c = h.kernel.chat('ac-03c', FOUR);
   const fc = await startActive(h, c, { ...VENUES, deadline: inHours(72) });
   await everybody(c, 'A', ['anna', 'bert', 'cara']);
   h.kernel.sendFaults.push('lost');
@@ -196,7 +196,7 @@ test('3. races and delivery: vote and reminder in the same second, crash between
   assert.deepEqual((await outbox(c)).filter((r) => r.purpose === 'result').map((r) => [r.status, r.attempts]), [['sent', 2]]);
 
   // (d) Last vote and deadline at the same time: one evaluation, one report.
-  const d = h.kernel.conversation('ac-03d', FOUR);
+  const d = h.kernel.chat('ac-03d', FOUR);
   const fd = await startActive(h, d, { ...VENUES, deadline: inHours(72) });
   await everybody(d, 'A', ['anna', 'bert', 'cara']);
   h.clock.set(fd.deadline as Date);
@@ -204,16 +204,16 @@ test('3. races and delivery: vote and reminder in the same second, crash between
   await Promise.all([h.kernel.say(d, 'dave', 'B'), h.engine.tick()]);
   await h.settle();
   h.kernel.tickMs = 1000;
-  assert.equal(count(d, 'Result for') + count(d, 'This facilitation ends without'), 1);
+  assert.equal(count(d, 'Result for') + count(d, 'This moderation ends without'), 1);
   assert.equal((await store.listDecisions(h.db.pool, fd.id)).length, 1);
 });
 
 test('4. authorship and currency', { skip: PG_SKIP }, async () => {
-  const foreign = h.kernel.conversation('ac-04-other', FOUR);
+  const foreign = h.kernel.chat('ac-04-other', FOUR);
   await startActive(h, foreign, VENUES);
   const elsewhere = await h.kernel.say(foreign, 'anna', 'A > B');
 
-  const conv = h.kernel.conversation('ac-04', FOUR);
+  const conv = h.kernel.chat('ac-04', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Pick a venue', definitionOfDone: 'A venue is chosen', ...VENUES });
   const early = await h.kernel.say(conv, 'cara', 'A > B > C');
   h.clock.advance(MINUTE_MS);
@@ -238,7 +238,7 @@ test('4. authorship and currency', { skip: PG_SKIP }, async () => {
 
   // A foreign message id, a non-participant's message, a message from before the start.
   assert.match(await record(elsewhere.messageId), /^Refused \(unknown_message\)/);
-  h.kernel.conversation(conv, [...FOUR, { id: 'guest', displayName: 'Guest' }]);
+  h.kernel.chat(conv, [...FOUR, { id: 'guest', displayName: 'Guest' }]);
   const guest = await say(conv, 'guest', 'A');
   assert.match(await record(guest.messageId), /^Refused \(not_participant\)/);
   assert.match(await record(early.messageId), /^Refused \(before_start\)/);
@@ -277,7 +277,7 @@ test('5. methods and evaluation: every row of the table (the full table-driven s
 });
 
 test('5b. methods through the engine: duplicate option refused, empty ballot is no contribution, change before conclusion', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-05', [ANNA, BERT]);
+  const conv = h.kernel.chat('ac-05', [ANNA, BERT]);
   const f = await startActive(h, conv, VENUES);
   await say(conv, 'anna', 'A > A');
   assert.match(last(conv), /^Anna, an option appears twice/);
@@ -293,7 +293,7 @@ test('5b. methods through the engine: duplicate option refused, empty ballot is 
 });
 
 test('6. ambiguity: exactly one clarifying question, not counted until resolved', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-06', [ANNA, BERT]);
+  const conv = h.kernel.chat('ac-06', [ANNA, BERT]);
   const f = await startActive(h, conv, VENUES);
   const vague = await say(conv, 'anna', 'A > D');
   assert.equal(last(conv), 'Anna, I do not know this option: D. Which of the options do you mean?');
@@ -309,7 +309,7 @@ test('6. ambiguity: exactly one clarifying question, not counted until resolved'
 });
 
 test('7. definition of done changes without a restart: proposal, consent window, objection blocks, success announced with version, survives a restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-07', FOUR);
+  const conv = h.kernel.chat('ac-07', FOUR);
   const f = await startActive(h, conv, { ...VENUES, deadline: inHours(120) });
   await say(conv, 'anna', 'A');
   const ask = await say(conv, 'bert', 'should it not also be bookable?');
@@ -327,12 +327,12 @@ test('7. definition of done changes without a restart: proposal, consent window,
   assert.equal(last(conv), 'The definition of done is now version 3: A venue is chosen by all four');
   const current = await store.currentDod(h.db.pool, f.id);
   assert.deepEqual([current?.version, current?.text, current?.proposedBy], [3, 'A venue is chosen by all four', 'user:bert']);
-  assert.equal((await h.facilitation(conv)).id, f.id, 'the same facilitation, no restart of the facilitation');
+  assert.equal((await h.facilitation(conv)).id, f.id, 'the same moderation, no restart of the moderation');
   assert.match(await status(conv), /Definition of done \(version 3\).*\nContributed: 1 of \d+/);
 });
 
 test('8. membership: a joiner is welcomed and counted, a leaver keeps the contribution and is no longer missing (the group status gives counts, a private one names), an initiator who leaves gets neither contributions nor the report', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-08', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ac-08', [ANNA, BERT, CARA]);
   await startActive(h, conv, VENUES);
   await say(conv, 'bert', 'A');
   h.kernel.join(conv, DAVE);
@@ -348,7 +348,7 @@ test('8. membership: a joiner is welcomed and counted, a leaver keeps the contri
   await say(conv, 'cara', 'status');
   assert.doesNotMatch(last(conv), /Anna|Cara|Dave/, 'the group status names nobody');
   assert.match(last(conv), /Still open: 3 contributions/);
-  // Cara takes part in earlier facilitations of this suite too: the newest one is this one.
+  // Cara takes part in earlier moderations of this suite too: the newest one is this one.
   const which = (await h.kernel.privateMessage('mira', 'cara', 'status')) ?? '';
   const n = which.split('\n').filter((l) => /^\d+\. /.test(l)).length;
   const own = n === 0 ? which : ((await h.kernel.privateMessage('mira', 'cara', `status ${String(n)}`)) ?? '');
@@ -357,7 +357,7 @@ test('8. membership: a joiner is welcomed and counted, a leaver keeps the contri
   const dms = h.kernel.dms.length;
   h.kernel.leave(conv, 'anna');
   await h.settle();
-  assert.ok(posts(conv).some((t) => t.startsWith('Anna started this facilitation and has left the conversation. From now on Anna receives neither')));
+  assert.ok(posts(conv).some((t) => t.startsWith('Anna started this moderation and has left the chat. From now on Anna receives neither')));
   await say(conv, 'cara', 'B');
   await say(conv, 'dave', 'B');
   assert.equal((await h.facilitation(conv)).phase, 'closed');
@@ -366,9 +366,9 @@ test('8. membership: a joiner is welcomed and counted, a leaver keeps the contri
 });
 
 test('9. several facilitators: two facilitators in two chats and one facilitator in two chats; every post from the right bot, state never crosses', { skip: PG_SKIP }, async () => {
-  const one = h.kernel.conversation('ac-09-mira-1', FOUR);
-  const two = h.kernel.conversation('ac-09-mira-2', FOUR);
-  const three = h.kernel.conversation('ac-09-jonas', FOUR);
+  const one = h.kernel.chat('ac-09-mira-1', FOUR);
+  const two = h.kernel.chat('ac-09-mira-2', FOUR);
+  const three = h.kernel.chat('ac-09-jonas', FOUR);
   await tool(one, 'facilitation_start', { goal: 'Venue for the summer party', definitionOfDone: 'd', ...VENUES });
   await tool(two, 'facilitation_start', { goal: 'Name of the new product', definitionOfDone: 'd', method: 'single', options: ['Nova', 'Atlas'] });
   await tool(three, 'facilitation_start', { goal: 'Budget round', definitionOfDone: 'd', method: 'approval', options: ['Tools', 'Travel', 'Training'] }, 'jonas');
@@ -377,7 +377,7 @@ test('9. several facilitators: two facilitators in two chats and one facilitator
   await tool(three, 'facilitation_open', {}, 'jonas');
   assert.match(posts(one)[0] ?? '', /^Hello, I am Mira/);
   assert.match(posts(three)[0] ?? '', /^Hello, I am Jonas/);
-  assert.match(await tool(three, 'facilitation_start', { goal: 'x', definitionOfDone: 'd' }, 'mira'), /^Refused \(conversation_taken\)/, 'one facilitation per conversation');
+  assert.match(await tool(three, 'facilitation_start', { goal: 'x', definitionOfDone: 'd' }, 'mira'), /^Refused \(chat_taken\)/, 'one moderation per chat');
 
   // Interleaved contributions of the same people.
   await say(one, 'anna', 'A > B');
@@ -404,8 +404,8 @@ test('9. several facilitators: two facilitators in two chats and one facilitator
 });
 
 test('10. omissions (engine part): the same person in two facilitations is never referred to across them; the engine offers nothing but facilitation tools', { skip: PG_SKIP }, async () => {
-  const a = h.kernel.conversation('ac-10-a', [ANNA, BERT]);
-  const b = h.kernel.conversation('ac-10-b', [ANNA, CARA]);
+  const a = h.kernel.chat('ac-10-a', [ANNA, BERT]);
+  const b = h.kernel.chat('ac-10-b', [ANNA, CARA]);
   await startActive(h, a, { goal: 'Salary bands for the sales team', definitionOfDone: 'Bands are agreed' });
   await startActive(h, b, { goal: 'Office move', definitionOfDone: 'A date is agreed' });
   const secret = await say(a, 'anna', 'I think the bands are far too low');
@@ -414,11 +414,11 @@ test('10. omissions (engine part): the same person in two facilitations is never
 
   await say(b, 'anna', 'when would the move be?');
   const turn = h.kernel.turns.at(-1);
-  assert.equal(turn?.conversationId, b);
-  assert.equal(turn?.sessionKey, `facilitation:${(await h.facilitation(b)).id}`, 'a session of its own per facilitation');
-  for (const leak of ['Salary', 'bands', 'sales team', 'Bert']) assert.ok(!(turn?.engineContext ?? '').includes(leak), `the turn in the other facilitation mentions "${leak}"`);
+  assert.equal(turn?.chatId, b);
+  assert.equal(turn?.sessionKey, `facilitation:${(await h.facilitation(b)).id}`, 'a session of its own per moderation');
+  for (const leak of ['Salary', 'bands', 'sales team', 'Bert']) assert.ok(!(turn?.engineContext ?? '').includes(leak), `the turn in the other moderation mentions "${leak}"`);
   assert.ok(!(await buildProtocol(h.db.pool, await h.facilitation(b))).includes('bands'));
-  assert.match(await tool(b, 'facilitation_record_contribution', { messageId: secret.messageId, kind: 'position', summary: 'x' }), /^Refused \(unknown_message\)/, 'a message of one facilitation cannot be used in another');
+  assert.match(await tool(b, 'facilitation_record_contribution', { messageId: secret.messageId, kind: 'position', summary: 'x' }), /^Refused \(unknown_message\)/, 'a message of one moderation cannot be used in another');
 
   const names = buildTools(h.engine).map((t) => t.spec.name);
   assert.ok(names.length > 0 && names.every((n) => n.startsWith('facilitation_')), 'only the engine\'s own tools');
@@ -427,8 +427,8 @@ test('10. omissions (engine part): the same person in two facilitations is never
   for (const conv of [a, b]) await tool(conv, 'facilitation_stop', { reason: 'test over' });
 });
 
-test('11. visibility: a user outside the conversation cannot read a protocol; operator content access is audited', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-11', FOUR);
+test('11. visibility: a user outside the chat cannot read a protocol; administrator content access is audited', { skip: PG_SKIP }, async () => {
+  const conv = h.kernel.chat('ac-11', FOUR);
   const f = await startActive(h, conv, VENUES);
   await say(conv, 'anna', 'A');
   await assert.rejects(protocolFor(h.db.pool, f, 'user:outsider'), (err: unknown) => err instanceof Refusal && err.code === 'not_visible');
@@ -451,33 +451,33 @@ test('11. visibility: a user outside the conversation cannot read a protocol; op
 });
 
 test('12. no silent end: a failed step and a reached lifetime produce an abort report in the group; a reached quota produces a system notice', { skip: PG_SKIP }, async () => {
-  const failed = h.kernel.conversation('ac-12-failed', [ANNA, BERT]);
+  const failed = h.kernel.chat('ac-12-failed', [ANNA, BERT]);
   const ff = await startActive(h, failed, VENUES);
   await h.db.pool.query(`INSERT INTO plg_idaria_agent_facilitator_jobs (facilitation_id, kind, dedupe_key, due_at, created_at) VALUES ($1, 'broken_step', $2, $3, $3)`, [ff.id, `${ff.id}:broken`, h.clock.now()]);
   for (let i = 0; i < 5; i += 1) await h.tick();
   assert.equal((await h.facilitation(failed)).phase, 'aborted');
-  assert.equal(last(failed), 'This facilitation ends without a result. Reason: an internal step failed repeatedly and could not be completed');
+  assert.equal(last(failed), 'This moderation ends without a result. Reason: an internal step failed repeatedly and could not be completed');
 
-  const old = h.kernel.conversation('ac-12-ttl', [ANNA, BERT]);
+  const old = h.kernel.chat('ac-12-ttl', [ANNA, BERT]);
   await startActive(h, old, VENUES);
   h.clock.advance(30 * DAY_MS + HOUR_MS);
   await h.tick();
   assert.equal((await h.facilitation(old)).phase, 'aborted');
-  assert.equal(last(old), 'This facilitation ends without a result. Reason: the maximum duration of 30 days was reached');
+  assert.equal(last(old), 'This moderation ends without a result. Reason: the maximum duration of 30 days was reached');
 
   const tight = await createHarness({ start: '2026-11-16T08:00:00Z', config: { maxActivePerFacilitator: 1 } });
   try {
-    const first = tight.kernel.conversation('ac-12-quota-1', [ANNA, BERT]);
-    const second = tight.kernel.conversation('ac-12-quota-2', [ANNA, BERT]);
-    assert.match(await tight.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { conversation: first }), /^Facilitation created/);
-    assert.match(await tight.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { conversation: second }), /^Refused \(quota_active\): System notice: this facilitator already runs 1 facilitations, which is its limit/);
+    const first = tight.kernel.chat('ac-12-quota-1', [ANNA, BERT]);
+    const second = tight.kernel.chat('ac-12-quota-2', [ANNA, BERT]);
+    assert.match(await tight.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { chat: first }), /^Moderation created/);
+    assert.match(await tight.tool('facilitation_start', { goal: 'g', definitionOfDone: 'd' }, { chat: second }), /^Refused \(quota_active\): System notice: this moderator already runs 1 moderations, which is its limit/);
   } finally {
     await tight.close();
   }
 });
 
 test('14. retrospective: ideas without mentions, clusters confirmed by the group, two actions each with a confirmed owner and a due date, protocol, reminder before the due date', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-14', FOUR);
+  const conv = h.kernel.chat('ac-14', FOUR);
   const turns = h.kernel.turns.length;
   await tool(conv, 'facilitation_start', { goal: 'Retro sprint 12', definitionOfDone: 'Actions with owners agreed', format: 'retrospective', followUp: true });
   await tool(conv, 'facilitation_open');
@@ -520,7 +520,7 @@ test('14. retrospective: ideas without mentions, clusters confirmed by the group
 });
 
 test('15. assignment: five roles, each ends with exactly one name confirmed by that person; a declined nomination reopens the role', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-15', FOUR);
+  const conv = h.kernel.chat('ac-15', FOUR);
   const f = await startActive(h, conv, { goal: 'Roles for the workshop', definitionOfDone: 'Every role has one name', method: 'assignment', options: ['Chair', 'Notes', 'Timekeeper', 'Host', 'Tech'] });
   await say(conv, 'anna', 'I take A');
   await say(conv, 'anna', 'B: Bert');
@@ -549,7 +549,7 @@ test('15. assignment: five roles, each ends with exactly one name confirmed by t
 });
 
 test('16. silent voices and balance: a participant who has not contributed is invited privately before the step closes; nobody is named in the group', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-16', FOUR);
+  const conv = h.kernel.chat('ac-16', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Team rules', definitionOfDone: 'Rules agreed', agenda: [{ kind: 'discuss', title: 'Discuss the rules' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
   const f = await h.facilitation(conv);
@@ -566,14 +566,14 @@ test('16. silent voices and balance: a participant who has not contributed is in
   const said = posts(conv).slice(groupBefore);
   assert.deepEqual(said, ['Before we close "Discuss the rules": whoever has not had the chance yet is welcome to add something now. After that, write "next" to close this step.']);
   assert.ok(posts(conv).every((t) => !(t.includes('Dave') && /not contributed|not had the chance|still open/.test(t))), 'nobody is named in the group as not having contributed');
-  // The facilitator's turn knows the balance, so it can moderate it.
+  // The moderator's turn knows the balance, so it can moderate it.
   await say(conv, 'dave', 'what do you need from me?');
   assert.match(h.kernel.turns.at(-1)?.engineContext ?? '', /Contributions per person in the open step.*Anna 1, Bert 1, Cara 1, Dave 0/);
   assert.match(await tool(conv, 'facilitation_step', { action: 'close' }), /^Closed/);
 });
 
 test('17. timebox: when it ends the facilitator summarises and the group decides to close or extend; no step closes silently', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-17', FOUR);
+  const conv = h.kernel.chat('ac-17', FOUR);
   await tool(conv, 'facilitation_start', { goal: 'Ideas', definitionOfDone: 'Ideas collected', agenda: [{ kind: 'collect', title: 'Collect ideas', timeboxMinutes: 10 }, { kind: 'discuss', title: 'Discuss' }] });
   await tool(conv, 'facilitation_open');
   const f = await h.facilitation(conv);
@@ -599,7 +599,7 @@ test('17. timebox: when it ends the facilitator summarises and the group decides
 });
 
 test('18. online meeting with chat and cards only', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-18', FOUR);
+  const conv = h.kernel.chat('ac-18', FOUR);
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls', 'private_messages']);
   h.kernel.capabilities(conv, ['text', 'card_answers'], ['text', 'polls', 'private_messages'], { sessionRef: 'meet-18', modality: 'online' });
   for (const person of ['anna', 'bert', 'cara', 'dave']) followup.calendars.set(`${person}@example.com`, []);
@@ -635,7 +635,7 @@ test('18. online meeting with chat and cards only', { skip: PG_SKIP }, async () 
   assert.match(last(conv), /^Agenda for "Budget call" on .*\n1\. Topics\n2\. Which tool \(20 min\)\n3\. Next steps\n4\. Close/);
   assert.ok(h.clock.now() < start, 'the agenda went out before the meeting');
 
-  // The meeting starts: the facilitator says that it does not hear the call.
+  // The meeting starts: the moderator says that it does not hear the call.
   h.clock.set(start);
   await h.kernel.sessionEvent('mira', conv, 'meet-18', 'session_started');
   await h.settle();
@@ -664,7 +664,7 @@ test('18. online meeting with chat and cards only', { skip: PG_SKIP }, async () 
   await everybody(conv, 'agreed');
   await tool(conv, 'facilitation_step', { action: 'close' });
   await tool(conv, 'facilitation_step', { action: 'close' });
-  assert.match(last(conv), /^Proposal: close the facilitation with this summary:\nDecisions:\n- Which tool: Linear \(Linear 3, Jira 1\)\nNext steps:\n- #1 Request a quote from Linear \(Dave, due .*\): open\nOpen points:\n- Single sign-on for the new tool/);
+  assert.match(last(conv), /^Proposal: close the moderation with this summary:\nDecisions:\n- Which tool: Linear \(Linear 3, Jira 1\)\nNext steps:\n- #1 Request a quote from Linear \(Dave, due .*\): open\nOpen points:\n- Single sign-on for the new tool/);
   assert.equal((await h.facilitation(conv)).phase, 'active');
   const dms = h.kernel.dms.length;
   await everybody(conv, 'agreed');
@@ -685,12 +685,12 @@ test('18. online meeting with chat and cards only', { skip: PG_SKIP }, async () 
   const invitation = followup.invitations.at(-1);
   assert.equal(invitation?.subject, 'Tooling follow-up');
   assert.deepEqual([...(invitation?.attendees ?? [])].sort(), ['anna@example.com', 'bert@example.com', 'cara@example.com', 'dave@example.com']);
-  assert.ok(followup.calls.some((c) => c.method === 'freeBusy' && c.grant.facilitationId === f.id));
+  assert.ok(followup.calls.some((c) => c.method === 'freeBusy' && c.grant.moderationId === f.id));
   assert.match(last(conv), /^Follow-up meeting "Tooling follow-up" is in the calendars for /);
 });
 
 test('19. adaptation: transcribed audio appears mid-session; announced, consent first, spoken contributions unconfirmed until confirmed; no restart', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-19', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ac-19', [ANNA, BERT, CARA]);
   h.kernel.capabilities(conv, ['text'], ['text', 'private_messages']);
   const f = await startActive(h, conv, { method: 'single', options: ['Thai', 'Pizza'] });
   await say(conv, 'anna', 'A');
@@ -711,13 +711,13 @@ test('19. adaptation: transcribed audio appears mid-session; announced, consent 
   await say(conv, 'bert', 'yes');
   assert.match(await status(conv), /Contributed: 2 of 3\nStill open: 1 contribution/);
   const now = await h.facilitation(conv);
-  assert.deepEqual([now.id, now.phase], [f.id, 'active'], 'the same facilitation, no restart');
+  assert.deepEqual([now.id, now.phase], [f.id, 'active'], 'the same moderation, no restart');
   assert.match(await status(conv), /Provisional tally: Thai 1, Pizza 1/, "Anna's earlier vote still counts");
   await tool(conv, 'facilitation_stop', { reason: 'test over' });
 });
 
 test('20. scoped capabilities: no calendar contents or mailboxes, nobody the group did not confirm, and the grant is lost when the follow-up ends', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('ac-20', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('ac-20', [ANNA, BERT, CARA]);
   await tool(conv, 'facilitation_start', { goal: 'Plan', definitionOfDone: 'Plan agreed', agenda: [{ kind: 'collect', title: 'Collect' }, { kind: 'close', title: 'Close' }] });
   await tool(conv, 'facilitation_open');
   await say(conv, 'anna', 'A point');

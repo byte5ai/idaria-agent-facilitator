@@ -45,7 +45,7 @@ const PARSE_CASES: Array<[MethodId, string, ParseResult | { problem: string }]> 
   ['ranked', '1. A 3. B', { problem: 'bad_rank' }],
   ['ranked', 'A > D > B', { problem: 'unknown_option' }],
   ['ranked', 'vote: Z', NOT],
-  // ranked: not a ballot, so it goes to the facilitator as free text
+  // ranked: not a ballot, so it goes to the moderator as free text
   ['ranked', '', NOT],
   ['ranked', '   ', NOT],
   ['ranked', 'A good idea, I think we should talk about the castle first', NOT],

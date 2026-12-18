@@ -21,7 +21,7 @@ const OLD = {
   disclose_report_target: true,
 };
 
-test('an upgrade drops the keys of 0.7.x and keeps what 1.0.x reads and what the operator set for the kernel', async () => {
+test('an upgrade drops the keys of 0.7.x and keeps what 1.0.x reads and what the administrator set for the kernel', async () => {
   const logs: string[] = [];
   const previousConfig = { ...OLD, language: 'de', reminder_offsets_hours: '0.1', _privacy_mode: 'bypass', something_else: 1 };
   const { newConfig } = await onMigrate({ fromVersion: '0.7.3', toVersion: '1.0.4', previousConfig, log: (m: string) => logs.push(m) } as never);
@@ -36,8 +36,8 @@ test('an upgrade drops the keys of 0.7.x and keeps what 1.0.x reads and what the
 
 test('the privacy mode in force is stated at activation, and a mode that hides tool answers is a warning', () => {
   assert.match(privacyNote('bypass'), /^privacy: mode 'bypass'/);
-  assert.match(privacyNote(undefined), /^privacy: WARNING.*guarded/s);
-  assert.match(privacyNote('guarded'), /cannot read what its tools answer/);
+  assert.match(privacyNote(undefined), /^privacy: WARNING.*shielded/s);
+  assert.match(privacyNote('shielded'), /cannot read what its tools answer/);
   assert.match(privacyNote('per_tool'), /^privacy: WARNING/);
 });
 
@@ -48,7 +48,7 @@ test('the manifest declares the bypass it needs, with the reason', () => {
 });
 
 test('every setting the engine reads is a field of the manifest and documented, and nothing else is', () => {
-  // The setup block only: the archetype's per-facilitator settings use the
+  // The setup block only: the blueprint's per-facilitator settings use the
   // same shape and are checked below.
   const setup = manifest.slice(manifest.indexOf('\nsetup:\n'));
   const fields = [...setup.matchAll(/^ {4}- key: "([a-z_]+)"/gm)].map((m) => m[1] ?? '');

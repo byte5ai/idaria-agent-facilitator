@@ -33,29 +33,29 @@ after(async () => {
 
 const posts = (conv: string): string[] => h.kernel.groupPosts(conv).map((p) => p.text);
 const inMinutes = (minutes: number): string => new Date(h.clock.now().getTime() + minutes * MINUTE_MS).toISOString();
-const start = (conv: string, extra: Record<string, unknown>): Promise<string> => h.tool('facilitation_start', { ...VOTE, ...extra }, { conversation: conv });
+const start = (conv: string, extra: Record<string, unknown>): Promise<string> => h.tool('facilitation_start', { ...VOTE, ...extra }, { chat: conv });
 const reminderJobs = async (conv: string): Promise<Job[]> =>
   rows<Job>(h.db.pool, `SELECT * FROM plg_idaria_agent_facilitator_jobs WHERE facilitation_id = $1 AND kind = 'reminder' AND status = 'pending' ORDER BY due_at`, [(await h.facilitation(conv)).id]);
 const line = (conv: string): string => (posts(conv)[0] ?? '').split('\n').find((l) => l.startsWith('Reminders:')) ?? '';
 
 test('the handshake announces only reminders that will be sent', { skip: PG_SKIP }, async () => {
-  const far = h.kernel.conversation('rm-far', [ANNA, BERT]);
+  const far = h.kernel.chat('rm-far', [ANNA, BERT]);
   await start(far, { deadline: inMinutes(3 * 24 * 60) });
   assert.match(line(far), /^Reminders: 24 h, 2 h before the deadline/);
 
-  const near = h.kernel.conversation('rm-near', [ANNA, BERT]);
+  const near = h.kernel.chat('rm-near', [ANNA, BERT]);
   await start(near, { deadline: inMinutes(13) });
   assert.match(line(near), /^Reminders: 3 min before the deadline/);
   assert.equal((await reminderJobs(near)).length, 1);
 
-  const now = h.kernel.conversation('rm-now', [ANNA, BERT]);
+  const now = h.kernel.chat('rm-now', [ANNA, BERT]);
   await start(now, { deadline: inMinutes(5) });
   assert.equal(line(now), 'Reminders: none, the deadline is in 5 minutes.');
   assert.equal((await reminderJobs(now)).length, 0);
 });
 
 test('reminders asked for in the request are the ones that are sent, in minutes', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('rm-asked', [ANNA, BERT]);
+  const conv = h.kernel.chat('rm-asked', [ANNA, BERT]);
   await start(conv, { deadline: inMinutes(13), reminderMinutesBefore: [4] });
   assert.match(line(conv), /^Reminders: 4 min before the deadline/);
   const due = (await reminderJobs(conv)).map((j) => j.dueAt.getTime());
@@ -64,14 +64,14 @@ test('reminders asked for in the request are the ones that are sent, in minutes'
   await h.tick();
   assert.match(posts(conv).at(-1) ?? '', /^Reminder: 2 contributions are still open/);
 
-  const none = h.kernel.conversation('rm-none', [ANNA, BERT]);
+  const none = h.kernel.chat('rm-none', [ANNA, BERT]);
   await start(none, { deadline: inMinutes(600), reminderMinutesBefore: [] });
   assert.equal(line(none), 'Reminders: none.');
   assert.equal((await reminderJobs(none)).length, 0);
 });
 
 test('a reminder that cannot happen is refused, not announced', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('rm-refused', [ANNA, BERT]);
+  const conv = h.kernel.chat('rm-refused', [ANNA, BERT]);
   assert.match(await start(conv, { deadline: inMinutes(13), reminderMinutesBefore: [30] }), /^Refused \(bad_reminder\)/);
   assert.match(await start(conv, { reminderMinutesBefore: [30] }), /^Refused \(bad_reminder\)/);
   assert.match(await start(conv, { deadline: inMinutes(13), reminderMinutesBefore: [0] }), /^Refused \(bad_reminder\)/);
@@ -79,9 +79,9 @@ test('a reminder that cannot happen is refused, not announced', { skip: PG_SKIP 
 });
 
 test('the group changes the reminders by consent', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('rm-change', [ANNA, BERT]);
+  const conv = h.kernel.chat('rm-change', [ANNA, BERT]);
   await start(conv, { deadline: inMinutes(48 * 60) });
-  const put = await h.tool('facilitation_propose_change', { change: 'reminders', reminderMinutesBefore: [90, 10] }, { conversation: conv });
+  const put = await h.tool('facilitation_propose_change', { change: 'reminders', reminderMinutesBefore: [90, 10] }, { chat: conv });
   assert.match(put, /^Put to the group/);
   assert.match(posts(conv).at(-1) ?? '', /remind 90 min, 10 min before the deadline/);
   for (const who of ['anna', 'bert']) {
@@ -92,6 +92,6 @@ test('the group changes the reminders by consent', { skip: PG_SKIP }, async () =
   assert.ok(posts(conv).some((p) => p === 'Reminders are now sent 90 min, 10 min before the deadline.'));
   const f = await h.facilitation(conv);
   assert.deepEqual((await reminderJobs(conv)).map((j) => (f.deadline!.getTime() - j.dueAt.getTime()) / MINUTE_MS), [90, 10]);
-  assert.match(await h.tool('facilitation_propose_change', { change: 'reminders', reminderMinutesBefore: [72 * 60] }, { conversation: conv }), /^Refused \(bad_reminder\)/);
+  assert.match(await h.tool('facilitation_propose_change', { change: 'reminders', reminderMinutesBefore: [72 * 60] }, { chat: conv }), /^Refused \(bad_reminder\)/);
   void HOUR_MS;
 });

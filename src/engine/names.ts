@@ -2,7 +2,7 @@
 //
 // The engine keys people by the kernel's principal id. That id is for the
 // engine, never for a chat: every outgoing text passes through here and goes
-// out with the name the facilitation knows for the id, or with a neutral word
+// out with the name the moderation knows for the id, or with a neutral word
 // when it knows none.
 
 import type { Queryable } from '../db/pool.js';
@@ -33,14 +33,14 @@ export function nameOrPlaceholder(stated: string | null | undefined, principalId
   return stated && !isPlaceholderName(stated, principalId) ? stated.trim() : texts(language).unnamedPerson;
 }
 
-/** The name the facilitation knows for a principal, if it knows a real one. */
+/** The name the moderation knows for a principal, if it knows a real one. */
 export function knownName(participants: readonly Participant[], principalId: string | null | undefined): string | undefined {
   if (!principalId) return undefined;
   const found = participants.find((p) => p.principalId === principalId || p.canonicalPrincipal === principalId);
   return found && !isPlaceholderName(found.displayName, found.principalId) ? found.displayName : undefined;
 }
 
-/** The name of the person who started a facilitation, once anybody stated it. */
+/** The name of the person who started a moderation, once anybody stated it. */
 export function initiatorName(f: Facilitation, participants: readonly Participant[]): string | undefined {
   return knownName(participants, f.initiatorParticipant) ?? knownName(participants, f.initiatorPrincipal) ?? f.settings.initiatorName;
 }

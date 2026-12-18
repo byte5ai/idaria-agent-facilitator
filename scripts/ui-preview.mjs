@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * ui-preview.mjs — look at the facilitations view without a running host.
+ * ui-preview.mjs — look at the moderations view without a running host.
  *
  *     node scripts/ui-preview.mjs [port] [path/to/plugin-ui.css]
  *
  * Serves `ui/` the way the host does (same Content-Security-Policy, at
- * /p/<plugin id>/ui/) next to a mock of the operator API with sample data, so
+ * /p/<plugin id>/ui/) next to a mock of the administrator API with sample data, so
  * the page can be opened in a browser. Development only; nothing here ships.
  */
 
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.argv[2] ?? 4173);
-const cssPath = process.argv[3] ?? resolve(root, '../odoo-bot/middleware/assets/plugin-ui/plugin-ui.css');
+const cssPath = process.argv[3] ?? resolve(root, '../odoo-bot/kernel/assets/plugin-ui/plugin-ui.css');
 const UI_PREFIX = '/p/%40idaria%2Fagent-facilitator/ui/';
 const API = '/api/v1/facilitation/facilitations';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
@@ -26,7 +26,7 @@ const sample = (id, facilitator, phase, extra = {}) => ({
   id,
   facilitator,
   channelType: 'teams',
-  conversationId: `19:${id.slice(0, 8)}@thread.v2`,
+  chatId: `19:${id.slice(0, 8)}@thread.v2`,
   phase,
   format: 'decision',
   language: 'de',
@@ -95,7 +95,7 @@ createServer(async (req, res) => {
   if (match) {
     const [, id, action] = match;
     const f = facilitations.find((x) => x.id === id);
-    if (!f) return json(res, 404, refusal('not_found', 'No such facilitation.'));
+    if (!f) return json(res, 404, refusal('not_found', 'No such moderation.'));
     if (action === 'audit') return json(res, 200, envelope(audit.get(id) ?? []));
     const { reason } = await readBody(req);
     if (typeof reason !== 'string' || reason.trim().length < 10) return json(res, 400, refusal('reason_required', 'State why you need this, in at least 10 characters. The reason is recorded.'));
@@ -105,11 +105,11 @@ createServer(async (req, res) => {
       f.closedAt = new Date().toISOString();
       return json(res, 200, envelope({ id, phase: 'aborted' }));
     }
-    return json(res, 200, envelope({ goal: 'Sample goal', protocol: 'Protocol: Sample goal\nFacilitator: Mira\nStarted by: Anna\nParticipants: Anna, Bert, Cara, Dave\n\nDecisions:\n- Venue: Harbour (Harbour 10, Old Town 6)' }));
+    return json(res, 200, envelope({ goal: 'Sample goal', protocol: 'Protocol: Sample goal\nModerator: Mira\nStarted by: Anna\nParticipants: Anna, Bert, Cara, Dave\n\nDecisions:\n- Venue: Harbour (Harbour 10, Old Town 6)' }));
   }
-  // Like the web UI's proxy for a path that does not exist behind it.
+  // Like the proxy of idaria Admin for a path that does not exist behind it.
   res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' });
   res.end('<!doctype html><title>404</title>');
 }).listen(port, '127.0.0.1', () => {
-  console.log(`facilitations view: http://127.0.0.1:${port}${UI_PREFIX}  (add ?lang=de for German)`);
+  console.log(`moderations view: http://127.0.0.1:${port}${UI_PREFIX}  (add ?lang=de for German)`);
 });

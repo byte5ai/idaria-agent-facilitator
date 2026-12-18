@@ -52,12 +52,12 @@ export const de: Texts = {
   someone: 'jemand aus dieser Runde',
 
   joined: (name, goal) =>
-    `Willkommen, ${name}. Diese Unterhaltung wird moderiert. Ziel: ${goal}. Du zählst ab jetzt als Teilnehmende:r; frag nach dem "Status", um zu sehen, wo wir stehen.`,
-  left: (name) => `${name} hat die Unterhaltung verlassen. Die bisherigen Beiträge bleiben gezählt.`,
+    `Willkommen, ${name}. Dieser Chat wird moderiert. Ziel: ${goal}. Du zählst ab jetzt als Teilnehmende:r; frag nach dem "Status", um zu sehen, wo wir stehen.`,
+  left: (name) => `${name} hat den Chat verlassen. Die bisherigen Beiträge bleiben gezählt.`,
   initiatorLeft: (name) =>
-    `${name} hat diese Moderation gestartet und die Unterhaltung verlassen. Ab jetzt erhält ${name} weder weitere Beiträge noch den Bericht.`,
+    `${name} hat diese Moderation gestartet und den Chat verlassen. Ab jetzt erhält ${name} weder weitere Beiträge noch den Bericht.`,
   electorateUnverified: () =>
-    'Ich kann gerade nicht prüfen, wer zu dieser Unterhaltung gehört, und entscheide deshalb vorerst nichts automatisch. Ich prüfe es beim nächsten Beitrag oder bei der nächsten Erinnerung erneut.',
+    'Ich kann gerade nicht prüfen, wer zu diesem Chat gehört, und entscheide deshalb vorerst nichts automatisch. Ich prüfe es beim nächsten Beitrag oder bei der nächsten Erinnerung erneut.',
   participantNamed: (name, by) => `${by} hat ${name} als Teilnehmende:n genannt. ${name}, bitte schreib hier einmal; ab dann zählst du mit.`,
 
   words: { abstention: 'Enthaltung', consent: 'Zustimmung', objection: 'Einwand', declined: 'abgelehnt' },
@@ -118,7 +118,7 @@ export const de: Texts = {
       ...(r.atDeadline ? [`Die Deadline ist erreicht; ${String(r.atDeadline.contributed)} von ${String(r.atDeadline.of)} haben beigetragen, und dies ist das Ergebnis der abgegebenen Beiträge.`] : []),
       'Diese Moderation ist abgeschlossen. Danke euch.',
     ].join('\n'),
-  abortElectorateUnverified: () => 'die Teilnehmenden konnten nicht geprüft werden: der Kanal konnte nicht bestätigen, wer zu dieser Unterhaltung gehört, deshalb ließ sich keine Zustimmung feststellen',
+  abortElectorateUnverified: () => 'die Teilnehmenden konnten nicht geprüft werden: der Kanal konnte nicht bestätigen, wer zu diesem Chat gehört, deshalb ließ sich keine Zustimmung feststellen',
   abortTie: (tied) => `die Deadline ist erreicht und die Abstimmung steht gleichauf zwischen ${tied}`,
   abortObjection: (objections) => `die Deadline ist erreicht und es steht ein Einwand (${objections})`,
   abortOpenItems: (items) => `die Deadline ist erreicht und Folgendes ist noch offen: ${items}`,
@@ -134,9 +134,9 @@ export const de: Texts = {
   directUnreachable: () =>
     'Ich kann hier nicht alle privat erreichen (meine App ist nicht bei allen installiert). Erinnerungen bleiben deshalb in dieser Gruppe, ohne Namen.',
   abortJobFailed: () => 'ein interner Schritt ist wiederholt fehlgeschlagen und konnte nicht abgeschlossen werden',
-  abortNoSubscription: () => 'ich kann diese Unterhaltung nicht mehr mitlesen',
+  abortNoSubscription: () => 'ich kann diesen Chat nicht mehr mitlesen',
   resumed: () =>
-    'Ich konnte diese Unterhaltung eine Zeit lang nicht mitlesen. Die Moderation läuft weiter. Wenn ihr in der Zwischenzeit etwas geschrieben habt, das zählen soll, postet es bitte noch einmal.',
+    'Ich konnte diesen Chat eine Zeit lang nicht mitlesen. Die Moderation läuft weiter. Wenn ihr in der Zwischenzeit etwas geschrieben habt, das zählen soll, postet es bitte noch einmal.',
 
   // ── Prozess ──────────────────────────────────────────────────────────────
   stepKinds: {
@@ -231,7 +231,7 @@ export const de: Texts = {
   notAccepted: (number, description, owner) => `#${String(number)} ${description}: vorgeschlagen für ${owner}, nicht angenommen`,
   lateAcceptance: (owner, number, description) =>
     `Danke, ${owner}. Das Ergebnis stand schon fest, als du zugesagt hast. #${String(number)} ${description} bleibt deshalb ein offener Punkt im Protokoll und wird nicht nachverfolgt. Dafür kannst du eine neue Moderation starten.`,
-  followupEnded: () => 'Die Nachverfolgung der Aufgaben ist beendet. Ich lese diese Unterhaltung nicht mehr mit.',
+  followupEnded: () => 'Die Nachverfolgung der Aufgaben ist beendet. Ich lese diesen Chat nicht mehr mit.',
 
   closeSummary: (s) =>
     [
@@ -245,7 +245,7 @@ export const de: Texts = {
 
   protocol: {
     title: (goal) => `Protokoll: ${goal}`,
-    facilitator: 'Facilitator',
+    facilitator: 'Moderator',
     initiator: 'Gestartet von',
     participants: 'Teilnehmende',
     left: 'ausgetreten',
@@ -280,7 +280,7 @@ export const de: Texts = {
       objection: 'Einwand',
       electorate_unverified: 'Teilnehmende konnten nicht geprüft werden',
       not_delivered: 'nicht zugestellt',
-      stopped: 'Facilitation gestoppt',
+      stopped: 'Moderation gestoppt',
     } as Record<string, string>,
     delivery: 'Zustellung',
     awaiting: 'wartet auf die Bestätigung der Gruppe',
@@ -309,7 +309,7 @@ export const de: Texts = {
   },
   handshakeFull: (h) =>
     [
-      `Hallo, ich bin ${h.facilitator} und moderiere diese Unterhaltung ab jetzt. Ich bin neutral: Ich strukturiere den Weg, ihr entscheidet. Ich stimme nie mit ab und behandle jeden Beitrag gleich.`,
+      `Hallo, ich bin ${h.facilitator} und moderiere diesen Chat ab jetzt. Ich bin neutral: Ich strukturiere den Weg, ihr entscheidet. Ich stimme nie mit ab und behandle jeden Beitrag gleich.`,
       `Gestartet von: ${h.initiator ?? 'der Person, die mich gerade darum gebeten hat'}`,
       `Ziel: ${h.goal}`,
       `Fertig, wenn (Version 1): ${h.definitionOfDone}`,
@@ -317,10 +317,10 @@ export const de: Texts = {
       ...(h.agenda.length > 0 ? ['Agenda:', ...h.agenda] : []),
       ...h.rules,
       h.participants.length === 0
-        ? 'Teilnehmende: Die Mitgliederliste dieser Unterhaltung konnte ich nicht abrufen. Wer hier schreibt, nimmt teil.'
+        ? 'Teilnehmende: Die Mitgliederliste dieses Chats konnte ich nicht abrufen. Wer hier schreibt, nimmt teil.'
         : `Teilnehmende: ${h.participants.join(', ')}${h.rosterOpen ? ' (die Mitgliederliste konnte ich nicht vollständig abrufen; wer hier schreibt, nimmt teil)' : ''}`,
       ...(h.unmatched.length > 0 ? [`Ich weiß noch nicht, wer von euch ${h.unmatched.join(', ')} ${h.unmatched.length === 1 ? 'ist' : 'sind'}: Schreibt bitte einmal kurz hier.`] : []),
-      ...(h.atDeadlineOnly ? ['Ich sehe nicht, wer alles zu dieser Unterhaltung gehört, und kann deshalb nicht erkennen, wann alle abgestimmt haben. Ich werte zur Deadline aus.'] : []),
+      ...(h.atDeadlineOnly ? ['Ich sehe nicht, wer alles zu diesem Chat gehört, und kann deshalb nicht erkennen, wann alle abgestimmt haben. Ich werte zur Deadline aus.'] : []),
       h.deadline ? `Deadline: ${h.deadline}` : 'Deadline: keine vereinbart',
       ...(h.reminders ? [`Erinnerungen: ${h.reminders} vor der Deadline, nur solange Beiträge offen sind; in der Gruppe ohne Namen und privat an die Betroffenen, wo ich sie erreiche.`] : []),
       ...(h.noReminders !== undefined ? [h.noReminders === null ? 'Erinnerungen: keine.' : `Erinnerungen: keine, die Deadline ist in ${String(h.noReminders)} ${h.noReminders === 1 ? 'Minute' : 'Minuten'}.`] : []),
@@ -390,16 +390,16 @@ export const de: Texts = {
     holds ? `Die Wiederholung von "${title}" ist mit demselben Ergebnis abgeschlossen. Was daraus folgte, gilt weiter.` : `Die Wiederholung von "${title}" ist mit einem anderen Ergebnis abgeschlossen, das das frühere ersetzt. Was aus dem früheren Ergebnis folgte, gilt nicht mehr.`,
   actionVoid: (owner, number, description) => `${owner}, Aufgabe #${String(number)} (${description}) gilt nach der Wiederholung nicht mehr.`,
 
-  // ── Operator, Kontingente, Aufbewahrung ──────────────────────────────────
+  // ── Administrator, Kontingente, Aufbewahrung ──────────────────────────────────
   system: {
     messageQuota: (max) =>
-      `Systemhinweis: Diese Moderation hat ihr Limit von ${String(max)} Nachrichten des Facilitators erreicht. Ab jetzt wird nur noch das Ergebnis oder ein Abbruchbericht gepostet. Ein Operator kann das Limit anheben.`,
+      `Systemhinweis: Diese Moderation hat ihr Limit von ${String(max)} Nachrichten des Moderators erreicht. Ab jetzt wird nur noch das Ergebnis oder ein Abbruchbericht gepostet. Ein Administrator kann das Limit anheben.`,
     activeQuota: (max) =>
-      `Systemhinweis: Dieser Facilitator führt bereits ${String(max)} Moderationen, das ist sein Limit. Er kann erst eine weitere starten, wenn eine davon beendet ist. Ein Operator kann das Limit anheben.`,
+      `Systemhinweis: Dieser Moderator führt bereits ${String(max)} Moderationen, das ist sein Limit. Er kann erst eine weitere starten, wenn eine davon beendet ist. Ein Administrator kann das Limit anheben.`,
     instanceQuota: (max) =>
       `Systemhinweis: Diese Instanz führt bereits ${String(max)} Moderationen, das ist ihr Limit. Im Moment kann keine weitere gestartet werden.`,
     startQuota: (max) =>
-      `Systemhinweis: Dieser Facilitator hat in der letzten Stunde ${String(max)} Moderationen gestartet, das ist sein Limit. Bitte versucht es später noch einmal.`,
+      `Systemhinweis: Dieser Moderator hat in der letzten Stunde ${String(max)} Moderationen gestartet, das ist sein Limit. Bitte versucht es später noch einmal.`,
   },
   abortResultUndelivered: (error) => `das Ergebnis konnte nicht in die Gruppe gepostet werden (${error})`,
   resultUndeliveredReport: (result) => `Ich konnte das Ergebnis nicht in die Gruppe posten. Das wurde erreicht:\n\n${result}`,
@@ -420,10 +420,10 @@ export const de: Texts = {
   guardFallback: () => 'Ich konnte meine Antwort gerade nicht in Worte fassen. Fragt nach dem "Status", um zu sehen, wo wir stehen.',
   abortConfiguringExpired: () => 'sie wurde nicht innerhalb der Zeit eröffnet, die das Einrichten einer Moderation dauern darf',
   abortLifetime: (days) => `die maximale Dauer von ${String(days)} Tagen ist erreicht`,
-  abortOperator: (reason) => `ein Operator hat sie beendet (${reason})`,
-  abortAgentDisabled: () => 'dieser Facilitator wurde von einem Operator deaktiviert und kann nicht mehr moderieren',
-  abortAgentDeleted: () => 'dieser Facilitator wird von einem Operator gelöscht',
-  abortArchetypeRemoved: () => 'der Archetyp Facilitator wird von dieser Instanz entfernt, deshalb kann hier kein Facilitator mehr moderieren',
+  abortAdmin: (reason) => `ein Administrator hat sie beendet (${reason})`,
+  abortAgentDisabled: () => 'dieser Moderator wurde von einem Administrator deaktiviert und kann nicht mehr moderieren',
+  abortAgentDeleted: () => 'dieser Moderator wird von einem Administrator gelöscht',
+  abortBlueprintRemoved: () => 'der Blueprint Moderator wird von dieser Instanz entfernt, deshalb kann hier kein Moderator mehr moderieren',
   notVisible: () => 'Du nimmst an dieser Moderation nicht teil, deshalb steht dir ihr Protokoll nicht zur Verfügung.',
 
   // ── Sessions und Medien ──────────────────────────────────────────────────
@@ -453,7 +453,7 @@ export const de: Texts = {
     [`Agenda für "${title}" am ${when}:`, ...agenda, 'Themen und Unterlagen, die ihr einbringen wollt: schreibt sie vorab hier hinein, ein Punkt pro Nachricht.'].join('\n'),
   sessionStarted: (title, until, perception) => [`"${title}" beginnt jetzt.${until ? ` Wir haben Zeit bis ${until}.` : ''}`, perception].join('\n'),
   meetingDiffers: (gained, lost) =>
-    ['In dieser Unterhaltung läuft ein Meeting.', ...(gained.length > 0 ? [`Darin nehme ich zusätzlich wahr: ${gained.join(', ')}.`] : []), ...(lost.length > 0 ? [`Nicht mehr wahr nehme ich: ${lost.join(', ')}.`] : [])].join(' '),
+    ['In diesem Chat läuft ein Meeting.', ...(gained.length > 0 ? [`Darin nehme ich zusätzlich wahr: ${gained.join(', ')}.`] : []), ...(lost.length > 0 ? [`Nicht mehr wahr nehme ich: ${lost.join(', ')}.`] : [])].join(' '),
   sessionEnded: (title) => `"${title}" ist beendet. Was noch offen ist, geht hier im Chat weiter.`,
   timeNotice: (title, minutes) => `Zeit-Check: noch ${String(minutes)} Minuten für "${title}".`,
   speakingOrder: (names, remoteFirst) =>

@@ -1,4 +1,4 @@
-// What a facilitator turn may say in the group, checked against the state.
+// What a moderator turn may say in the group, checked against the state.
 //
 // The turn's prompt tells the model the same rules, but a rule a model may
 // ignore is not a guarantee. These two are the engine's to keep:
@@ -16,7 +16,7 @@ export interface TurnState {
   missing: readonly string[];
   /** A step that is decided by a vote is open. */
   voteOpen: boolean;
-  /** The facilitation is being set up or running. */
+  /** The moderation is being set up or running. */
   live: boolean;
 }
 

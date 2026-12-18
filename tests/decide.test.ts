@@ -16,7 +16,7 @@ after(async () => {
 
 const VENUES = { method: 'ranked', options: ['Harbour', 'Old Town', 'Castle Hill'] };
 const last = (conv: string): string => h.kernel.groupPosts(conv).at(-1)?.text ?? '';
-const status = (conv: string): Promise<string> => h.tool('facilitation_status', {}, { conversation: conv });
+const status = (conv: string): Promise<string> => h.tool('facilitation_status', {}, { chat: conv });
 async function say(conv: string, who: string, text: string, opts = {}) {
   const record = await h.kernel.say(conv, who, text, opts);
   await h.settle();
@@ -25,7 +25,7 @@ async function say(conv: string, who: string, text: string, opts = {}) {
 const contributions = async (conv: string) => store.listContributions(h.db.pool, (await h.facilitation(conv)).id);
 
 test('the handshake announces the method, the options and how to vote', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('de-handshake', FOUR);
+  const conv = h.kernel.chat('de-handshake', FOUR);
   await startActive(h, conv, VENUES);
   const handshake = h.kernel.groupPosts(conv)[0]?.text ?? '';
   assert.match(handshake, /rank the options, best first, e\.g\. "A > C > B"/);
@@ -36,7 +36,7 @@ test('the handshake announces the method, the options and how to vote', { skip: 
 });
 
 test('ranked vote: every ballot is recorded quietly without a model, the last one concludes, the result goes to the group', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('de-ranked', FOUR);
+  const conv = h.kernel.chat('de-ranked', FOUR);
   await startActive(h, conv, VENUES);
   const turns = h.kernel.turns.length;
 
@@ -67,7 +67,7 @@ test('ranked vote: every ballot is recorded quietly without a model, the last on
 });
 
 test('a ballot can be changed until the conclusion: by a new message and by editing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('de-change', FOUR);
+  const conv = h.kernel.chat('de-change', FOUR);
   await startActive(h, conv, VENUES);
   const first = await say(conv, 'anna', 'A > B');
   const second = await say(conv, 'anna', 'C > B');
@@ -87,7 +87,7 @@ test('a ballot can be changed until the conclusion: by a new message and by edit
 });
 
 test('a duplicate option is refused with one hint and does not count; a quoted ballot records nothing', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('de-invalid', FOUR);
+  const conv = h.kernel.chat('de-invalid', FOUR);
   await startActive(h, conv, VENUES);
   const bad = await say(conv, 'bert', 'A > A > C');
   assert.equal(last(conv), 'Bert, an option appears twice (A > A > C). Please name each option once.');
@@ -103,15 +103,15 @@ test('a duplicate option is refused with one hint and does not count; a quoted b
 });
 
 test('a ballot the facilitator read from free text counts only after its author confirmed, then concludes', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('de-interpreted', [ANNA, BERT]);
+  const conv = h.kernel.chat('de-interpreted', [ANNA, BERT]);
   await startActive(h, conv, VENUES);
   await say(conv, 'anna', 'A');
   const free = await say(conv, 'bert', 'for me the old town, then the harbour I suppose');
-  const answer = await h.tool('facilitation_record_contribution', { messageId: free.messageId, kind: 'vote', summary: 'Old Town first, then Harbour', ballot: 'B > A' }, { conversation: conv });
+  const answer = await h.tool('facilitation_record_contribution', { messageId: free.messageId, kind: 'vote', summary: 'Old Town first, then Harbour', ballot: 'B > A' }, { chat: conv });
   assert.match(answer, /^Recorded for Bert as unconfirmed/);
   assert.match(last(conv), /^Bert, I read your message as: B \(Old Town\) > A \(Harbour\)/);
-  assert.equal((await h.facilitation(conv)).phase, 'active', 'a misread can never conclude a facilitation');
-  assert.match(await h.tool('facilitation_record_contribution', { messageId: free.messageId, kind: 'vote', summary: 'x', ballot: 'Z > Q' }, { conversation: conv }), /^(Already recorded|Refused)/);
+  assert.equal((await h.facilitation(conv)).phase, 'active', 'a misread can never conclude a moderation');
+  assert.match(await h.tool('facilitation_record_contribution', { messageId: free.messageId, kind: 'vote', summary: 'x', ballot: 'Z > Q' }, { chat: conv }), /^(Already recorded|Refused)/);
 
   await say(conv, 'bert', 'yes');
   const f = await h.facilitation(conv);
@@ -120,7 +120,7 @@ test('a ballot the facilitator read from free text counts only after its author 
 });
 
 test('a tie starts a runoff among the tied options; the runoff decides', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('de-runoff', FOUR);
+  const conv = h.kernel.chat('de-runoff', FOUR);
   await startActive(h, conv, { ...VENUES, deadline: '2026-11-25T09:00:00Z' });
   await say(conv, 'anna', 'A > B');
   await say(conv, 'bert', 'B > A');
@@ -147,7 +147,7 @@ test('a tie starts a runoff among the tied options; the runoff decides', { skip:
 });
 
 test('consent: an objection keeps it open and is announced once; an amended proposal passes', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('de-consent', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('de-consent', [ANNA, BERT, CARA]);
   await startActive(h, conv, { method: 'consent', statement: 'We meet every Monday at 9' });
   assert.match(h.kernel.groupPosts(conv)[0]?.text ?? '', /Proposal: We meet every Monday at 9\. Write "consent"/);
   await say(conv, 'anna', 'consent');
@@ -164,7 +164,7 @@ test('consent: an objection keeps it open and is announced once; an amended prop
   await say(conv, 'cara', 'so what now?');
   assert.equal(announced(), 1, 'not repeated after every message');
 
-  assert.match(await h.tool('facilitation_put_again', { statement: 'We meet every Tuesday at 9' }, { conversation: conv }), /posted/);
+  assert.match(await h.tool('facilitation_put_again', { statement: 'We meet every Tuesday at 9' }, { chat: conv }), /posted/);
   assert.match(last(conv), /^Amended proposal: We meet every Tuesday at 9/);
   await say(conv, 'anna', 'consent');
   await say(conv, 'bert', 'consent');
@@ -176,7 +176,7 @@ test('consent: an objection keeps it open and is announced once; an amended prop
 });
 
 test('assignment: one confirmed name per role; a declined nomination reopens the role', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('de-assign', [ANNA, BERT, CARA]);
+  const conv = h.kernel.chat('de-assign', [ANNA, BERT, CARA]);
   await startActive(h, conv, { goal: 'Roles for the workshop', method: 'assignment', options: ['Chair', 'Notes'] });
   await say(conv, 'anna', 'I take A');
   assert.deepEqual(await validSummaries(h, conv, 'anna'), ['A (Chair): Anna']);
@@ -199,7 +199,7 @@ test('assignment: one confirmed name per role; a declined nomination reopens the
 });
 
 test('"every participant" means every active one: the last missing person leaving completes the vote', { skip: PG_SKIP }, async () => {
-  const conv = h.kernel.conversation('de-leave', FOUR);
+  const conv = h.kernel.chat('de-leave', FOUR);
   await startActive(h, conv, VENUES);
   await say(conv, 'anna', 'A');
   await say(conv, 'bert', 'A');

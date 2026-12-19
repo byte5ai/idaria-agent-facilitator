@@ -30,7 +30,7 @@ test('version is the same in package.json, manifest.yaml and the engine', () => 
 test('the manifest is of kind blueprint and keeps the engine capability for kernels that find it by that', () => {
   assert.match(manifest, new RegExp(`provides:\\n\\s+- "${MODERATION_ENGINE_CAPABILITY}"`));
   assert.match(manifest, /^\s{2}kind: "blueprint"$/m);
-  assert.match(manifest, /^\s{2}core: ">=2\.4\.0 <3\.0"$/m);
+  assert.match(manifest, /^\s{2}core: ">=2\.6\.0 <3\.0"$/m);
 });
 
 /** The entries of one list of the `blueprint:` block. */

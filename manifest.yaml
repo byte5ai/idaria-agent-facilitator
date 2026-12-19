@@ -66,9 +66,9 @@ compat:
   # `moderator`, `chatMessages`, `chatSend`, `chatId`. No kernel reads both
   # spellings, so this version runs on 2.x only and 1.x plugin versions do
   # not run there.
-  # 2.4.0 is the @idaria/plugin-api of the first kernel release with those
+  # 2.6.0 is the @idaria/plugin-api of the first kernel release with those
   # names and equals the exact devDependency the plugin is built against.
-  core: ">=2.4.0 <3.0"
+  core: ">=2.6.0 <3.0"
   node: ">=20"
 
 # The blueprint this plugin delivers. Read strictly by the kernel.
